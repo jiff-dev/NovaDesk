@@ -135,23 +135,34 @@ function ps(script, env = {}) {
 async function getClipboardFiles() {
   if (process.platform !== 'win32') return [];
   try {
-    const out = await ps('[Console]::OutputEncoding=[Text.Encoding]::UTF8; @(Get-Clipboard -Format FileDropList | ForEach-Object { $_.FullName }) | ConvertTo-Json -Compress');
+    const out = await ps(
+      '[Console]::OutputEncoding=[Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; ' +
+      '$l = [System.Windows.Forms.Clipboard]::GetFileDropList(); ConvertTo-Json -Compress -InputObject @($l)'
+    );
     if (!out) return [];
     const v = JSON.parse(out);
     return (Array.isArray(v) ? v : [v]).filter((x) => typeof x === 'string' && x);
-  } catch {
+  } catch (e) {
+    lastError = e.message;
     return [];
   }
 }
 async function setClipboardFiles(paths) {
   if (process.platform !== 'win32' || !paths.length) return false;
   try {
-    await ps('$p = @($env:NOVA_PATHS | ConvertFrom-Json); Set-Clipboard -LiteralPath $p', { NOVA_PATHS: JSON.stringify(paths) });
+    await ps(
+      'Add-Type -AssemblyName System.Windows.Forms; $c = New-Object System.Collections.Specialized.StringCollection; ' +
+      'foreach ($p in @($env:NOVA_PATHS | ConvertFrom-Json)) { [void]$c.Add($p) }; ' +
+      '[System.Windows.Forms.Clipboard]::SetFileDropList($c)',
+      { NOVA_PATHS: JSON.stringify(paths) }
+    );
     return true;
-  } catch {
+  } catch (e) {
+    lastError = e.message;
     return false;
   }
 }
+let lastError = '';
 // Cheap check whether the clipboard holds files (and which), without starting PowerShell.
 function clipboardFileSignature(clipboard) {
   if (process.platform !== 'win32') return '';
@@ -169,4 +180,5 @@ module.exports = {
   expand, openRead, read, closeRead,
   beginBatch, makeDir, openWrite, write, closeWrite, endBatch, abortBatch,
   getClipboardFiles, setClipboardFiles, clipboardFileSignature,
+  lastError: () => lastError,
 };

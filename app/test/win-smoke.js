@@ -40,7 +40,7 @@ const { execFileSync } = require('child_process');
   // 3. File clipboard (what Ctrl+C / Ctrl+V of files uses).
   const ok = await files.setClipboardFiles(res.items);
   const got = await files.getClipboardFiles();
-  console.log('clipboard set:', ok, 'got back:', got);
+  console.log('clipboard set:', ok, 'got back:', got, 'error:', files.lastError());
   assert(ok && got.length === 2, 'file clipboard failed');
 
   // 4. Helper task registration script.
