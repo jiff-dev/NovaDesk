@@ -113,8 +113,7 @@
             <input id="setPerm" type="password" autocomplete="new-password" placeholder="Not set">
             <span class="hint">Always works, so you can get into this PC when nobody is there to accept. At least 8 characters. Leave empty to turn off.</span>
           </div>
-          <label class="switch-row"><span><b>Pause remote control while I use my mouse</b><span class="hint">The person at this PC always wins.</span></span>
-            <input type="checkbox" id="setLocalPriority" class="switch"></label>
+          <p class="hint"><i data-icon="shield"></i> Remote control always pauses while someone at this PC uses the mouse.</p>
         </div>
 
         <div class="panel">
@@ -208,7 +207,6 @@
         <div class="perm-list">
           <label class="switch-row"><span><i data-icon="mouse"></i><b>Mouse &amp; keyboard</b></span><input type="checkbox" id="permInput" class="switch" checked></label>
           <label class="switch-row"><span><i data-icon="clipboard"></i><b>Clipboard sync</b></span><input type="checkbox" id="permClip" class="switch" checked></label>
-          <label class="switch-row"><span><i data-icon="shield"></i><b>Pause control while I use my mouse</b></span><input type="checkbox" id="permLocal" class="switch" checked></label>
         </div>
         <div id="hostPaused" class="paused hidden"><i data-icon="mouse"></i> You're using the mouse, so remote control is paused</div>
         <button id="hostEnd" class="btn danger wide"><i data-icon="power"></i> End session</button>

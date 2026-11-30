@@ -9,7 +9,6 @@ contextBridge.exposeInMainWorld('nova', {
   sendInput: (ev) => ipcRenderer.send('input:event', ev),
   releaseAll: () => ipcRenderer.send('input:releaseAll'),
   sessionEnded: () => ipcRenderer.send('input:sessionEnded'),
-  setLocalPriority: (on) => ipcRenderer.send('input:localPriority', on),
   onPaused: (cb) => ipcRenderer.on('input:paused', (_e, on) => cb(on)),
   readClipboard: () => ipcRenderer.invoke('clipboard:read'),
   writeClipboard: (text) => ipcRenderer.send('clipboard:write', text),

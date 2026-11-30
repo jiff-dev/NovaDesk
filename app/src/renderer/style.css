@@ -159,6 +159,8 @@ input.switch:checked::after { transform: translateX(16px); }
 .field:last-child { margin-bottom: 0; }
 .field label { display: block; font-weight: 600; margin-bottom: 6px; }
 .hint { display: block; color: var(--muted); font-size: 12px; margin-top: 5px; font-weight: 400; }
+p.hint { display: flex; align-items: center; gap: 7px; margin: 4px 0 0; }
+p.hint i { width: 14px; height: 14px; color: var(--ok); }
 .about-row { display: flex; justify-content: space-between; align-items: center; }
 .settings-actions { max-width: 720px; display: flex; justify-content: flex-end; align-items: center; gap: 14px; }
 

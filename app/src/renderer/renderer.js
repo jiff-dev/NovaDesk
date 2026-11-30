@@ -350,8 +350,6 @@ async function startHosting() {
   $('hostAvatar').textContent = initials(S.peerName, peer);
   $('permInput').checked = S.perm.input;
   $('permClip').checked = S.perm.clipboard;
-  $('permLocal').checked = cfg.localPriority !== false;
-  window.nova.setLocalPriority(cfg.localPriority !== false);
   S.started = Date.now();
   S.clock = setInterval(() => {
     const t = Math.floor((Date.now() - S.started) / 1000);
@@ -635,7 +633,6 @@ async function fillSettings() {
   $('setServer').value = cfg.serverUrl;
   $('setIce').value = JSON.stringify(cfg.iceServers, null, 2);
   $('setPerm').value = cfg.permanentPassword || '';
-  $('setLocalPriority').checked = cfg.localPriority !== false;
   $('settingsMsg').textContent = '';
   const displays = await window.nova.listDisplays();
   $('setMonitor').replaceChildren(...displays.map((d) => Object.assign(document.createElement('option'), { value: d.id, textContent: d.label })));
@@ -653,7 +650,7 @@ async function saveSettings() {
   const serverChanged = url !== cfg.serverUrl;
   cfg = await window.nova.setConfig({
     alias: $('setAlias').value.trim().slice(0, 40), serverUrl: url, iceServers: ice,
-    permanentPassword: perm || null, localPriority: $('setLocalPriority').checked,
+    permanentPassword: perm || null,
   });
   const mon = Number($('setMonitor').value);
   if (mon) { await window.nova.selectDisplay(mon); store.set('monitor', mon); }
@@ -772,7 +769,6 @@ async function init() {
   $('hostEnd').onclick = () => endSession();
   $('permInput').onchange = (e) => { if (S?.role === 'host') { S.perm.input = e.target.checked; if (!e.target.checked) window.nova.releaseAll(); } };
   $('permClip').onchange = (e) => { if (S?.role === 'host') S.perm.clipboard = e.target.checked; };
-  $('permLocal').onchange = (e) => window.nova.setLocalPriority(e.target.checked);
   window.nova.onPaused((on) => {
     if (S?.role !== 'host') return;
     $('hostPaused').classList.toggle('hidden', !on);

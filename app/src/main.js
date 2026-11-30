@@ -87,12 +87,12 @@ app.whenReady().then(() => {
   });
 
   const cfg = loadConfig();
-  input.setLocalPriority(cfg.localPriority !== false);
+  input.setLocalPriority(true); // always: the person at this PC wins
 
   ipcMain.handle('config:get', () => cfg);
   ipcMain.handle('update:state', () => lastUpdateState);
   ipcMain.handle('config:set', (_e, patch) => {
-    for (const k of ['serverUrl', 'iceServers', 'id', 'permanentPassword', 'alias', 'localPriority']) if (k in patch) cfg[k] = patch[k];
+    for (const k of ['serverUrl', 'iceServers', 'id', 'permanentPassword', 'alias']) if (k in patch) cfg[k] = patch[k];
     saveConfig(cfg);
     return cfg;
   });
@@ -112,7 +112,6 @@ app.whenReady().then(() => {
   });
   ipcMain.on('input:releaseAll', () => input.releaseAll());
   ipcMain.on('input:sessionEnded', () => input.sessionEnded());
-  ipcMain.on('input:localPriority', (_e, on) => input.setLocalPriority(on));
   input.onPause((on) => { if (win && !win.isDestroyed()) win.webContents.send('input:paused', on); });
   ipcMain.handle('clipboard:read', () => clipboard.readText());
   ipcMain.on('clipboard:write', (_e, text) => { if (typeof text === 'string') clipboard.writeText(text); });
