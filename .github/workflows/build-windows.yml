@@ -34,6 +34,9 @@ jobs:
 
       - run: npm ci
 
+      - name: Windows smoke test (input, files, file clipboard, helper task)
+        run: node test/win-smoke.js
+
       - name: Build installer and portable exe
         run: npx electron-builder --win nsis portable --x64 --publish never
 

@@ -241,3 +241,16 @@ body.fullscreen .toolbar:hover, body.fullscreen .toolbar.peek { transform: trans
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 10px; border: 2px solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-track { background: transparent; }
+
+/* ---------- drag & drop / transfers ---------- */
+.drop-zone { position: absolute; inset: 14px; z-index: 5; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--accent); border-radius: 16px; background: rgba(13, 15, 20, .72); backdrop-filter: blur(2px); pointer-events: none; }
+.drop-zone > div { display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--muted); }
+.drop-zone i { width: 40px; height: 40px; color: var(--accent); }
+.drop-zone b { color: var(--text); font-size: 18px; }
+.xfer { position: fixed; left: 18px; bottom: 18px; z-index: 30; width: 300px; padding: 12px 14px; border-radius: 12px; background: var(--surface-3); border: 1px solid var(--line-2); box-shadow: 0 12px 34px rgba(0,0,0,.5); animation: slide .2s ease-out; }
+.xfer-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.xfer-head i { color: var(--accent); }
+.xfer .progress { margin: 0 0 6px; height: 5px; }
+.xfer.ok .xfer-head i { color: var(--ok); }
+.xfer.ok .progress > div { background: var(--ok); }
+.xfer.bad .xfer-head i { color: var(--bad); }

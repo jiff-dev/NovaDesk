@@ -1,0 +1,55 @@
+// Windows-only checks run in CI before building (plain Node, no Electron).
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { execFileSync } = require('child_process');
+
+(async () => {
+  // 1. Input: move the real cursor and read it back.
+  const raw = require('../src/win-raw').create();
+  raw.moveTo(321, 234);
+  await new Promise((r) => setTimeout(r, 150));
+  const pos = raw.cursor();
+  console.log('cursor after moveTo(321,234):', pos);
+  assert(pos && Math.abs(pos.x - 321) <= 2 && Math.abs(pos.y - 234) <= 2, 'SendInput mouse move failed');
+  raw.key('ShiftLeft', true); raw.key('ShiftLeft', false);
+  console.log('input: OK');
+
+  // 2. Files: expand / read / write round trip.
+  const files = require('../src/files');
+  const src = fs.mkdtempSync(path.join(os.tmpdir(), 'nd-src-'));
+  fs.mkdirSync(path.join(src, 'folder', 'sub'), { recursive: true });
+  fs.writeFileSync(path.join(src, 'a.txt'), 'hello');
+  fs.writeFileSync(path.join(src, 'folder', 'sub', 'b.bin'), Buffer.alloc(300000, 7));
+  const items = await files.expand([path.join(src, 'a.txt'), path.join(src, 'folder')]);
+  const dest = fs.mkdtempSync(path.join(os.tmpdir(), 'nd-dst-'));
+  const batch = files.beginBatch('drop', dest);
+  for (const it of items) {
+    if (it.dir) { await files.makeDir(batch, it.rel); continue; }
+    const w = await files.openWrite(batch, it.rel);
+    const r = await files.openRead(it.path);
+    for (let b; (b = await files.read(r, 65536)); ) await files.write(w, b);
+    await files.closeRead(r); await files.closeWrite(w);
+  }
+  const res = files.endBatch(batch);
+  assert.strictEqual(fs.readFileSync(path.join(dest, 'a.txt'), 'utf8'), 'hello');
+  assert.strictEqual(fs.statSync(path.join(dest, 'folder', 'sub', 'b.bin')).size, 300000);
+  console.log('file round trip: OK', res.items);
+
+  // 3. File clipboard (what Ctrl+C / Ctrl+V of files uses).
+  const ok = await files.setClipboardFiles(res.items);
+  const got = await files.getClipboardFiles();
+  console.log('clipboard set:', ok, 'got back:', got);
+  assert(ok && got.length === 2, 'file clipboard failed');
+
+  // 4. Helper task registration script.
+  const ps1 = path.join(__dirname, '..', 'build', 'task.ps1');
+  const out = execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ps1, '-Exe', process.execPath], { encoding: 'utf8' });
+  console.log('task.ps1:', out.trim() || 'registered');
+  const q = execFileSync('schtasks', ['/Query', '/TN', '\\NovaDesk\\InputHelper', '/V', '/FO', 'LIST'], { encoding: 'utf8' });
+  assert(/InputHelper/.test(q), 'task not registered');
+  execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ps1, '-Remove']);
+  console.log('helper task: OK');
+  console.log('ALL WINDOWS CHECKS PASSED');
+})().catch((e) => { console.error(e); process.exit(1); });

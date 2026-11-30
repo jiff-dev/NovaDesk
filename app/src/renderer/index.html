@@ -153,10 +153,13 @@
         </div>
         <div class="tb-right">
           <select id="quality" class="tb-select" title="Stream quality">
+            <option value="smooth" selected>Smooth · 60 fps</option>
+            <option value="ultra">Ultra · 120 fps</option>
             <option value="balanced">Balanced</option>
-            <option value="smooth">Smooth</option>
-            <option value="sharp">Sharp</option>
+            <option value="sharp">Sharp text</option>
           </select>
+          <button id="tbSend" class="tb-btn" title="Send files (or drag them onto the screen)"><i data-icon="upload"></i></button>
+          <input id="filePick" type="file" multiple hidden>
           <button id="tbTask" class="tb-btn" title="Task Manager (Ctrl+Shift+Esc)"><i data-icon="activity"></i></button>
           <button id="tbWin" class="tb-btn" title="Windows key"><i data-icon="windows"></i></button>
           <button id="tbMute" class="tb-btn" title="Mute remote sound"><i data-icon="speaker"></i></button>
@@ -167,6 +170,7 @@
       </div>
       <div id="stage" class="stage" tabindex="0">
         <video id="video" autoplay playsinline></video>
+        <div id="dropZone" class="drop-zone hidden"><div><i data-icon="upload"></i><b>Drop to send</b><span>Files go to the Desktop of <span id="dropName"></span></span></div></div>
         <div id="pausedBanner" class="banner hidden"><i data-icon="mouse"></i> The remote user is using their mouse. Control is paused.</div>
         <div id="viewerOverlay" class="overlay">
           <div id="connectingBox" class="connecting">
@@ -249,6 +253,11 @@
     </form>
   </div>
 
+  <div id="xfer" class="xfer hidden">
+    <div class="xfer-head"><i data-icon="files"></i><b id="xferTitle"></b></div>
+    <div class="progress"><div id="xferBar"></div></div>
+    <div id="xferInfo" class="tiny muted"></div>
+  </div>
   <div id="toasts" class="toasts"></div>
   <script src="renderer.js"></script>
 </body>

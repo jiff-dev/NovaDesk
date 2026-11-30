@@ -24,13 +24,16 @@
       "package.json"
     ],
     "asarUnpack": [
-      "node_modules/koffi/**"
+      "node_modules/koffi/**",
+      "node_modules/@koromix/**"
     ],
     "win": {
       "target": [
-        "portable",
-        "nsis"
-      ]
+        "nsis",
+        "portable"
+      ],
+      "icon": "build/icon.png",
+      "executableName": "NovaDesk"
     },
     "portable": {
       "artifactName": "NovaDesk-${version}-portable.exe"
@@ -38,13 +41,22 @@
     "nsis": {
       "artifactName": "NovaDesk-${version}-setup.exe",
       "oneClick": true,
-      "perMachine": false,
-      "deleteAppDataOnUninstall": false
+      "perMachine": true,
+      "include": "build/installer.nsh",
+      "deleteAppDataOnUninstall": false,
+      "shortcutName": "NovaDesk"
     },
     "publish": [
       {
         "provider": "generic",
         "url": "https://novadesk-production.up.railway.app/update"
+      }
+    ],
+    "icon": "build/icon.png",
+    "extraResources": [
+      {
+        "from": "build/task.ps1",
+        "to": "task.ps1"
       }
     ]
   }

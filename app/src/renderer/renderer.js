@@ -35,6 +35,8 @@ const ICONS = {
   check: '<path d="M20 6L9 17l-5-5"/>',
   alert: '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/>',
   download: '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
+  upload: '<path d="M12 21V9M7 14l5-5 5 5M5 3h14"/>',
+  files: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
 };
 const svg = (name) => `<svg viewBox="0 0 24 24">${ICONS[name] || ''}</svg>`;
 const icon = (name) => `<i data-icon="${name}">${svg(name)}</i>`;
@@ -191,6 +193,7 @@ async function onSignal(from, d) {
 
   if (d.kind === 'hello') {
     if (S) return signal(from, { kind: 'busy' });
+    window.nova.prepareInput();
     S = { role: 'host', peer: from, peerName: String(d.name || '').slice(0, 40), nonce: randHex(16), stage: 'auth', iceQueue: [],
       perm: { input: true, clipboard: true } };
     S.timer = setTimeout(() => { if (S?.stage === 'auth') endSession(); }, 90000);
@@ -212,7 +215,7 @@ async function onSignal(from, d) {
       return askUser();
     }
     if (d.kind === 'answer' && S.pc) {
-      await S.pc.setRemoteDescription(d.sdp);
+      await S.pc.setRemoteDescription(boostSdp(d.sdp));
       for (const c of S.iceQueue.splice(0)) await S.pc.addIceCandidate(c).catch(() => {});
       return;
     }
@@ -285,21 +288,51 @@ function newPeer() {
   };
   return pc;
 }
+// fps = capture + encode rate. 'maintain-framerate' drops resolution before frames, which is what feels smooth.
 const QUALITY = {
-  balanced: { maxBitrate: 8_000_000, degradationPreference: 'balanced', hint: 'detail' },
-  smooth: { maxBitrate: 6_000_000, degradationPreference: 'maintain-framerate', hint: 'motion' },
-  sharp: { maxBitrate: 20_000_000, degradationPreference: 'maintain-resolution', hint: 'text' },
+  ultra: { fps: 120, maxBitrate: 40_000_000, degradationPreference: 'maintain-framerate', hint: 'motion' },
+  smooth: { fps: 60, maxBitrate: 20_000_000, degradationPreference: 'maintain-framerate', hint: 'motion' },
+  balanced: { fps: 60, maxBitrate: 12_000_000, degradationPreference: 'balanced', hint: 'detail' },
+  sharp: { fps: 30, maxBitrate: 25_000_000, degradationPreference: 'maintain-resolution', hint: 'text' },
 };
+const DEFAULT_QUALITY = 'smooth';
 async function applyQuality(name) {
-  const q = QUALITY[name] || QUALITY.balanced;
+  const q = QUALITY[name] || QUALITY[DEFAULT_QUALITY];
   if (!S?.videoSender) return;
-  if (S.videoSender.track) S.videoSender.track.contentHint = q.hint;
+  const track = S.videoSender.track;
+  if (track) {
+    track.contentHint = q.hint;
+    await track.applyConstraints({ frameRate: { ideal: q.fps, max: q.fps } }).catch(() => {});
+  }
   const p = S.videoSender.getParameters();
   if (!p.encodings?.length) p.encodings = [{}];
   p.encodings[0].maxBitrate = q.maxBitrate;
-  p.encodings[0].maxFramerate = 60;
+  p.encodings[0].maxFramerate = q.fps;
+  p.encodings[0].priority = 'high';
+  p.encodings[0].networkPriority = 'high';
   p.degradationPreference = q.degradationPreference;
   await S.videoSender.setParameters(p).catch((e) => console.warn('setParameters', e));
+}
+// Chrome starts video at ~300 kbps and ramps up slowly (blurry, choppy first seconds).
+// Tell it to start high and never drop below a sane floor.
+function boostSdp(desc) {
+  const lines = desc.sdp.split('\r\n');
+  const pts = new Set();
+  for (const l of lines) {
+    const m = /^a=rtpmap:(\d+) (H264|VP8|VP9|AV1)\/90000/i.exec(l);
+    if (m) pts.add(m[1]);
+  }
+  const extra = 'x-google-start-bitrate=10000;x-google-min-bitrate=2500;x-google-max-bitrate=40000';
+  const out = [];
+  const hasFmtp = new Set(lines.map((l) => /^a=fmtp:(\d+)/.exec(l)?.[1]).filter(Boolean));
+  for (const l of lines) {
+    const f = /^a=fmtp:(\d+) (.*)$/.exec(l);
+    if (f && pts.has(f[1]) && !/x-google-start-bitrate/.test(l)) { out.push(`${l};${extra}`); continue; }
+    out.push(l);
+    const r = /^a=rtpmap:(\d+) /.exec(l);
+    if (r && pts.has(r[1]) && !hasFmtp.has(r[1])) out.push(`a=fmtp:${r[1]} ${extra}`);
+  }
+  return { type: desc.type, sdp: out.join('\r\n') };
 }
 
 // ---------------------------------------------------------------- HOST
@@ -309,7 +342,7 @@ async function startHosting() {
   const peer = S.peer;
   let stream;
   try {
-    const opts = { video: { frameRate: { ideal: 60, max: 60 } } };
+    const opts = { video: { frameRate: { ideal: 60, max: 120 }, cursor: 'always' } };
     try { stream = await navigator.mediaDevices.getDisplayMedia({ ...opts, audio: window.nova.platform === 'win32' }); }
     catch { stream = await navigator.mediaDevices.getDisplayMedia(opts); }
   } catch {
@@ -331,18 +364,21 @@ async function startHosting() {
   } catch {}
   for (const at of stream.getAudioTracks()) pc.addTransceiver(at, { direction: 'sendonly', streams: [stream] });
 
-  const inputCh = pc.createDataChannel('input', { ordered: true });
-  inputCh.onmessage = (e) => {
+  const onInput = (e) => {
     if (!S?.perm.input) return;
     let ev; try { ev = JSON.parse(e.data); } catch { return; }
     window.nova.sendInput(ev);
   };
+  pc.createDataChannel('input', { ordered: true }).onmessage = onInput;
+  // Mouse moves: unordered, no retransmits, so a lost packet never delays the next move.
+  pc.createDataChannel('mouse', { ordered: false, maxRetransmits: 0 }).onmessage = onInput;
+  setupFileChannel(pc.createDataChannel('files', { ordered: true }));
   const ctl = (S.ctl = pc.createDataChannel('ctl', { ordered: true }));
   ctl.onmessage = (e) => onCtl(e.data);
   ctl.onopen = () => startClipboardSync();
 
-  await applyQuality('balanced');
-  await pc.setLocalDescription(await pc.createOffer());
+  await applyQuality(DEFAULT_QUALITY);
+  await pc.setLocalDescription(boostSdp(await pc.createOffer()));
   signal(peer, { kind: 'offer', sdp: pc.localDescription.toJSON(), name: cfg.alias || '' });
 
   $('hostPeerName').textContent = S.peerName || 'Remote desk';
@@ -412,9 +448,16 @@ async function viewerAnswer(sdp) {
   const video = $('video');
   video.muted = !!store.get('muted', false);
   setIcon($('tbMute'), video.muted ? 'mute' : 'speaker');
-  pc.ontrack = (e) => { if (video.srcObject !== e.streams[0]) video.srcObject = e.streams[0]; };
+  pc.ontrack = (e) => {
+    // Show frames as soon as they arrive instead of buffering for smoothness.
+    try { e.receiver.jitterBufferTarget = 0; } catch {}
+    try { e.receiver.playoutDelayHint = 0; } catch {}
+    if (video.srcObject !== e.streams[0]) video.srcObject = e.streams[0];
+  };
   pc.ondatachannel = (e) => {
     if (e.channel.label === 'input') S.input = e.channel;
+    if (e.channel.label === 'mouse') S.mouse = e.channel;
+    if (e.channel.label === 'files') setupFileChannel(e.channel);
     if (e.channel.label === 'ctl') {
       S.ctl = e.channel;
       e.channel.onmessage = (m) => onCtl(m.data);
@@ -433,9 +476,9 @@ async function viewerAnswer(sdp) {
       startStats();
     }
   });
-  await pc.setRemoteDescription(sdp);
+  await pc.setRemoteDescription(boostSdp(sdp));
   for (const c of S.iceQueue.splice(0)) await pc.addIceCandidate(c).catch(() => {});
-  await pc.setLocalDescription(await pc.createAnswer());
+  await pc.setLocalDescription(boostSdp(await pc.createAnswer()));
   signal(S.peer, { kind: 'answer', sdp: pc.localDescription.toJSON() });
 }
 
@@ -463,7 +506,14 @@ function videoPoint(e) {
   return { x: +x.toFixed(5), y: +y.toFixed(5) };
 }
 let pendingMove = null;
-function flushMove() { if (pendingMove) sendInput({ t: 'mm', ...pendingMove }); pendingMove = null; }
+function flushMove() {
+  if (pendingMove) {
+    const msg = JSON.stringify({ t: 'mm', ...pendingMove });
+    if (S?.mouse?.readyState === 'open') S.mouse.send(msg);
+    else if (S?.input?.readyState === 'open') S.input.send(msg);
+  }
+  pendingMove = null;
+}
 function initViewerInput() {
   const stage = $('stage');
   const live = () => S?.role === 'viewer' && S.connected;
@@ -471,8 +521,10 @@ function initViewerInput() {
     if (!live()) return;
     const p = videoPoint(e);
     if (!p) return;
-    if (!pendingMove) requestAnimationFrame(flushMove);
+    const now = performance.now();
     pendingMove = p;
+    if (now - (S.lastMoveAt || 0) >= 4) { S.lastMoveAt = now; flushMove(); }
+    else if (!S.moveTimer) S.moveTimer = setTimeout(() => { S && (S.moveTimer = null, S.lastMoveAt = performance.now()); flushMove(); }, 4);
   });
   stage.addEventListener('pointerdown', (e) => {
     if (!live()) return;
@@ -503,6 +555,12 @@ function initViewerInput() {
     if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
     e.preventDefault();
     if (!e.code || e.code === 'Unidentified') return;
+    // Ctrl+V: if files are on this PC's clipboard, send them first, then paste on the remote PC.
+    if (e.code === 'KeyV') {
+      if (down && !e.repeat && ctrlHeld()) { S.pressed.add('kKeyV'); pasteWithFiles(); return; }
+      if (!down && S.vHold) { S.pressed.delete('kKeyV'); S.vUp = true; return; }
+      if (down && S.vHold) return;
+    }
     if (down) S.pressed.add('k' + e.code); else S.pressed.delete('k' + e.code);
     sendInput({ t: down ? 'kd' : 'ku', code: e.code });
   };
@@ -522,6 +580,248 @@ function tapCombo(codes) {
   for (const c of codes) sendInput({ t: 'kd', code: c });
   for (const c of [...codes].reverse()) sendInput({ t: 'ku', code: c });
   $('stage').focus();
+}
+
+// ---------------------------------------------------------------- file transfer
+// One ordered 'files' channel per session. Messages (JSON strings) and raw chunks (binary):
+//   {t:'batch', id, purpose, count, total}  then per item {t:'dir', rel} | {t:'file', rel, size} + chunks + {t:'eof'}
+//   {t:'done', id}   receiver -> {t:'saved', id, purpose, where}  (and 'paste-ready' for pastes)
+// purpose: 'drop' (dragged onto the remote screen -> its Desktop), 'paste' (Ctrl+V), 'clip' (copied on the host)
+const CHUNK = 64 * 1024;
+const fx = window.nova.files;
+const fmtBytes = (n) => (n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(0) + ' KB' : n < 1073741824 ? (n / 1048576).toFixed(1) + ' MB' : (n / 1073741824).toFixed(2) + ' GB');
+const ctrlHeld = () => S?.pressed?.has('kControlLeft') || S?.pressed?.has('kControlRight');
+
+function setupFileChannel(ch) {
+  ch.binaryType = 'arraybuffer';
+  ch.bufferedAmountLowThreshold = 1 << 20;
+  const sess = S;
+  sess.files = ch;
+  sess.sendChain = Promise.resolve();
+  sess.rxChain = Promise.resolve();
+  sess.pasteWaiters = new Map();
+  ch.onmessage = (e) => { sess.rxChain = sess.rxChain.then(() => onFileMessage(sess, e.data)).catch((err) => console.warn('rx', err)); };
+  ch.onopen = () => { if (sess.role === 'host') startFileClipWatch(sess); };
+}
+
+function waitForRoom(ch) {
+  if (ch.bufferedAmount < 8 << 20) return Promise.resolve();
+  return new Promise((r) => ch.addEventListener('bufferedamountlow', r, { once: true }));
+}
+
+// items: [{rel, size, path?} | {rel, file} | {rel, dir:true}]
+function sendFiles(purpose, items) {
+  const sess = S;
+  const ch = sess?.files;
+  if (!ch || ch.readyState !== 'open') return Promise.reject(new Error('no file channel'));
+  const files = items.filter((f) => !f.dir);
+  const total = files.reduce((a, f) => a + (f.size || 0), 0);
+  const id = randHex(6);
+  const job = async () => {
+    const x = showXfer('send', purpose, files.length, total);
+    try {
+      ch.send(JSON.stringify({ t: 'batch', id, purpose, count: files.length, total }));
+      for (const it of items) {
+        if (S !== sess) throw new Error('session ended');
+        if (it.dir) { ch.send(JSON.stringify({ t: 'dir', rel: it.rel })); continue; }
+        ch.send(JSON.stringify({ t: 'file', rel: it.rel, size: it.size }));
+        if (it.path) {
+          const rid = await fx.openRead(it.path);
+          try {
+            for (;;) {
+              const buf = await fx.read(rid, CHUNK);
+              if (!buf) break;
+              await waitForRoom(ch);
+              ch.send(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
+              x.add(buf.byteLength);
+            }
+          } finally { await fx.closeRead(rid); }
+        } else if (it.file) {
+          for (let off = 0; off < it.file.size; off += CHUNK) {
+            const buf = await it.file.slice(off, off + CHUNK).arrayBuffer();
+            await waitForRoom(ch);
+            ch.send(buf);
+            x.add(buf.byteLength);
+          }
+        }
+        ch.send(JSON.stringify({ t: 'eof' }));
+      }
+      ch.send(JSON.stringify({ t: 'done', id }));
+      x.finish();
+      return id;
+    } catch (e) {
+      x.fail();
+      throw e;
+    }
+  };
+  const p = sess.sendChain.then(job, job);
+  sess.sendChain = p.catch(() => {});
+  return p;
+}
+
+async function onFileMessage(sess, data) {
+  if (S !== sess) return;
+  const rx = sess.rx;
+  if (typeof data !== 'string') {
+    if (rx?.writeId) { await fx.write(rx.writeId, data); rx.x.add(data.byteLength); }
+    return;
+  }
+  let m; try { m = JSON.parse(data); } catch { return; }
+  switch (m.t) {
+    case 'batch':
+      if (!['drop', 'paste', 'clip'].includes(m.purpose)) return;
+      sess.rx = { id: m.id, purpose: m.purpose, batch: await fx.beginBatch(m.purpose), writeId: null, x: showXfer('recv', m.purpose, m.count, m.total) };
+      return;
+    case 'dir': if (rx) await fx.mkdir(rx.batch, m.rel); return;
+    case 'file': if (rx) rx.writeId = await fx.openWrite(rx.batch, m.rel); return;
+    case 'eof': if (rx?.writeId) { await fx.closeWrite(rx.writeId); rx.writeId = null; } return;
+    case 'done': {
+      if (!rx || rx.id !== m.id) return;
+      sess.rx = null;
+      const res = await fx.endBatch(rx.batch);
+      rx.x.finish();
+      if (rx.purpose === 'drop') {
+        sendFileCtl(sess, { t: 'saved', id: m.id, where: 'Desktop' });
+        toast(`Received ${res.items.length} item${res.items.length === 1 ? '' : 's'} on your Desktop`, 'ok');
+      } else {
+        const ok = await fx.clipSet(res.items);
+        const sig = await fx.clipSig();
+        if (rx.purpose === 'paste') { sess.pastedSig = sig; sendFileCtl(sess, { t: 'paste-ready', id: m.id, ok }); }
+        else { sess.clipFromPeerSig = sig; if (ok) toast('Files copied on the remote PC are ready. Paste anywhere with Ctrl+V.', 'ok'); }
+      }
+      return;
+    }
+    case 'paste-ready': { const w = sess.pasteWaiters.get(m.id); if (w) { sess.pasteWaiters.delete(m.id); w(m.ok !== false); } return; }
+    case 'saved': toast('Sent to the remote Desktop', 'ok'); return;
+  }
+}
+function sendFileCtl(sess, obj) { if (sess.files?.readyState === 'open') sess.files.send(JSON.stringify(obj)); }
+
+async function expandPaths(paths) {
+  return (await fx.expand(paths)).map((f) => (f.dir ? { dir: true, rel: f.rel } : { rel: f.rel, size: f.size, path: f.path }));
+}
+
+// Viewer: Ctrl+V. If the clipboard holds files, copy them over first, then let the paste through.
+async function pasteWithFiles() {
+  const sess = S;
+  sess.vHold = true;
+  sess.vUp = false;
+  try {
+    const sig = await fx.clipSig();
+    if (sig && sig !== sess.clipFromPeerSig) {
+      const paths = await fx.clipGet();
+      if (paths.length) {
+        const items = await expandPaths(paths);
+        if (items.some((f) => !f.dir)) {
+          const id = await sendFiles('paste', items);
+          await new Promise((resolve) => {
+            sess.pasteWaiters.set(id, resolve);
+            setTimeout(() => { sess.pasteWaiters.delete(id); resolve(false); }, 120000);
+          });
+        }
+      }
+    }
+  } catch (e) {
+    console.warn('paste', e);
+  }
+  if (S !== sess) return;
+  // Now press V on the remote PC (with Ctrl, even if it was let go meanwhile).
+  const tempCtrl = !ctrlHeld();
+  if (tempCtrl) sendInput({ t: 'kd', code: 'ControlLeft' });
+  sendInput({ t: 'kd', code: 'KeyV' });
+  if (sess.vUp || !sess.pressed.has('kKeyV')) sendInput({ t: 'ku', code: 'KeyV' });
+  if (tempCtrl) sendInput({ t: 'ku', code: 'ControlLeft' });
+  sess.vHold = false;
+}
+
+// Host: when files are copied on this PC, send them over so the other side can paste them.
+function startFileClipWatch(sess) {
+  if (window.nova.platform !== 'win32') return;
+  fx.clipSig().then((sig) => { sess.lastHostSig = sig; });
+  sess.fileClipTimer = setInterval(async () => {
+    if (S !== sess) return clearInterval(sess.fileClipTimer);
+    const sig = await fx.clipSig();
+    if (!sig || sig === sess.lastHostSig) return;
+    sess.lastHostSig = sig;
+    if (sig === sess.pastedSig) return; // files the viewer just pasted here
+    const items = await expandPaths(await fx.clipGet());
+    const total = items.reduce((a, f) => a + (f.size || 0), 0);
+    if (!items.some((f) => !f.dir)) return;
+    if (total > 4 * 1073741824) return toast('Copied files are over 4 GB, not sent', 'bad');
+    sendFiles('clip', items).catch(() => {});
+  }, 1000);
+}
+
+// ---- transfer progress panel
+let xferSeq = 0;
+function showXfer(dir, purpose, count, total) {
+  const my = ++xferSeq;
+  const start = performance.now();
+  let done = 0;
+  const verb = dir === 'send' ? 'Sending' : 'Receiving';
+  $('xfer').classList.remove('hidden', 'ok', 'bad');
+  $('xferTitle').textContent = `${verb} ${count} file${count === 1 ? '' : 's'}`;
+  $('xferBar').style.width = '0%';
+  $('xferInfo').textContent = fmtBytes(total);
+  let raf = 0;
+  const paint = () => {
+    raf = 0;
+    if (my !== xferSeq) return;
+    const pct = total ? Math.min(100, (done / total) * 100) : 100;
+    const secs = (performance.now() - start) / 1000;
+    $('xferBar').style.width = pct.toFixed(1) + '%';
+    $('xferInfo').textContent = `${fmtBytes(done)} of ${fmtBytes(total)} · ${secs > 0.3 ? fmtBytes(done / secs) + '/s' : ''}`;
+  };
+  return {
+    add(n) { done += n; if (!raf) raf = requestAnimationFrame(paint); },
+    finish() {
+      if (my !== xferSeq) return;
+      paint();
+      $('xfer').classList.add('ok');
+      $('xferTitle').textContent = `${dir === 'send' ? 'Sent' : 'Received'} ${count} file${count === 1 ? '' : 's'}`;
+      $('xferBar').style.width = '100%';
+      setTimeout(() => { if (my === xferSeq) hideXfer(); }, 2500);
+    },
+    fail() {
+      if (my !== xferSeq) return;
+      $('xfer').classList.add('bad');
+      $('xferTitle').textContent = 'Transfer stopped';
+      setTimeout(() => { if (my === xferSeq) hideXfer(); }, 3000);
+    },
+  };
+}
+function hideXfer(now) { if (now) xferSeq++; $('xfer').classList.add('hidden'); }
+
+// ---- drag & drop onto the remote screen (viewer)
+function initDropAndPick() {
+  const stage = $('stage');
+  let depth = 0;
+  const isFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+  stage.addEventListener('dragenter', (e) => {
+    if (!S?.connected || !isFiles(e)) return;
+    e.preventDefault();
+    depth++;
+    $('dropName').textContent = $('tbName').textContent || 'the remote PC';
+    $('dropZone').classList.remove('hidden');
+  });
+  stage.addEventListener('dragover', (e) => { if (S?.connected && isFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+  stage.addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; $('dropZone').classList.add('hidden'); } });
+  stage.addEventListener('drop', async (e) => {
+    depth = 0;
+    $('dropZone').classList.add('hidden');
+    if (!S?.connected || !isFiles(e)) return;
+    e.preventDefault();
+    await sendPicked([...e.dataTransfer.files]);
+  });
+  $('tbSend').onclick = () => $('filePick').click();
+  $('filePick').onchange = async (e) => { const list = [...e.target.files]; e.target.value = ''; await sendPicked(list); $('stage').focus(); };
+}
+async function sendPicked(list) {
+  if (!list.length || !S?.connected) return;
+  const paths = list.map((f) => window.nova.pathForFile(f));
+  const items = paths.every(Boolean) ? await expandPaths(paths) : list.map((f) => ({ rel: f.name, size: f.size, file: f }));
+  if (!items.some((f) => !f.dir)) return toast('Nothing to send', 'bad');
+  sendFiles('drop', items).catch((err) => toast('Sending failed: ' + err.message, 'bad'));
 }
 
 // ---------------------------------------------------------------- control channel
@@ -592,7 +892,12 @@ function endSession(message, notifyPeer = true) {
   S = null;
   if (notifyPeer && s.peer) signal(s.peer, { kind: 'bye' });
   clearTimeout(s.timer); clearTimeout(s.dropTimer);
-  clearInterval(s.statsTimer); clearInterval(s.clipTimer); clearInterval(s.clock); clearInterval(s.askTick);
+  clearInterval(s.statsTimer); clearInterval(s.clipTimer); clearInterval(s.clock); clearInterval(s.askTick); clearTimeout(s.moveTimer);
+  clearInterval(s.fileClipTimer);
+  if (s.rx?.batch) window.nova.files.abortBatch(s.rx.batch);
+  for (const w of s.pasteWaiters?.values() || []) w(false);
+  hideXfer(true);
+  $('dropZone').classList.add('hidden');
   try { s.pc?.close(); } catch {}
   s.stream?.getTracks().forEach((t) => t.stop());
   if (s.role === 'host') { window.nova.releaseAll(); window.nova.sessionEnded(); }
@@ -794,6 +1099,7 @@ async function init() {
   });
 
   initViewerInput();
+  initDropAndPick();
   connectServer();
 }
 

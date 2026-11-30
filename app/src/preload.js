@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('nova', {
   getConfig: () => ipcRenderer.invoke('config:get'),
@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld('nova', {
   listDisplays: () => ipcRenderer.invoke('displays:list'),
   selectDisplay: (id) => ipcRenderer.invoke('displays:select', id),
   inputSupported: () => ipcRenderer.invoke('input:supported'),
+  prepareInput: () => ipcRenderer.send('input:prepare'),
+  helperStatus: () => ipcRenderer.invoke('input:helperStatus'),
   sendInput: (ev) => ipcRenderer.send('input:event', ev),
   releaseAll: () => ipcRenderer.send('input:releaseAll'),
   sessionEnded: () => ipcRenderer.send('input:sessionEnded'),
@@ -19,4 +21,24 @@ contextBridge.exposeInMainWorld('nova', {
   checkUpdates: () => ipcRenderer.invoke('update:check'),
   installUpdate: () => ipcRenderer.send('update:install'),
   onUpdate: (cb) => ipcRenderer.on('update:status', (_e, st) => cb(st)),
+
+  // files
+  pathForFile: (file) => { try { return webUtils.getPathForFile(file) || ''; } catch { return ''; } },
+  files: {
+    expand: (paths) => ipcRenderer.invoke('files:expand', paths),
+    openRead: (p) => ipcRenderer.invoke('files:openRead', p),
+    read: (id, n) => ipcRenderer.invoke('files:read', id, n),
+    closeRead: (id) => ipcRenderer.invoke('files:closeRead', id),
+    beginBatch: (purpose) => ipcRenderer.invoke('files:beginBatch', purpose),
+    mkdir: (b, rel) => ipcRenderer.invoke('files:mkdir', b, rel),
+    openWrite: (b, rel) => ipcRenderer.invoke('files:openWrite', b, rel),
+    write: (id, buf) => ipcRenderer.invoke('files:write', id, buf),
+    closeWrite: (id) => ipcRenderer.invoke('files:closeWrite', id),
+    endBatch: (b) => ipcRenderer.invoke('files:endBatch', b),
+    abortBatch: (b) => ipcRenderer.invoke('files:abortBatch', b),
+    clipGet: () => ipcRenderer.invoke('files:clipGet'),
+    clipSet: (paths) => ipcRenderer.invoke('files:clipSet', paths),
+    clipSig: () => ipcRenderer.invoke('files:clipSig'),
+    show: (p) => ipcRenderer.send('files:show', p),
+  },
 });
