@@ -152,7 +152,7 @@ async function setClipboardFiles(paths) {
   try {
     await ps(
       'Add-Type -AssemblyName System.Windows.Forms; $c = New-Object System.Collections.Specialized.StringCollection; ' +
-      'foreach ($p in @($env:NOVA_PATHS | ConvertFrom-Json)) { [void]$c.Add($p) }; ' +
+      '$list = $env:NOVA_PATHS | ConvertFrom-Json; foreach ($p in $list) { [void]$c.Add([string]$p) }; ' +
       '[System.Windows.Forms.Clipboard]::SetFileDropList($c)',
       { NOVA_PATHS: JSON.stringify(paths) }
     );
