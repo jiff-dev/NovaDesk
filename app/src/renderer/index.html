@@ -69,6 +69,7 @@
     </div>
     <div id="stage" class="stage" tabindex="0">
       <video id="video" autoplay playsinline></video>
+      <div id="pausedBanner" class="banner hidden">The remote user is using their mouse. Control is paused.</div>
       <div id="viewerOverlay" class="overlay"><div class="spinner"></div><div id="viewerMsg">Connecting…</div><button id="cancelBtn" class="ghost small">Cancel</button></div>
     </div>
   </main>
@@ -81,6 +82,8 @@
       <p>Connected to <b id="hostPeer"></b></p>
       <p class="hint" id="hostStats"></p>
       <label class="check"><input type="checkbox" id="allowInput" checked> Allow control of mouse and keyboard</label>
+      <label class="check"><input type="checkbox" id="localPriority" checked> Block remote control while I use my mouse</label>
+      <p id="hostPaused" class="paused hidden">You're using the mouse, so remote control is paused</p>
       <button id="hostHangup" class="danger">Disconnect</button>
     </div>
   </main>

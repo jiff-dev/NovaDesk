@@ -406,6 +406,9 @@ function onCtl(raw) {
   if (m.t === 'clip' && typeof m.v === 'string' && S) {
     S.lastClip = m.v;
     window.nova.writeClipboard(m.v);
+  } else if (m.t === 'paused' && S?.role === 'viewer') {
+    $('pausedBanner').classList.toggle('hidden', !m.v);
+    if (m.v) releaseRemote();
   } else if (m.t === 'quality' && S?.role === 'host') {
     applyQuality(m.v);
   }
@@ -466,7 +469,9 @@ function endSession(message, notifyPeer = true) {
   }
   try { s.pc?.close(); } catch {}
   s.stream?.getTracks().forEach((t) => t.stop());
-  if (s.role === 'host') window.nova.releaseAll();
+  if (s.role === 'host') { window.nova.releaseAll(); window.nova.sessionEnded(); }
+  $('pausedBanner').classList.add('hidden');
+  $('hostPaused').classList.add('hidden');
   $('video').srcObject = null;
   $('askDlg').classList.add('hidden');
   $('hostStats').textContent = '';
@@ -581,6 +586,12 @@ async function init() {
   $('sendCad').onclick = () => tapCombo(['ControlLeft', 'ShiftLeft', 'Escape']);
   $('sendWin').onclick = () => tapCombo(['MetaLeft']);
   $('fsBtn').onclick = toggleFullscreen;
+  $('localPriority').onchange = (e) => window.nova.setLocalPriority(e.target.checked);
+  window.nova.onPaused((on) => {
+    if (S?.role !== 'host') return;
+    $('hostPaused').classList.toggle('hidden', !on);
+    sendCtl({ t: 'paused', v: on });
+  });
   $('allowInput').onchange = (e) => { if (!e.target.checked) window.nova.releaseAll(); };
   document.addEventListener('fullscreenchange', () => document.body.classList.toggle('fullscreen', !!document.fullscreenElement));
   // Peek the toolbar when the mouse touches the top edge in fullscreen.

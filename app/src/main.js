@@ -100,6 +100,9 @@ app.whenReady().then(() => {
     if (captureDisplay) input.handle(ev, captureDisplay.rect);
   });
   ipcMain.on('input:releaseAll', () => input.releaseAll());
+  ipcMain.on('input:sessionEnded', () => input.sessionEnded());
+  ipcMain.on('input:localPriority', (_e, on) => input.setLocalPriority(on));
+  input.onPause((on) => { if (win && !win.isDestroyed()) win.webContents.send('input:paused', on); });
   ipcMain.handle('clipboard:read', () => clipboard.readText());
   ipcMain.on('clipboard:write', (_e, text) => { if (typeof text === 'string') clipboard.writeText(text); });
   ipcMain.on('window:attention', () => { if (win && !win.isFocused()) win.flashFrame(true); });

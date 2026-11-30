@@ -33,6 +33,24 @@ const SCAN = {
   Delete: [0x53, 1], MetaLeft: [0x5b, 1], MetaRight: [0x5c, 1], ContextMenu: [0x5d, 1],
 };
 
+// ---- local user priority
+// If the person sitting at this PC moves the mouse, remote input is ignored until
+// they've left it alone for PAUSE_MS. Detected by watching for cursor moves we didn't make.
+const PAUSE_MS = 2000;
+let injectedAt = null;       // last place we put the cursor {x, y, t}
+let recent = [];             // our recent cursor targets (injection can lag a little)
+let lastSeen = null;         // last cursor position we observed
+let pausedUntil = 0;
+let paused = false;
+let localPriority = true;
+let onPauseChange = () => {};
+
+function remember(p) {
+  recent.push(p);
+  const cutoff = p.t - 1000;
+  while (recent.length > 64 || (recent.length && recent[0].t < cutoff)) recent.shift();
+}
+
 const pressedKeys = new Set();
 const pressedButtons = new Set();
 
@@ -50,6 +68,8 @@ function makeWindows() {
   const INPUT = koffi.struct('INPUT', { type: 'uint32', u: INPUT_U });
   const SendInput = user32.func('uint32 __stdcall SendInput(uint32 cInputs, INPUT *pInputs, int cbSize)');
   const GetSystemMetrics = user32.func('int __stdcall GetSystemMetrics(int nIndex)');
+  const POINT = koffi.struct('POINT', { x: 'long', y: 'long' });
+  const GetCursorPos = user32.func('bool __stdcall GetCursorPos(_Out_ POINT *lpPoint)');
   // Make sure coordinates are real pixels, not DPI-virtualized.
   try { user32.func('bool __stdcall SetProcessDPIAware()')(); } catch { /* already aware */ }
   const SIZE = koffi.sizeof(INPUT);
@@ -66,6 +86,8 @@ function makeWindows() {
     const vw = GetSystemMetrics(78), vh = GetSystemMetrics(79);
     const px = rect.x + clamp01(x) * (rect.width - 1);
     const py = rect.y + clamp01(y) * (rect.height - 1);
+    injectedAt = { x: Math.round(px), y: Math.round(py), t: Date.now() };
+    remember(injectedAt);
     return [Math.round(((px - vx) * 65535) / Math.max(1, vw - 1)), Math.round(((py - vy) * 65535) / Math.max(1, vh - 1))];
   }
 
@@ -74,6 +96,10 @@ function makeWindows() {
   ];
 
   return {
+    cursor(cb) {
+      const p = {};
+      cb(GetCursorPos(p) ? { x: p.x, y: p.y } : null);
+    },
     move(x, y, rect) {
       const [ax, ay] = absolute(x, y, rect);
       mouse(M.MOVE | M.ABSOLUTE | M.VIRTUALDESK, ax, ay);
@@ -127,8 +153,17 @@ function makeXdotool() {
     proc.stdin.write(line + '\n');
   };
   const XBTN = [1, 2, 3, 8, 9];
+  const { execFile } = require('child_process');
   return {
+    cursor(cb) {
+      execFile('xdotool', ['getmouselocation'], { timeout: 500 }, (err, out) => {
+        const m = !err && /x:(-?\d+) y:(-?\d+)/.exec(out);
+        cb(m ? { x: +m[1], y: +m[2] } : null);
+      });
+    },
     move(x, y, rect) {
+      injectedAt = { x: Math.round(rect.x + clamp01(x) * (rect.width - 1)), y: Math.round(rect.y + clamp01(y) * (rect.height - 1)), t: Date.now() };
+      remember(injectedAt);
       run(`mousemove ${Math.round(rect.x + clamp01(x) * (rect.width - 1))} ${Math.round(rect.y + clamp01(y) * (rect.height - 1))}`);
     },
     button(b, down) { if (XBTN[b]) run(`${down ? 'mousedown' : 'mouseup'} ${XBTN[b]}`); },
@@ -149,8 +184,36 @@ try {
   console.warn('Input injection unavailable:', e.message);
 }
 
+function setPaused(on) {
+  if (on === paused) return;
+  paused = on;
+  onPauseChange(on);
+}
+
+function watchLocal() {
+  if (!backend?.cursor) return;
+  setInterval(() => {
+    if (!localPriority || !injectedAt) { lastSeen = null; if (paused) setPaused(false); return; }
+    backend.cursor((pos) => {
+      if (!pos) return;
+      const now = Date.now();
+      const near = (a, b) => a && Math.abs(a.x - b.x) <= 3 && Math.abs(a.y - b.y) <= 3;
+      // Moved since last check, not to where we put it, and not right after our own move.
+      const moved = lastSeen && !near(lastSeen, pos);
+      if (moved && !recent.some((r) => near(r, pos)) && !near(injectedAt, pos)) {
+        if (!paused) releaseAll();
+        pausedUntil = now + PAUSE_MS;
+        setPaused(true);
+      }
+      lastSeen = pos;
+      if (paused && now > pausedUntil) setPaused(false);
+    });
+  }, 50);
+}
+
 function handle(ev, rect) {
   if (!backend || !ev || typeof ev !== 'object') return;
+  if (paused) return; // local user has the mouse
   try {
     switch (ev.t) {
       case 'mm': backend.move(ev.x, ev.y, rect); break;
@@ -187,4 +250,13 @@ function releaseAll() {
   pressedButtons.clear();
 }
 
-module.exports = { handle, releaseAll, supported: !!backend };
+watchLocal();
+
+module.exports = {
+  handle,
+  releaseAll,
+  supported: !!backend,
+  onPause(cb) { onPauseChange = cb; },
+  setLocalPriority(on) { localPriority = !!on; if (!on) setPaused(false); },
+  sessionEnded() { injectedAt = null; lastSeen = null; recent = []; setPaused(false); },
+};
