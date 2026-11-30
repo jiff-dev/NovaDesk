@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src ws: wss:; media-src 'self' blob: mediastream:; img-src 'self' data:">
+  <title>NovaDesk</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- HOME -->
+  <main id="home" class="screen">
+    <header class="topbar">
+      <div class="brand"><span class="logo">◆</span> NovaDesk</div>
+      <div class="status"><span id="dot" class="dot"></span><span id="statusText">Connecting to server…</span></div>
+      <button id="settingsBtn" class="ghost" title="Settings">⚙ Settings</button>
+    </header>
+
+    <section class="cards">
+      <div class="card">
+        <h2>This desk</h2>
+        <p class="hint">Give this ID and password to whoever should connect to this PC.</p>
+        <label>Your ID</label>
+        <div class="row">
+          <div id="myId" class="bigid">— — —</div>
+          <button id="copyId" class="ghost small">Copy</button>
+        </div>
+        <label>Session password</label>
+        <div class="row">
+          <div id="myPass" class="pass">••••••••</div>
+          <button id="showPass" class="ghost small">Show</button>
+          <button id="newPass" class="ghost small" title="New password">↻</button>
+        </div>
+        <p id="unattended" class="hint tiny hidden">Unattended password is also active.</p>
+        <p id="inputNote" class="hint tiny hidden">Remote control of this PC isn't supported here, so others can only view it.</p>
+      </div>
+
+      <div class="card">
+        <h2>Remote desk</h2>
+        <p class="hint">Enter the ID of the PC you want to control.</p>
+        <label for="remoteId">Remote ID</label>
+        <input id="remoteId" inputmode="numeric" autocomplete="off" placeholder="123 456 789">
+        <label for="remotePass">Password <span class="hint">(leave empty to ask for approval)</span></label>
+        <input id="remotePass" type="password" autocomplete="off" placeholder="Password">
+        <button id="connectBtn" class="primary">Connect</button>
+        <p id="homeMsg" class="msg"></p>
+        <div id="recentWrap" class="hidden">
+          <label>Recent</label>
+          <div id="recent" class="recent"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- VIEWER -->
+  <main id="viewer" class="screen hidden">
+    <div id="toolbar" class="toolbar">
+      <span class="tb-id" id="tbId"></span>
+      <span class="tb-stats" id="stats">—</span>
+      <span class="spacer"></span>
+      <select id="quality" title="Stream quality">
+        <option value="balanced">Balanced</option>
+        <option value="smooth">Smooth (FPS)</option>
+        <option value="sharp">Sharp (detail)</option>
+      </select>
+      <button id="sendCad" class="ghost small" title="Open Task Manager on the remote PC">Ctrl+Shift+Esc</button>
+      <button id="sendWin" class="ghost small" title="Press the Windows key on the remote PC">Win</button>
+      <button id="fsBtn" class="ghost small" title="Fullscreen (F11)">⛶</button>
+      <button id="hangup" class="danger small">Disconnect</button>
+    </div>
+    <div id="stage" class="stage" tabindex="0">
+      <video id="video" autoplay playsinline></video>
+      <div id="viewerOverlay" class="overlay"><div class="spinner"></div><div id="viewerMsg">Connecting…</div><button id="cancelBtn" class="ghost small">Cancel</button></div>
+    </div>
+  </main>
+
+  <!-- HOST: being controlled -->
+  <main id="hosting" class="screen hidden">
+    <div class="hostbox">
+      <div class="pulse"></div>
+      <h2>Your screen is being shared</h2>
+      <p>Connected to <b id="hostPeer"></b></p>
+      <p class="hint" id="hostStats"></p>
+      <label class="check"><input type="checkbox" id="allowInput" checked> Allow control of mouse and keyboard</label>
+      <button id="hostHangup" class="danger">Disconnect</button>
+    </div>
+  </main>
+
+  <!-- Incoming request -->
+  <div id="askDlg" class="modal hidden">
+    <div class="dialog">
+      <h2>Incoming connection</h2>
+      <p><b id="askFrom"></b> wants to view and control this PC.</p>
+      <div class="actions">
+        <button id="denyBtn" class="ghost">Deny</button>
+        <button id="acceptBtn" class="primary">Accept</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings -->
+  <div id="settingsDlg" class="modal hidden">
+    <div class="dialog wide">
+      <h2>Settings</h2>
+      <label for="serverUrl">ID server</label>
+      <input id="serverUrl" placeholder="wss://your-server.example:8080">
+      <label for="iceServers">STUN / TURN servers (JSON)</label>
+      <textarea id="iceServers" rows="5" spellcheck="false"></textarea>
+      <p class="hint tiny">Add a TURN server so connections work when both PCs are behind strict routers, for example
+        <code>{"urls":"turn:your-server:3478","username":"u","credential":"p"}</code></p>
+      <label for="permPass">Unattended access password <span class="hint">(optional, always valid)</span></label>
+      <input id="permPass" type="password" autocomplete="new-password" placeholder="Leave empty to disable">
+      <label for="monitor">Monitor to share</label>
+      <select id="monitor"></select>
+      <p id="settingsMsg" class="msg"></p>
+      <div class="actions">
+        <button id="settingsCancel" class="ghost">Cancel</button>
+        <button id="settingsSave" class="primary">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="renderer.js"></script>
+</body>
+</html>

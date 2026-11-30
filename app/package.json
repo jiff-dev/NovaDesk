@@ -1,0 +1,43 @@
+{
+  "name": "novadesk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "NovaDesk - self-hosted remote desktop",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable nsis --x64"
+  },
+  "dependencies": {
+    "koffi": "3.3.7"
+  },
+  "devDependencies": {
+    "electron": "45.3.2",
+    "electron-builder": "26.18.1"
+  },
+  "build": {
+    "appId": "local.novadesk.app",
+    "productName": "NovaDesk",
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/koffi/**"
+    ],
+    "win": {
+      "target": [
+        "portable",
+        "nsis"
+      ]
+    },
+    "portable": {
+      "artifactName": "NovaDesk-${version}-portable.exe"
+    },
+    "nsis": {
+      "artifactName": "NovaDesk-${version}-setup.exe",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  }
+}

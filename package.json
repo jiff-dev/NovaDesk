@@ -1,0 +1,9 @@
+{
+  "name": "novadesk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "NovaDesk ID server (root package so Railway deploys the server)",
+  "scripts": { "start": "node server/server.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "ws": "8.23.0" }
+}
