@@ -29,8 +29,69 @@ function newId() {
 
 const send = (ws, obj) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); };
 
-// Plain HTTP answers health checks (Railway etc.); WebSocket upgrades go to the signaling server.
+// ---- auto-update feed
+// The app checks <server>/update/latest.yml. We answer from the newest GitHub Release.
+// For a private repo set GITHUB_TOKEN (read-only "Contents" access) in the server's environment;
+// the token stays here and is never shipped inside the app.
+const GH_REPO = process.env.GITHUB_REPO || 'jiff-dev/NovaDesk';
+const GH_TOKEN = process.env.GITHUB_TOKEN || '';
+let releaseCache = { t: 0, data: null };
+
+function ghHeaders(accept = 'application/vnd.github+json') {
+  const h = { accept, 'user-agent': 'novadesk-server', 'x-github-api-version': '2022-11-28' };
+  if (GH_TOKEN) h.authorization = `Bearer ${GH_TOKEN}`;
+  return h;
+}
+
+async function latestRelease() {
+  if (releaseCache.data && Date.now() - releaseCache.t < 60000) return releaseCache.data;
+  const r = await fetch(`https://api.github.com/repos/${GH_REPO}/releases/latest`, { headers: ghHeaders() });
+  if (!r.ok) throw new Error(`GitHub said ${r.status}`);
+  releaseCache = { t: Date.now(), data: await r.json() };
+  return releaseCache.data;
+}
+
+async function serveUpdate(name, res) {
+  const rel = await latestRelease();
+  if (name === 'download') {
+    const setup = rel.assets.find((a) => /setup\.exe$/i.test(a.name));
+    if (!setup) throw Object.assign(new Error('no installer in latest release'), { code: 404 });
+    name = setup.name;
+  }
+  const asset = rel.assets.find((a) => a.name === name);
+  if (!asset) { res.writeHead(404); return res.end('not found\n'); }
+  const r = await fetch(asset.url, { headers: ghHeaders('application/octet-stream'), redirect: 'manual' });
+  if (r.status >= 300 && r.status < 400 && r.headers.get('location')) {
+    if (/\.ya?ml$/i.test(name)) {
+      // Small file: return it directly so it's never cached stale.
+      const body = await (await fetch(r.headers.get('location'))).text();
+      res.writeHead(200, { 'content-type': 'text/yaml', 'cache-control': 'no-store' });
+      return res.end(body);
+    }
+    res.writeHead(302, { location: r.headers.get('location'), 'cache-control': 'no-store' });
+    return res.end();
+  }
+  if (r.ok) {
+    res.writeHead(200, { 'content-type': r.headers.get('content-type') || 'application/octet-stream', 'cache-control': 'no-store' });
+    return res.end(Buffer.from(await r.arrayBuffer()));
+  }
+  throw new Error(`asset fetch ${r.status}`);
+}
+
+// Plain HTTP: health check, update feed, and /download for the newest installer.
+// WebSocket upgrades go to the signaling server.
 const httpServer = http.createServer((req, res) => {
+  const url = new URL(req.url, 'http://x');
+  let m;
+  if (url.pathname === '/download') m = [null, 'download'];
+  else m = /^\/update\/([\w.\-]+)$/.exec(url.pathname);
+  if (m && req.method === 'GET') {
+    return serveUpdate(m[1], res).catch((e) => {
+      console.warn('update feed:', e.message);
+      if (!res.headersSent) res.writeHead(e.code === 404 ? 404 : 502, { 'content-type': 'text/plain' });
+      res.end('update feed unavailable: ' + e.message + '\n');
+    });
+  }
   res.writeHead(200, { 'content-type': 'text/plain' });
   res.end(`NovaDesk ID server OK - ${online.size} online\n`);
 });

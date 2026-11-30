@@ -122,6 +122,20 @@ app/src/preload.js        Safe bridge between the UI and the main process
 app/src/renderer/         UI and all WebRTC session logic (renderer.js)
 ```
 
+## Auto-updates
+
+Every push to `main` builds a new version on GitHub Actions and publishes it as a GitHub Release (`v0.2.<build number>`).
+Installed copies check `<ID server>/update/latest.yml` on start and every 30 minutes, download in the background,
+and show **Restart to update** in the sidebar. The portable exe doesn't auto-update.
+
+The ID server reads the newest release from GitHub. Because the repo is private, give the server a read-only token:
+
+1. GitHub → Settings → Developer settings → Fine-grained tokens → Generate new token
+2. Repository access: only `NovaDesk`. Permissions: **Contents: Read-only**
+3. Railway → your service → Variables → add `GITHUB_TOKEN` = the token
+
+`https://<your-server>/download` always serves the newest installer, so that's the link to send friends.
+
 ## Ideas for next steps
 
 File transfer over a data channel, chat, a Windows service for UAC and the login screen, multi-monitor switching from the viewer, an address book, session recording, and a tray icon that starts with Windows.

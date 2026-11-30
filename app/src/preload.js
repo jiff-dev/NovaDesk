@@ -15,4 +15,9 @@ contextBridge.exposeInMainWorld('nova', {
   writeClipboard: (text) => ipcRenderer.send('clipboard:write', text),
   attention: () => ipcRenderer.send('window:attention'),
   platform: process.platform,
+  version: () => ipcRenderer.invoke('app:version'),
+  updateState: () => ipcRenderer.invoke('update:state'),
+  checkUpdates: () => ipcRenderer.invoke('update:check'),
+  installUpdate: () => ipcRenderer.send('update:install'),
+  onUpdate: (cb) => ipcRenderer.on('update:status', (_e, st) => cb(st)),
 });

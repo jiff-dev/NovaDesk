@@ -1,23 +1,83 @@
 'use strict';
-// NovaDesk renderer: talks to the ID server, runs the WebRTC session as host or viewer.
+// NovaDesk renderer: UI + ID-server link + WebRTC session (as host or viewer).
 
 const $ = (id) => document.getElementById(id);
 const fmtId = (id) => String(id || '').replace(/\D/g, '').replace(/(\d{3})(?=\d)/g, '$1 ');
 const cleanId = (s) => String(s || '').replace(/\D/g, '');
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 const randHex = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+// ---------------------------------------------------------------- icons
+const ICONS = {
+  monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
+  eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  eyeOff: '<path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+  refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
+  star: '<path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/>',
+  home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+  activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+  windows: '<rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/>',
+  speaker: '<path d="M11 5L6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>',
+  mute: '<path d="M11 5L6 9H2v6h4l5 4z"/><path d="M22 9l-6 6M16 9l6 6"/>',
+  camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
+  maximize: '<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/>',
+  power: '<path d="M18.4 6.6a9 9 0 1 1-12.8 0"/><path d="M12 2v10"/>',
+  mouse: '<rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 7v4"/>',
+  clipboard: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>',
+  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+  trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
+  check: '<path d="M20 6L9 17l-5-5"/>',
+  alert: '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/>',
+  download: '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
+};
+const svg = (name) => `<svg viewBox="0 0 24 24">${ICONS[name] || ''}</svg>`;
+const icon = (name) => `<i data-icon="${name}">${svg(name)}</i>`;
+function paintIcons(root = document) {
+  root.querySelectorAll('i[data-icon]').forEach((el) => { if (!el.firstChild) el.innerHTML = svg(el.dataset.icon); });
+}
+function setIcon(el, name) { const i = el.querySelector('i[data-icon]'); i.dataset.icon = name; i.innerHTML = svg(name); }
+
+// ---------------------------------------------------------------- helpers
+function toast(msg, kind = '') {
+  const t = document.createElement('div');
+  t.className = 'toast ' + kind;
+  t.innerHTML = icon(kind === 'bad' ? 'alert' : 'check') + `<span>${esc(msg)}</span>`;
+  $('toasts').append(t);
+  setTimeout(() => { t.style.transition = 'opacity .3s'; t.style.opacity = '0'; setTimeout(() => t.remove(), 300); }, 3800);
+}
+function initials(name, id) {
+  const w = String(name || '').trim().split(/[\s\-_.]+/).filter(Boolean);
+  if (w.length >= 2) return (w[0][0] + w[1][0]).toUpperCase();
+  if (w.length === 1) return w[0].slice(0, 2).toUpperCase();
+  return String(id || '').slice(0, 2);
+}
+function ago(t) {
+  const s = (Date.now() - t) / 1000;
+  if (s < 60) return 'just now';
+  if (s < 3600) return Math.floor(s / 60) + ' min ago';
+  if (s < 86400) return Math.floor(s / 3600) + ' h ago';
+  if (s < 86400 * 7) return Math.floor(s / 86400) + ' d ago';
+  return new Date(t).toLocaleDateString();
+}
 function genPassword() {
   const abc = 'abcdefghjkmnpqrstuvwxyz23456789';
-  const r = crypto.getRandomValues(new Uint8Array(8));
-  return [...r].map((b) => abc[b % abc.length]).join('');
+  return [...crypto.getRandomValues(new Uint8Array(8))].map((b) => abc[b % abc.length]).join('');
 }
-
 async function hmac(password, nonce) {
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey('raw', enc.encode(password), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   return hex(await crypto.subtle.sign('HMAC', key, enc.encode(nonce)));
 }
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
 
 // ---------------------------------------------------------------- state
 let cfg = null;
@@ -25,95 +85,131 @@ let myId = null;
 let sessionPassword = genPassword();
 let ws = null;
 let wsRetry = 0;
-let inputSupported = false;
+let S = null; // current session
+const failed = { count: 0, until: 0 };
 
-// one session at a time
-let S = null; // { role: 'viewer'|'host', peer, pc, ... }
-const failed = { count: 0, until: 0 }; // brute-force lockout on the host side
+// ---------------------------------------------------------------- recent sessions
+const sessions = () => store.get('sessions', []);
+function saveSessions(list) { store.set('sessions', list.slice(0, 24)); renderSessions(); }
+function upsertSession(id, patch) {
+  const list = sessions();
+  const i = list.findIndex((x) => x.id === id);
+  const cur = i >= 0 ? list.splice(i, 1)[0] : { id };
+  list.unshift({ ...cur, ...patch, last: patch.last ?? cur.last ?? Date.now() });
+  saveSessions(list);
+}
+function editSession(id, patch) {
+  const list = sessions();
+  const s = list.find((x) => x.id === id);
+  if (s) Object.assign(s, patch);
+  saveSessions(list);
+}
+const passwords = { get: (id) => store.get('pw', {})[id], set(id, pw) { const m = store.get('pw', {}); if (pw) m[id] = pw; else delete m[id]; store.set('pw', m); } };
 
-// ---------------------------------------------------------------- server link
-function setStatus(state, text) {
-  $('dot').className = 'dot ' + (state === 'on' ? 'on' : state === 'off' ? 'off' : '');
-  $('statusText').textContent = text;
+function sessionCard(s) {
+  const el = document.createElement('div');
+  el.className = 'card';
+  const title = s.alias || s.name || fmtId(s.id);
+  el.innerHTML = `
+    <div class="thumb">${s.thumb ? `<img src="${esc(s.thumb)}" alt="">` : icon('monitor')}
+      <div class="go"><span>${icon('arrow')} Connect</span></div></div>
+    ${s.fav ? `<div class="fav-badge">${icon('star')}</div>` : ''}
+    <div class="card-body">
+      <div class="card-text"><div class="card-title">${esc(title)}</div><div class="card-sub">${fmtId(s.id)} · ${ago(s.last)}</div></div>
+      <div class="card-actions">
+        <button class="icon-btn ${s.fav ? 'on' : ''}" data-act="fav" title="${s.fav ? 'Remove from favorites' : 'Add to favorites'}">${icon('star')}</button>
+        <button class="icon-btn" data-act="rename" title="Rename">${icon('edit')}</button>
+        <button class="icon-btn" data-act="remove" title="Remove">${icon('trash')}</button>
+      </div>
+    </div>`;
+  el.addEventListener('click', (e) => {
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    if (act === 'fav') return editSession(s.id, { fav: !s.fav });
+    if (act === 'rename') return openRename(s);
+    if (act === 'remove') { passwords.set(s.id, null); return saveSessions(sessions().filter((x) => x.id !== s.id)); }
+    connectTo(s.id);
+  });
+  return el;
+}
+function renderSessions() {
+  const list = sessions();
+  $('recentGrid').replaceChildren(...list.map(sessionCard));
+  $('recentEmpty').classList.toggle('hidden', list.length > 0);
+  $('recentCount').textContent = list.length ? String(list.length) : '';
+  const favs = list.filter((s) => s.fav);
+  $('favGrid').replaceChildren(...favs.map(sessionCard));
+  $('favEmpty').classList.toggle('hidden', favs.length > 0);
+}
+let renaming = null;
+function openRename(s) {
+  renaming = s.id;
+  $('renameInput').value = s.alias || s.name || '';
+  $('renameDlg').classList.remove('hidden');
+  $('renameInput').select();
 }
 
+// ---------------------------------------------------------------- ID server
+function setConn(state, text) {
+  $('connState').className = 'conn ' + state;
+  $('connText').textContent = text;
+}
 function connectServer() {
   try { ws?.close(); } catch {}
-  setStatus('wait', 'Connecting to server…');
+  setConn('', 'Connecting…');
   let sock;
-  try { sock = new WebSocket(cfg.serverUrl); } catch (e) {
-    setStatus('off', 'Bad server address: ' + cfg.serverUrl);
-    return;
-  }
+  try { sock = new WebSocket(cfg.serverUrl); } catch { return setConn('off', 'Bad server address'); }
   ws = sock;
-  sock.onopen = () => {
-    wsRetry = 0;
-    sock.send(JSON.stringify({ type: 'register', id: cfg.id || null, key: cfg.deviceKey }));
-  };
+  sock.onopen = () => { wsRetry = 0; sock.send(JSON.stringify({ type: 'register', id: cfg.id || null, key: cfg.deviceKey })); };
   sock.onmessage = (e) => {
     let m; try { m = JSON.parse(e.data); } catch { return; }
     if (m.type === 'registered') {
       myId = m.id;
       $('myId').textContent = fmtId(myId);
-      setStatus('on', 'Ready');
+      setConn('on', 'Online');
       if (cfg.id !== myId) window.nova.setConfig({ id: myId }).then((c) => (cfg = c));
-    } else if (m.type === 'relay') {
-      onSignal(m.from, m.data);
-    } else if (m.type === 'relay-failed') {
-      if (S && S.peer === m.to && S.role === 'viewer') endSession('That ID is offline.');
-    } else if (m.type === 'error' && m.error === 'replaced') {
-      setStatus('off', 'This ID was opened somewhere else');
-      wsRetry = -1;
-    }
+    } else if (m.type === 'relay') onSignal(m.from, m.data);
+    else if (m.type === 'relay-failed') { if (S?.role === 'viewer' && S.peer === m.to) endSession('That desk is offline.'); }
+    else if (m.type === 'error' && m.error === 'replaced') { setConn('off', 'Opened elsewhere'); wsRetry = -1; }
   };
   sock.onclose = () => {
-    if (ws !== sock) return;
-    if (wsRetry < 0) return;
-    setStatus('off', 'Server offline, retrying…');
+    if (ws !== sock || wsRetry < 0) return;
+    setConn('off', 'Offline, retrying…');
     const delay = Math.min(15000, 1000 * 2 ** wsRetry++);
     setTimeout(() => { if (ws === sock) connectServer(); }, delay);
   };
 }
-
-function signal(to, data) {
-  if (ws?.readyState === 1) ws.send(JSON.stringify({ type: 'relay', to, data }));
-}
+function signal(to, data) { if (ws?.readyState === 1) ws.send(JSON.stringify({ type: 'relay', to, data })); }
 
 // ---------------------------------------------------------------- signaling protocol
-// viewer -> hello
+// viewer -> hello {name}
 // host   -> challenge {nonce} | busy
 // viewer -> auth {mac|null}            (null = ask the host's user)
-// host   -> waiting | auth-fail {reason} | (offer)
-// both   -> offer/answer/ice, bye
+// host   -> waiting | auth-fail {reason} | offer {sdp, name}
+// viewer -> answer;  both -> ice, bye
 async function onSignal(from, d) {
   if (!d || typeof d !== 'object') return;
 
-  // ---- host side
   if (d.kind === 'hello') {
     if (S) return signal(from, { kind: 'busy' });
-    const nonce = randHex(16);
-    S = { role: 'host', peer: from, nonce, stage: 'auth', pc: null, iceQueue: [] };
-    S.timer = setTimeout(() => { if (S?.stage === 'auth') endSession(); }, 30000);
-    return signal(from, { kind: 'challenge', nonce });
+    S = { role: 'host', peer: from, peerName: String(d.name || '').slice(0, 40), nonce: randHex(16), stage: 'auth', iceQueue: [],
+      perm: { input: true, clipboard: true } };
+    S.timer = setTimeout(() => { if (S?.stage === 'auth') endSession(); }, 90000);
+    return signal(from, { kind: 'challenge', nonce: S.nonce });
   }
-  if (!S || S.peer !== from) return; // ignore strangers mid-session
+  if (!S || S.peer !== from) return;
 
   if (S.role === 'host') {
     if (d.kind === 'auth' && S.stage === 'auth') {
-      if (Date.now() < failed.until) {
-        signal(from, { kind: 'auth-fail', reason: 'locked' });
-        return endSession();
-      }
+      if (Date.now() < failed.until) { signal(from, { kind: 'auth-fail', reason: 'locked' }); return endSession(null, false); }
       if (d.mac) {
-        const ok = [sessionPassword, cfg.permanentPassword].filter(Boolean);
-        for (const p of ok) if ((await hmac(p, S.nonce)) === d.mac) return startHosting();
+        for (const p of [sessionPassword, cfg.permanentPassword].filter(Boolean)) if ((await hmac(p, S.nonce)) === d.mac) return startHosting();
         if (++failed.count >= 5) { failed.until = Date.now() + 60000; failed.count = 0; }
         signal(from, { kind: 'auth-fail', reason: 'wrong-password' });
-        return endSession();
+        return endSession(null, false);
       }
       S.stage = 'ask';
       signal(from, { kind: 'waiting' });
-      return askUser(from);
+      return askUser();
     }
     if (d.kind === 'answer' && S.pc) {
       await S.pc.setRemoteDescription(d.sdp);
@@ -122,43 +218,56 @@ async function onSignal(from, d) {
     }
   }
 
-  // ---- viewer side
   if (S.role === 'viewer') {
-    if (d.kind === 'busy') return endSession('The remote PC is already in a session.');
-    if (d.kind === 'challenge') {
-      const mac = S.password ? await hmac(S.password, d.nonce) : null;
-      setViewerMsg(mac ? 'Checking password…' : 'Waiting for the remote user to accept…');
-      return signal(from, { kind: 'auth', mac });
-    }
+    if (d.kind === 'busy') return endSession('That desk is already in a session.');
+    if (d.kind === 'challenge') { clearTimeout(S.timer); S.nonce = d.nonce; return S.password != null ? sendAuth(S.password) : showPasswordPrompt(); }
     if (d.kind === 'waiting') return setViewerMsg('Waiting for the remote user to accept…');
     if (d.kind === 'auth-fail') {
-      const why = { 'wrong-password': 'Wrong password.', denied: 'The remote user denied the request.', locked: 'Too many wrong passwords. Try again in a minute.' };
+      if (d.reason === 'wrong-password') {
+        const id = S.peer;
+        passwords.set(id, null);
+        endSession(null, false);
+        return connectTo(id, { error: 'Wrong password, try again.' });
+      }
+      const why = { denied: 'The remote user declined.', locked: 'Too many wrong passwords. Wait a minute.', capture: 'The remote PC could not share its screen.' };
       return endSession(why[d.reason] || 'Connection refused.');
     }
-    if (d.kind === 'offer') return viewerAnswer(d.sdp);
+    if (d.kind === 'offer') { if (d.name) S.peerName = String(d.name).slice(0, 40); return viewerAnswer(d.sdp); }
   }
 
   if (d.kind === 'ice' && d.candidate) {
-    if (S.pc && S.pc.remoteDescription) await S.pc.addIceCandidate(d.candidate).catch(() => {});
+    if (S.pc?.remoteDescription) await S.pc.addIceCandidate(d.candidate).catch(() => {});
     else S.iceQueue.push(d.candidate);
   }
-  if (d.kind === 'bye') endSession(S.role === 'viewer' ? 'The remote PC ended the session.' : null);
+  if (d.kind === 'bye' && S.role === 'viewer' && !S.nonce) return; // leftover from a previous attempt
+  if (d.kind === 'bye') endSession(S.role === 'viewer' ? 'The remote desk ended the session.' : 'Session ended.');
 }
 
-// ---------------------------------------------------------------- incoming prompt
-function askUser(from) {
-  $('askFrom').textContent = fmtId(from);
+// ---------------------------------------------------------------- incoming request (host)
+function askUser() {
+  const name = S.peerName || 'Unknown desk';
+  $('askName').textContent = name;
+  $('askId').textContent = fmtId(S.peer);
+  $('askAvatar').textContent = initials(S.peerName, S.peer);
+  $('askInput').checked = true;
+  $('askClip').checked = true;
   $('askDlg').classList.remove('hidden');
   window.nova.attention();
   clearTimeout(S.timer);
-  S.timer = setTimeout(() => answerAsk(false), 30000);
+  let left = 30;
+  $('askCountdown').textContent = `(${left})`;
+  S.askTick = setInterval(() => {
+    left--;
+    $('askCountdown').textContent = `(${left})`;
+    if (left <= 0) answerAsk(false);
+  }, 1000);
 }
 function answerAsk(accept) {
   $('askDlg').classList.add('hidden');
   if (!S || S.role !== 'host' || S.stage !== 'ask') return;
-  clearTimeout(S.timer);
-  if (accept) startHosting();
-  else { signal(S.peer, { kind: 'auth-fail', reason: 'denied' }); endSession(); }
+  clearInterval(S.askTick);
+  if (accept) { S.perm = { input: $('askInput').checked, clipboard: $('askClip').checked }; startHosting(); }
+  else { signal(S.peer, { kind: 'auth-fail', reason: 'denied' }); endSession(null, false); }
 }
 
 // ---------------------------------------------------------------- WebRTC common
@@ -176,18 +285,15 @@ function newPeer() {
   };
   return pc;
 }
-
 const QUALITY = {
   balanced: { maxBitrate: 8_000_000, degradationPreference: 'balanced', hint: 'detail' },
   smooth: { maxBitrate: 6_000_000, degradationPreference: 'maintain-framerate', hint: 'motion' },
   sharp: { maxBitrate: 20_000_000, degradationPreference: 'maintain-resolution', hint: 'text' },
 };
-
 async function applyQuality(name) {
   const q = QUALITY[name] || QUALITY.balanced;
   if (!S?.videoSender) return;
-  const track = S.videoSender.track;
-  if (track) track.contentHint = q.hint;
+  if (S.videoSender.track) S.videoSender.track.contentHint = q.hint;
   const p = S.videoSender.getParameters();
   if (!p.encodings?.length) p.encodings = [{}];
   p.encodings[0].maxBitrate = q.maxBitrate;
@@ -204,14 +310,11 @@ async function startHosting() {
   let stream;
   try {
     const opts = { video: { frameRate: { ideal: 60, max: 60 } } };
-    try {
-      stream = await navigator.mediaDevices.getDisplayMedia({ ...opts, audio: window.nova.platform === 'win32' });
-    } catch {
-      stream = await navigator.mediaDevices.getDisplayMedia(opts);
-    }
-  } catch (e) {
+    try { stream = await navigator.mediaDevices.getDisplayMedia({ ...opts, audio: window.nova.platform === 'win32' }); }
+    catch { stream = await navigator.mediaDevices.getDisplayMedia(opts); }
+  } catch {
     signal(peer, { kind: 'auth-fail', reason: 'capture' });
-    return endSession();
+    return endSession('Could not capture the screen.', false);
   }
   if (!S || S.peer !== peer) { stream.getTracks().forEach((t) => t.stop()); return; }
   S.stream = stream;
@@ -221,7 +324,6 @@ async function startHosting() {
   vtrack.contentHint = 'detail';
   const vt = pc.addTransceiver(vtrack, { direction: 'sendonly', streams: [stream] });
   S.videoSender = vt.sender;
-  // Prefer H.264 (hardware encoders on most GPUs), then VP9/VP8.
   try {
     const caps = RTCRtpSender.getCapabilities('video').codecs;
     const rank = (c) => (/h264/i.test(c.mimeType) ? 0 : /vp9/i.test(c.mimeType) ? 1 : /vp8/i.test(c.mimeType) ? 2 : 3);
@@ -231,7 +333,7 @@ async function startHosting() {
 
   const inputCh = pc.createDataChannel('input', { ordered: true });
   inputCh.onmessage = (e) => {
-    if (!$('allowInput').checked) return;
+    if (!S?.perm.input) return;
     let ev; try { ev = JSON.parse(e.data); } catch { return; }
     window.nova.sendInput(ev);
   };
@@ -240,50 +342,79 @@ async function startHosting() {
   ctl.onopen = () => startClipboardSync();
 
   await applyQuality('balanced');
-  const offer = await pc.createOffer();
-  await pc.setLocalDescription(offer);
-  signal(peer, { kind: 'offer', sdp: pc.localDescription.toJSON() });
+  await pc.setLocalDescription(await pc.createOffer());
+  signal(peer, { kind: 'offer', sdp: pc.localDescription.toJSON(), name: cfg.alias || '' });
 
-  // show the "being controlled" screen
-  $('hostPeer').textContent = fmtId(peer);
-  showScreen('hosting');
+  $('hostPeerName').textContent = S.peerName || 'Remote desk';
+  $('hostPeerId').textContent = fmtId(peer);
+  $('hostAvatar').textContent = initials(S.peerName, peer);
+  $('permInput').checked = S.perm.input;
+  $('permClip').checked = S.perm.clipboard;
+  $('permLocal').checked = cfg.localPriority !== false;
+  window.nova.setLocalPriority(cfg.localPriority !== false);
+  S.started = Date.now();
+  S.clock = setInterval(() => {
+    const t = Math.floor((Date.now() - S.started) / 1000);
+    const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
+    $('hostTimer').textContent = (h ? h + ':' : '') + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+  }, 1000);
+  $('hostTimer').textContent = '00:00';
+  showSessionTab(`Sharing with ${S.peerName || fmtId(peer)}`);
+  showView('hosting');
   window.nova.attention();
   startStats();
 }
 
 // ---------------------------------------------------------------- VIEWER
-function connectTo(idRaw, password) {
+function connectTo(idRaw, opts = {}) {
   const id = cleanId(idRaw);
-  $('homeMsg').textContent = '';
-  if (!/^\d{9}$/.test(id)) return ($('homeMsg').textContent = 'Enter a 9-digit ID.');
-  if (id === myId) return ($('homeMsg').textContent = "That's this PC's own ID.");
-  if (ws?.readyState !== 1 || !myId) return ($('homeMsg').textContent = 'Not connected to the ID server.');
-  if (S) return ($('homeMsg').textContent = 'A session is already active.');
+  if (!/^\d{9}$/.test(id)) return toast('Enter a 9-digit desk ID.', 'bad');
+  if (id === myId) return toast("That's this desk's own ID.", 'bad');
+  if (ws?.readyState !== 1 || !myId) return toast('Not connected to the ID server.', 'bad');
+  if (S) return toast('A session is already running.', 'bad');
 
-  S = { role: 'viewer', peer: id, password, pc: null, iceQueue: [], pressed: new Set() };
-  S.timer = setTimeout(() => { if (S?.role === 'viewer' && !S.connected && S.stage !== 'waiting') endSession('No answer from the remote PC.'); }, 20000);
+  const known = sessions().find((x) => x.id === id);
+  S = { role: 'viewer', peer: id, peerName: known?.name || '', password: opts.error ? null : passwords.get(id) ?? null,
+    promptError: opts.error || '', iceQueue: [], pressed: new Set() };
+  S.timer = setTimeout(() => { if (S?.role === 'viewer' && !S.nonce) endSession('No answer from that desk.'); }, 20000);
+  $('tbName').textContent = known?.alias || known?.name || 'Remote desk';
   $('tbId').textContent = fmtId(id);
-  $('stats').textContent = '—';
+  $('stats').textContent = 'connecting';
+  $('pwBox').classList.add('hidden');
+  $('connectingBox').classList.remove('hidden');
   $('viewerOverlay').classList.remove('hidden');
   setViewerMsg('Connecting to ' + fmtId(id) + '…');
-  showScreen('viewer');
-  signal(id, { kind: 'hello' });
-  saveRecent(id);
+  showSessionTab(fmtId(id));
+  showView('viewer');
+  signal(id, { kind: 'hello', name: cfg.alias || '' });
 }
-
-function setViewerMsg(t) {
-  $('viewerMsg').textContent = t;
-  if (S?.role === 'viewer' && /accept/.test(t)) { S.stage = 'waiting'; clearTimeout(S.timer); }
+function setViewerMsg(t) { $('viewerMsg').textContent = t; }
+function showPasswordPrompt() {
+  $('connectingBox').classList.add('hidden');
+  $('pwBox').classList.remove('hidden');
+  $('pwFor').textContent = fmtId(S.peer);
+  $('pwError').textContent = S.promptError || '';
+  $('pwInput').value = '';
+  $('pwRemember').checked = !!passwords.get(S.peer) || false;
+  setTimeout(() => $('pwInput').focus(), 30);
+}
+async function sendAuth(password) {
+  $('pwBox').classList.add('hidden');
+  $('connectingBox').classList.remove('hidden');
+  setViewerMsg(password ? 'Checking password…' : 'Waiting for the remote user to accept…');
+  const mac = password ? await hmac(password, S.nonce) : null;
+  signal(S.peer, { kind: 'auth', mac });
 }
 
 async function viewerAnswer(sdp) {
   clearTimeout(S.timer);
   setViewerMsg('Starting stream…');
+  if (S.password && S.remember) passwords.set(S.peer, S.password);
   const pc = (S.pc = newPeer());
   const video = $('video');
-  pc.ontrack = (e) => {
-    if (video.srcObject !== e.streams[0]) video.srcObject = e.streams[0];
-  };
+  video.muted = !!store.get('muted', false);
+  setIcon($('tbMute'), video.muted ? 'mute' : 'speaker');
+  pc.ontrack = (e) => { if (video.srcObject !== e.streams[0]) video.srcObject = e.streams[0]; };
   pc.ondatachannel = (e) => {
     if (e.channel.label === 'input') S.input = e.channel;
     if (e.channel.label === 'ctl') {
@@ -293,95 +424,94 @@ async function viewerAnswer(sdp) {
     }
   };
   pc.addEventListener('connectionstatechange', () => {
-    if (pc.connectionState === 'connected' && S?.pc === pc) {
+    if (pc.connectionState === 'connected' && S?.pc === pc && !S.connected) {
       S.connected = true;
       $('viewerOverlay').classList.add('hidden');
+      const known = sessions().find((x) => x.id === S.peer);
+      $('tbName').textContent = known?.alias || S.peerName || 'Remote desk';
+      showSessionTab(known?.alias || S.peerName || fmtId(S.peer));
+      upsertSession(S.peer, { name: S.peerName, last: Date.now() });
       $('stage').focus();
       startStats();
     }
   });
   await pc.setRemoteDescription(sdp);
   for (const c of S.iceQueue.splice(0)) await pc.addIceCandidate(c).catch(() => {});
-  const answer = await pc.createAnswer();
-  await pc.setLocalDescription(answer);
+  await pc.setLocalDescription(await pc.createAnswer());
   signal(S.peer, { kind: 'answer', sdp: pc.localDescription.toJSON() });
 }
 
-// ---- input capture (viewer)
-function sendInput(ev) {
-  if (S?.input?.readyState === 'open') S.input.send(JSON.stringify(ev));
+function snapshot(w = 400, type = 'image/jpeg', q = 0.72) {
+  const v = $('video');
+  if (!v.videoWidth) return null;
+  const c = document.createElement('canvas');
+  c.width = w || v.videoWidth;
+  c.height = Math.round((c.width * v.videoHeight) / v.videoWidth);
+  c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+  return c.toDataURL(type, q);
 }
 
+// ---- input capture (viewer)
+function sendInput(ev) { if (S?.input?.readyState === 'open') S.input.send(JSON.stringify(ev)); }
 function videoPoint(e) {
-  // Map a mouse position on the letterboxed <video> to 0..1 on the remote screen.
   const v = $('video');
   const r = v.getBoundingClientRect();
   const vw = v.videoWidth, vh = v.videoHeight;
   if (!vw || !vh) return null;
   const scale = Math.min(r.width / vw, r.height / vh);
   const w = vw * scale, h = vh * scale;
-  const ox = r.left + (r.width - w) / 2, oy = r.top + (r.height - h) / 2;
-  const x = (e.clientX - ox) / w, y = (e.clientY - oy) / h;
+  const x = (e.clientX - (r.left + (r.width - w) / 2)) / w, y = (e.clientY - (r.top + (r.height - h) / 2)) / h;
   if (x < 0 || y < 0 || x > 1 || y > 1) return null;
   return { x: +x.toFixed(5), y: +y.toFixed(5) };
 }
-
 let pendingMove = null;
-function flushMove() {
-  if (pendingMove) sendInput({ t: 'mm', ...pendingMove });
-  pendingMove = null;
-}
-
+function flushMove() { if (pendingMove) sendInput({ t: 'mm', ...pendingMove }); pendingMove = null; }
 function initViewerInput() {
   const stage = $('stage');
-  const BTN = { 0: 0, 1: 1, 2: 2, 3: 3, 4: 4 };
+  const live = () => S?.role === 'viewer' && S.connected;
   stage.addEventListener('pointermove', (e) => {
-    if (!S?.connected) return;
+    if (!live()) return;
     const p = videoPoint(e);
     if (!p) return;
     if (!pendingMove) requestAnimationFrame(flushMove);
     pendingMove = p;
   });
   stage.addEventListener('pointerdown', (e) => {
-    if (!S?.connected) return;
+    if (!live()) return;
     stage.focus();
     const p = videoPoint(e);
-    if (!p || !(e.button in BTN)) return;
+    if (!p || e.button > 4) return;
     e.preventDefault();
     stage.setPointerCapture(e.pointerId);
     S.pressed.add('b' + e.button);
-    sendInput({ t: 'md', b: BTN[e.button], ...p });
+    sendInput({ t: 'md', b: e.button, ...p });
   });
   stage.addEventListener('pointerup', (e) => {
-    if (!S?.connected || !(e.button in BTN)) return;
+    if (!live() || e.button > 4) return;
     e.preventDefault();
-    const p = videoPoint(e) || {};
     S.pressed.delete('b' + e.button);
-    sendInput({ t: 'mu', b: BTN[e.button], ...p });
+    sendInput({ t: 'mu', b: e.button, ...(videoPoint(e) || {}) });
   });
   stage.addEventListener('contextmenu', (e) => e.preventDefault());
   stage.addEventListener('auxclick', (e) => e.preventDefault());
   stage.addEventListener('wheel', (e) => {
-    if (!S?.connected) return;
+    if (!live()) return;
     e.preventDefault();
     const k = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1;
     sendInput({ t: 'wh', dx: e.deltaX * k, dy: e.deltaY * k });
   }, { passive: false });
-
   const onKey = (down) => (e) => {
-    if (!S?.connected || S.role !== 'viewer' || $('viewer').classList.contains('hidden')) return;
-    if (document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+    if (!live()) return;
+    if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
     e.preventDefault();
     if (!e.code || e.code === 'Unidentified') return;
-    if (down) { if (e.repeat && !S.pressed.has('k' + e.code)) return; S.pressed.add('k' + e.code); }
-    else S.pressed.delete('k' + e.code);
+    if (down) S.pressed.add('k' + e.code); else S.pressed.delete('k' + e.code);
     sendInput({ t: down ? 'kd' : 'ku', code: e.code });
   };
   window.addEventListener('keydown', onKey(true), true);
   window.addEventListener('keyup', onKey(false), true);
   window.addEventListener('blur', releaseRemote);
 }
-
 function releaseRemote() {
   if (!S?.pressed) return;
   for (const k of S.pressed) {
@@ -390,28 +520,24 @@ function releaseRemote() {
   }
   S.pressed.clear();
 }
-
 function tapCombo(codes) {
   for (const c of codes) sendInput({ t: 'kd', code: c });
   for (const c of [...codes].reverse()) sendInput({ t: 'ku', code: c });
   $('stage').focus();
 }
 
-// ---------------------------------------------------------------- control channel (clipboard, quality)
-function sendCtl(obj) {
-  if (S?.ctl?.readyState === 'open') S.ctl.send(JSON.stringify(obj));
-}
+// ---------------------------------------------------------------- control channel
+function sendCtl(obj) { if (S?.ctl?.readyState === 'open') S.ctl.send(JSON.stringify(obj)); }
 function onCtl(raw) {
   let m; try { m = JSON.parse(raw); } catch { return; }
   if (m.t === 'clip' && typeof m.v === 'string' && S) {
+    if (S.role === 'host' && !S.perm.clipboard) return;
     S.lastClip = m.v;
     window.nova.writeClipboard(m.v);
   } else if (m.t === 'paused' && S?.role === 'viewer') {
     $('pausedBanner').classList.toggle('hidden', !m.v);
     if (m.v) releaseRemote();
-  } else if (m.t === 'quality' && S?.role === 'host') {
-    applyQuality(m.v);
-  }
+  } else if (m.t === 'quality' && S?.role === 'host') applyQuality(m.v);
 }
 function startClipboardSync() {
   if (!S || S.clipTimer) return;
@@ -419,11 +545,9 @@ function startClipboardSync() {
   window.nova.readClipboard().then((t) => { sess.lastClip = t; });
   sess.clipTimer = setInterval(async () => {
     if (S !== sess) return clearInterval(sess.clipTimer);
+    if (sess.role === 'host' && !sess.perm.clipboard) return;
     const t = await window.nova.readClipboard();
-    if (t && t !== sess.lastClip && t.length < 200000) {
-      sess.lastClip = t;
-      sendCtl({ t: 'clip', v: t });
-    }
+    if (t && t !== sess.lastClip && t.length < 200000) { sess.lastClip = t; sendCtl({ t: 'clip', v: t }); }
   }, 1000);
 }
 
@@ -450,9 +574,9 @@ function startStats() {
     const now = performance.now();
     const mbps = last ? ((bytes - last.bytes) * 8) / ((now - last.t) * 1000) : 0;
     last = { bytes, t: now };
-    const txt = `${w}x${h} · ${Math.round(fps)} fps · ${mbps < 1 ? Math.round(mbps * 1000) + " kbps" : mbps.toFixed(1) + " Mbps"}${rtt != null ? ` · ${Math.round(rtt * 1000)} ms` : ''}${codec ? ' · ' + codec : ''}`;
-    if (sess.role === 'viewer') $('stats').textContent = txt;
-    else $('hostStats').textContent = txt;
+    const rate = mbps < 1 ? Math.round(mbps * 1000) + ' kbps' : mbps.toFixed(1) + ' Mbps';
+    const txt = `${w}×${h} · ${Math.round(fps)} fps · ${rate}${rtt != null ? ` · ${Math.round(rtt * 1000)} ms` : ''}${codec ? ' · ' + codec : ''}`;
+    $(sess.role === 'viewer' ? 'stats' : 'hostStats').textContent = txt;
   }, 1000);
 }
 
@@ -460,88 +584,114 @@ function startStats() {
 function endSession(message, notifyPeer = true) {
   if (!S) return;
   const s = S;
+  if (s.role === 'viewer') {
+    releaseRemote();
+    if (s.connected) {
+      const thumb = snapshot(400);
+      upsertSession(s.peer, { name: s.peerName, last: Date.now(), ...(thumb ? { thumb } : {}) });
+    }
+  }
   S = null;
   if (notifyPeer && s.peer) signal(s.peer, { kind: 'bye' });
   clearTimeout(s.timer); clearTimeout(s.dropTimer);
-  clearInterval(s.statsTimer); clearInterval(s.clipTimer);
-  if (s.role === 'viewer') {
-    S = s; releaseRemote(); S = null;
-  }
+  clearInterval(s.statsTimer); clearInterval(s.clipTimer); clearInterval(s.clock); clearInterval(s.askTick);
   try { s.pc?.close(); } catch {}
   s.stream?.getTracks().forEach((t) => t.stop());
   if (s.role === 'host') { window.nova.releaseAll(); window.nova.sessionEnded(); }
-  $('pausedBanner').classList.add('hidden');
-  $('hostPaused').classList.add('hidden');
   $('video').srcObject = null;
   $('askDlg').classList.add('hidden');
+  $('pausedBanner').classList.add('hidden');
+  $('hostPaused').classList.add('hidden');
   $('hostStats').textContent = '';
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-  showScreen('home');
-  $('homeMsg').textContent = message || '';
+  hideSessionTab();
+  showView(null);
+  if (message) toast(message, /ended|declined/.test(message) ? '' : 'bad');
 }
 
-// ---------------------------------------------------------------- UI
-function showScreen(name) {
-  for (const id of ['home', 'viewer', 'hosting']) $(id).classList.toggle('hidden', id !== name);
+// ---------------------------------------------------------------- views
+function showView(name) {
+  $('viewer').classList.toggle('hidden', name !== 'viewer');
+  $('hosting').classList.toggle('hidden', name !== 'hosting');
+  $('addrForm').classList.toggle('hidden', !!name);
 }
-
+function showSessionTab(text) { $('sessionTabText').textContent = text; $('sessionTab').classList.remove('hidden'); }
+function hideSessionTab() { $('sessionTab').classList.add('hidden'); }
+function showPage(name) {
+  for (const p of ['home', 'favorites', 'settings']) $('page-' + p).classList.toggle('hidden', p !== name);
+  document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.page === name));
+  if (name === 'settings') fillSettings();
+  if (name !== 'settings') renderSessions();
+}
 function renderPassword() {
-  $('myPass').textContent = $('showPass').dataset.on ? sessionPassword : '••••••••';
+  const shown = $('showPass').dataset.on === '1';
+  $('myPass').textContent = shown ? sessionPassword : '••••••••';
+  setIcon($('showPass'), shown ? 'eyeOff' : 'eye');
 }
 
-function loadRecent() {
-  let list = [];
-  try { list = JSON.parse(localStorage.getItem('recent') || '[]'); } catch {}
-  $('recentWrap').classList.toggle('hidden', !list.length);
-  $('recent').replaceChildren(...list.map((id) => {
-    const b = document.createElement('button');
-    b.className = 'ghost';
-    b.textContent = fmtId(id);
-    b.onclick = () => { $('remoteId').value = fmtId(id); $('remotePass').focus(); };
-    return b;
-  }));
-}
-function saveRecent(id) {
-  try {
-    let list = JSON.parse(localStorage.getItem('recent') || '[]').filter((x) => x !== id);
-    list.unshift(id);
-    localStorage.setItem('recent', JSON.stringify(list.slice(0, 6)));
-  } catch {}
-  loadRecent();
-}
-
-async function openSettings() {
-  $('serverUrl').value = cfg.serverUrl;
-  $('iceServers').value = JSON.stringify(cfg.iceServers, null, 2);
-  $('permPass').value = cfg.permanentPassword || '';
+// ---------------------------------------------------------------- settings
+async function fillSettings() {
+  $('setAlias').value = cfg.alias || '';
+  $('setServer').value = cfg.serverUrl;
+  $('setIce').value = JSON.stringify(cfg.iceServers, null, 2);
+  $('setPerm').value = cfg.permanentPassword || '';
+  $('setLocalPriority').checked = cfg.localPriority !== false;
   $('settingsMsg').textContent = '';
   const displays = await window.nova.listDisplays();
-  $('monitor').replaceChildren(...displays.map((d) => {
-    const o = document.createElement('option');
-    o.value = d.id; o.textContent = d.label;
-    return o;
-  }));
-  if (cfg.monitorId) $('monitor').value = cfg.monitorId;
-  $('settingsDlg').classList.remove('hidden');
+  $('setMonitor').replaceChildren(...displays.map((d) => Object.assign(document.createElement('option'), { value: d.id, textContent: d.label })));
+  const mon = store.get('monitor', null);
+  if (mon) $('setMonitor').value = mon;
 }
-
 async function saveSettings() {
   let ice;
-  try {
-    ice = JSON.parse($('iceServers').value);
-    if (!Array.isArray(ice)) throw 0;
-  } catch { return ($('settingsMsg').textContent = 'STUN/TURN list must be a JSON array.'); }
-  const url = $('serverUrl').value.trim();
-  if (!/^wss?:\/\/.+/.test(url)) return ($('settingsMsg').textContent = 'Server must start with ws:// or wss://');
-  const perm = $('permPass').value;
+  try { ice = JSON.parse($('setIce').value); if (!Array.isArray(ice)) throw 0; }
+  catch { return ($('settingsMsg').textContent = 'STUN/TURN list must be a JSON array.'); }
+  const url = $('setServer').value.trim();
+  if (!/^wss?:\/\/.+/.test(url)) return ($('settingsMsg').textContent = 'ID server must start with ws:// or wss://');
+  const perm = $('setPerm').value;
   if (perm && perm.length < 8) return ($('settingsMsg').textContent = 'Unattended password needs at least 8 characters.');
   const serverChanged = url !== cfg.serverUrl;
-  cfg = await window.nova.setConfig({ serverUrl: url, iceServers: ice, permanentPassword: perm || null });
-  const mon = Number($('monitor').value);
-  if (mon) { await window.nova.selectDisplay(mon); localStorage.setItem('monitor', String(mon)); cfg.monitorId = mon; }
-  $('unattended').classList.toggle('hidden', !cfg.permanentPassword);
-  $('settingsDlg').classList.add('hidden');
+  cfg = await window.nova.setConfig({
+    alias: $('setAlias').value.trim().slice(0, 40), serverUrl: url, iceServers: ice,
+    permanentPassword: perm || null, localPriority: $('setLocalPriority').checked,
+  });
+  const mon = Number($('setMonitor').value);
+  if (mon) { await window.nova.selectDisplay(mon); store.set('monitor', mon); }
+  renderDesk();
+  $('settingsMsg').textContent = '';
+  toast('Settings saved', 'ok');
   if (serverChanged) { wsRetry = 0; connectServer(); }
+}
+function renderDesk() {
+  $('deskName').textContent = cfg.alias || '';
+  $('unattendedNote').classList.toggle('hidden', !cfg.permanentPassword);
+}
+
+// ---------------------------------------------------------------- updates
+function renderUpdate(st) {
+  const box = $('updateBox');
+  box.className = 'update';
+  let text = '';
+  switch (st?.state) {
+    case 'checking': text = 'Checking for updates…'; break;
+    case 'latest': text = '✓ Up to date'; break;
+    case 'downloading':
+      box.innerHTML = `Downloading ${esc(st.version || 'update')}… ${st.percent || 0}%<div class="progress"><div style="width:${st.percent || 0}%"></div></div>`;
+      $('aboutUpdate').textContent = `Downloading version ${st.version || ''}`;
+      return;
+    case 'ready':
+      box.className = 'update ready';
+      box.innerHTML = `<b>Update ready</b><div class="muted tiny">Version ${esc(st.version)} is downloaded.</div><button class="btn primary sm" id="installBtn">${icon('download')} Restart to update</button>`;
+      $('installBtn').onclick = () => window.nova.installUpdate();
+      $('aboutUpdate').textContent = `Version ${st.version} is ready. Restart to install.`;
+      return;
+    case 'portable': text = 'Portable version: no auto-update'; break;
+    case 'dev': text = 'Dev build: updates off'; break;
+    case 'error': text = 'Update check failed'; break;
+    default: text = '';
+  }
+  box.textContent = text;
+  $('aboutUpdate').textContent = st?.state === 'error' ? 'Update check failed: ' + (st.error || '') : text;
 }
 
 function toggleFullscreen() {
@@ -549,57 +699,103 @@ function toggleFullscreen() {
   else document.documentElement.requestFullscreen();
 }
 
+// ---------------------------------------------------------------- init
 async function init() {
+  paintIcons();
   cfg = await window.nova.getConfig();
-  inputSupported = await window.nova.inputSupported();
-  $('inputNote').classList.toggle('hidden', inputSupported);
-  $('unattended').classList.toggle('hidden', !cfg.permanentPassword);
-  const mon = Number(localStorage.getItem('monitor'));
-  if (mon) { cfg.monitorId = mon; window.nova.selectDisplay(mon); }
+  const version = await window.nova.version();
+  $('version').textContent = 'NovaDesk ' + version;
+  $('aboutVersion').textContent = 'NovaDesk ' + version;
+  $('inputNote').classList.toggle('hidden', await window.nova.inputSupported());
+  renderUpdate(await window.nova.updateState());
+  window.nova.onUpdate(renderUpdate);
+  const mon = store.get('monitor', null);
+  if (mon) window.nova.selectDisplay(mon);
   if (cfg.id) $('myId').textContent = fmtId(cfg.id);
+  renderDesk();
   renderPassword();
-  loadRecent();
+  renderSessions();
+  setInterval(() => { if (!$('page-home').classList.contains('hidden')) renderSessions(); }, 60000);
 
-  $('copyId').onclick = () => myId && navigator.clipboard.writeText(myId);
-  $('showPass').onclick = (e) => {
-    const b = e.currentTarget;
-    if (b.dataset.on) delete b.dataset.on; else b.dataset.on = '1';
-    b.textContent = b.dataset.on ? 'Hide' : 'Show';
-    renderPassword();
-  };
-  $('newPass').onclick = () => { sessionPassword = genPassword(); renderPassword(); };
-  $('remoteId').addEventListener('input', (e) => {
-    const v = cleanId(e.target.value).slice(0, 9);
-    e.target.value = fmtId(v);
+  // sidebar
+  $('copyId').onclick = () => { if (myId) { navigator.clipboard.writeText(myId); toast('ID copied', 'ok'); } };
+  $('copyPass').onclick = () => { navigator.clipboard.writeText(sessionPassword); toast('Password copied', 'ok'); };
+  $('showPass').onclick = () => { $('showPass').dataset.on = $('showPass').dataset.on === '1' ? '' : '1'; renderPassword(); };
+  $('newPass').onclick = () => { sessionPassword = genPassword(); renderPassword(); toast('New session password made', 'ok'); };
+  document.querySelectorAll('.nav-item').forEach((b) => (b.onclick = () => showPage(b.dataset.page)));
+
+  // address bar
+  $('addr').addEventListener('input', (e) => { e.target.value = fmtId(cleanId(e.target.value).slice(0, 9)); });
+  $('addrForm').addEventListener('submit', (e) => { e.preventDefault(); connectTo($('addr').value); });
+
+  // password prompt
+  $('pwBox').addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!S || S.role !== 'viewer') return;
+    const pw = $('pwInput').value;
+    if (!pw) return ($('pwError').textContent = 'Type the password, or click Request access.');
+    S.password = pw;
+    S.remember = $('pwRemember').checked;
+    if (!S.remember) passwords.set(S.peer, null);
+    sendAuth(pw);
   });
-  const go = () => connectTo($('remoteId').value, $('remotePass').value);
-  $('connectBtn').onclick = go;
-  $('remotePass').addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
-  $('remoteId').addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
-
-  $('hangup').onclick = () => endSession();
+  $('pwAsk').onclick = () => { if (S?.role === 'viewer') { S.password = null; sendAuth(null); } };
+  $('pwCancel').onclick = () => endSession();
   $('cancelBtn').onclick = () => endSession();
-  $('hostHangup').onclick = () => endSession();
-  $('acceptBtn').onclick = () => answerAsk(true);
-  $('denyBtn').onclick = () => answerAsk(false);
+
+  // viewer toolbar
+  $('tbEnd').onclick = () => endSession();
   $('quality').onchange = (e) => { sendCtl({ t: 'quality', v: e.target.value }); $('stage').focus(); };
-  $('sendCad').onclick = () => tapCombo(['ControlLeft', 'ShiftLeft', 'Escape']);
-  $('sendWin').onclick = () => tapCombo(['MetaLeft']);
-  $('fsBtn').onclick = toggleFullscreen;
-  $('localPriority').onchange = (e) => window.nova.setLocalPriority(e.target.checked);
+  $('tbTask').onclick = () => tapCombo(['ControlLeft', 'ShiftLeft', 'Escape']);
+  $('tbWin').onclick = () => tapCombo(['MetaLeft']);
+  $('tbFull').onclick = toggleFullscreen;
+  $('tbMute').onclick = () => {
+    const v = $('video');
+    v.muted = !v.muted;
+    store.set('muted', v.muted);
+    setIcon($('tbMute'), v.muted ? 'mute' : 'speaker');
+    $('tbMute').classList.toggle('on', v.muted);
+  };
+  $('tbShot').onclick = () => {
+    const url = snapshot(0, 'image/png');
+    if (!url) return;
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `NovaDesk-${S?.peer || 'screen'}-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.png`;
+    a.click();
+    toast('Screenshot saved to Downloads', 'ok');
+  };
+  document.addEventListener('fullscreenchange', () => document.body.classList.toggle('fullscreen', !!document.fullscreenElement));
+  document.addEventListener('mousemove', (e) => $('toolbar').classList.toggle('peek', document.body.classList.contains('fullscreen') && e.clientY < 8));
+
+  // host controls
+  $('hostEnd').onclick = () => endSession();
+  $('permInput').onchange = (e) => { if (S?.role === 'host') { S.perm.input = e.target.checked; if (!e.target.checked) window.nova.releaseAll(); } };
+  $('permClip').onchange = (e) => { if (S?.role === 'host') S.perm.clipboard = e.target.checked; };
+  $('permLocal').onchange = (e) => window.nova.setLocalPriority(e.target.checked);
   window.nova.onPaused((on) => {
     if (S?.role !== 'host') return;
     $('hostPaused').classList.toggle('hidden', !on);
     sendCtl({ t: 'paused', v: on });
   });
-  $('allowInput').onchange = (e) => { if (!e.target.checked) window.nova.releaseAll(); };
-  document.addEventListener('fullscreenchange', () => document.body.classList.toggle('fullscreen', !!document.fullscreenElement));
-  // Peek the toolbar when the mouse touches the top edge in fullscreen.
-  document.addEventListener('mousemove', (e) => $('toolbar').classList.toggle('peek', document.body.classList.contains('fullscreen') && e.clientY < 6));
+  $('acceptBtn').onclick = () => answerAsk(true);
+  $('denyBtn').onclick = () => answerAsk(false);
 
-  $('settingsBtn').onclick = openSettings;
-  $('settingsCancel').onclick = () => $('settingsDlg').classList.add('hidden');
+  // rename
+  $('renameForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (renaming) editSession(renaming, { alias: $('renameInput').value.trim().slice(0, 40) });
+    $('renameDlg').classList.add('hidden');
+  });
+  $('renameCancel').onclick = () => $('renameDlg').classList.add('hidden');
+
+  // settings
   $('settingsSave').onclick = saveSettings;
+  $('checkUpdates').onclick = async () => renderUpdate(await window.nova.checkUpdates());
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('renameDlg').classList.contains('hidden')) $('renameDlg').classList.add('hidden');
+  });
 
   initViewerInput();
   connectServer();

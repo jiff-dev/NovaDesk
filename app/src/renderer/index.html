@@ -2,126 +2,256 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src ws: wss:; media-src 'self' blob: mediastream:; img-src 'self' data:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src ws: wss:; media-src 'self' blob: mediastream:; img-src 'self' data: blob:">
   <title>NovaDesk</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <!-- HOME -->
-  <main id="home" class="screen">
-    <header class="topbar">
-      <div class="brand"><span class="logo">◆</span> NovaDesk</div>
-      <div class="status"><span id="dot" class="dot"></span><span id="statusText">Connecting to server…</span></div>
-      <button id="settingsBtn" class="ghost" title="Settings">⚙ Settings</button>
-    </header>
+  <!-- ===== Title bar ===== -->
+  <header class="titlebar">
+    <div class="brand"><span class="logo"></span>NovaDesk</div>
+    <form id="addrForm" class="address" autocomplete="off">
+      <i data-icon="monitor"></i>
+      <input id="addr" inputmode="numeric" placeholder="Enter remote desk ID" spellcheck="false">
+      <button type="submit" id="connectBtn" class="btn primary sm">Connect <i data-icon="arrow"></i></button>
+    </form>
+    <div id="sessionTab" class="session-tab hidden">
+      <span class="live-dot"></span><span id="sessionTabText"></span>
+    </div>
+    <div class="titlebar-spacer"></div>
+  </header>
 
-    <section class="cards">
-      <div class="card">
-        <h2>This desk</h2>
-        <p class="hint">Give this ID and password to whoever should connect to this PC.</p>
-        <label>Your ID</label>
-        <div class="row">
-          <div id="myId" class="bigid">— — —</div>
-          <button id="copyId" class="ghost small">Copy</button>
+  <div class="app">
+    <!-- ===== Sidebar ===== -->
+    <aside class="sidebar">
+      <section class="desk">
+        <div class="desk-head">
+          <span class="eyebrow">This desk</span>
+          <span id="connState" class="conn"><span class="dot"></span><span id="connText">Connecting…</span></span>
         </div>
-        <label>Session password</label>
-        <div class="row">
-          <div id="myPass" class="pass">••••••••</div>
-          <button id="showPass" class="ghost small">Show</button>
-          <button id="newPass" class="ghost small" title="New password">↻</button>
+        <div id="deskName" class="desk-name"></div>
+        <div class="desk-id-row">
+          <div id="myId" class="desk-id">--- --- ---</div>
+          <button id="copyId" class="icon-btn" title="Copy ID"><i data-icon="copy"></i></button>
         </div>
-        <p id="unattended" class="hint tiny hidden">Unattended password is also active.</p>
-        <p id="inputNote" class="hint tiny hidden">Remote control of this PC isn't supported here, so others can only view it.</p>
+        <div class="pw-box">
+          <div class="pw-label"><i data-icon="lock"></i> Session password</div>
+          <div class="pw-row">
+            <div id="myPass" class="pw">••••••••</div>
+            <button id="showPass" class="icon-btn" title="Show"><i data-icon="eye"></i></button>
+            <button id="copyPass" class="icon-btn" title="Copy password"><i data-icon="copy"></i></button>
+            <button id="newPass" class="icon-btn" title="New password"><i data-icon="refresh"></i></button>
+          </div>
+          <div id="unattendedNote" class="tiny muted hidden"><i data-icon="shield"></i> Unattended access is on</div>
+        </div>
+        <div id="inputNote" class="tiny warn hidden">This PC can be viewed but not controlled.</div>
+      </section>
+
+      <nav class="nav">
+        <button class="nav-item active" data-page="home"><i data-icon="home"></i>Home</button>
+        <button class="nav-item" data-page="favorites"><i data-icon="star"></i>Favorites</button>
+        <button class="nav-item" data-page="settings"><i data-icon="settings"></i>Settings</button>
+      </nav>
+
+      <div class="side-foot">
+        <div id="updateBox" class="update"></div>
+        <div id="version" class="tiny muted"></div>
       </div>
+    </aside>
 
-      <div class="card">
-        <h2>Remote desk</h2>
-        <p class="hint">Enter the ID of the PC you want to control.</p>
-        <label for="remoteId">Remote ID</label>
-        <input id="remoteId" inputmode="numeric" autocomplete="off" placeholder="123 456 789">
-        <label for="remotePass">Password <span class="hint">(leave empty to ask for approval)</span></label>
-        <input id="remotePass" type="password" autocomplete="off" placeholder="Password">
-        <button id="connectBtn" class="primary">Connect</button>
-        <p id="homeMsg" class="msg"></p>
-        <div id="recentWrap" class="hidden">
-          <label>Recent</label>
-          <div id="recent" class="recent"></div>
+    <!-- ===== Main content ===== -->
+    <main class="content">
+      <!-- Home -->
+      <section id="page-home" class="page">
+        <div class="hero">
+          <div>
+            <h1>Connect to a desk</h1>
+            <p class="muted">Type the other PC's ID in the bar at the top. To let someone into this PC, give them your ID and password.</p>
+          </div>
+        </div>
+        <div class="section-head"><h2>Recent sessions</h2><span id="recentCount" class="muted tiny"></span></div>
+        <div id="recentGrid" class="grid"></div>
+        <div id="recentEmpty" class="empty hidden">
+          <i data-icon="monitor"></i>
+          <p>No sessions yet</p>
+          <span class="muted tiny">Desks you connect to show up here with a preview.</span>
+        </div>
+      </section>
+
+      <!-- Favorites -->
+      <section id="page-favorites" class="page hidden">
+        <div class="section-head"><h2>Favorites</h2></div>
+        <div id="favGrid" class="grid"></div>
+        <div id="favEmpty" class="empty hidden">
+          <i data-icon="star"></i>
+          <p>No favorites yet</p>
+          <span class="muted tiny">Click the star on a recent session to pin it here.</span>
+        </div>
+      </section>
+
+      <!-- Settings -->
+      <section id="page-settings" class="page hidden">
+        <div class="section-head"><h2>Settings</h2></div>
+
+        <div class="panel">
+          <h3>This desk</h3>
+          <div class="field">
+            <label for="setAlias">Desk name</label>
+            <input id="setAlias" maxlength="40" placeholder="My PC">
+            <span class="hint">Shown to people who connect to you, and on their recent list.</span>
+          </div>
+          <div class="field">
+            <label for="setMonitor">Monitor to share</label>
+            <select id="setMonitor"></select>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>Security</h3>
+          <div class="field">
+            <label for="setPerm">Unattended access password</label>
+            <input id="setPerm" type="password" autocomplete="new-password" placeholder="Not set">
+            <span class="hint">Always works, so you can get into this PC when nobody is there to accept. At least 8 characters. Leave empty to turn off.</span>
+          </div>
+          <label class="switch-row"><span><b>Pause remote control while I use my mouse</b><span class="hint">The person at this PC always wins.</span></span>
+            <input type="checkbox" id="setLocalPriority" class="switch"></label>
+        </div>
+
+        <div class="panel">
+          <h3>Network</h3>
+          <div class="field">
+            <label for="setServer">ID server</label>
+            <input id="setServer" placeholder="wss://your-server">
+          </div>
+          <div class="field">
+            <label for="setIce">STUN / TURN servers (JSON)</label>
+            <textarea id="setIce" rows="4" spellcheck="false"></textarea>
+            <span class="hint">Add a TURN server if connections fail between strict networks.</span>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>Updates</h3>
+          <div class="about-row">
+            <div><b id="aboutVersion"></b><div id="aboutUpdate" class="hint"></div></div>
+            <button id="checkUpdates" class="btn ghost sm"><i data-icon="refresh"></i> Check now</button>
+          </div>
+        </div>
+
+        <div class="settings-actions">
+          <span id="settingsMsg" class="error"></span>
+          <button id="settingsSave" class="btn primary">Save changes</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- ===== Viewer (controlling another PC) ===== -->
+    <section id="viewer" class="viewer hidden">
+      <div id="toolbar" class="toolbar">
+        <div class="tb-left">
+          <div class="tb-peer"><i data-icon="monitor"></i><div><b id="tbName"></b><span id="tbId" class="muted"></span></div></div>
+          <span id="stats" class="stats">—</span>
+        </div>
+        <div class="tb-right">
+          <select id="quality" class="tb-select" title="Stream quality">
+            <option value="balanced">Balanced</option>
+            <option value="smooth">Smooth</option>
+            <option value="sharp">Sharp</option>
+          </select>
+          <button id="tbTask" class="tb-btn" title="Task Manager (Ctrl+Shift+Esc)"><i data-icon="activity"></i></button>
+          <button id="tbWin" class="tb-btn" title="Windows key"><i data-icon="windows"></i></button>
+          <button id="tbMute" class="tb-btn" title="Mute remote sound"><i data-icon="speaker"></i></button>
+          <button id="tbShot" class="tb-btn" title="Save screenshot"><i data-icon="camera"></i></button>
+          <button id="tbFull" class="tb-btn" title="Fullscreen"><i data-icon="maximize"></i></button>
+          <button id="tbEnd" class="tb-btn end" title="Disconnect"><i data-icon="power"></i></button>
+        </div>
+      </div>
+      <div id="stage" class="stage" tabindex="0">
+        <video id="video" autoplay playsinline></video>
+        <div id="pausedBanner" class="banner hidden"><i data-icon="mouse"></i> The remote user is using their mouse. Control is paused.</div>
+        <div id="viewerOverlay" class="overlay">
+          <div id="connectingBox" class="connecting">
+            <div class="ring"><i data-icon="monitor"></i></div>
+            <div id="viewerMsg">Connecting…</div>
+            <button id="cancelBtn" class="btn ghost sm">Cancel</button>
+          </div>
+          <form id="pwBox" class="dialog pw-dialog hidden" autocomplete="off">
+            <div class="dlg-icon"><i data-icon="lock"></i></div>
+            <h2>Enter password</h2>
+            <p class="muted">for <b id="pwFor"></b></p>
+            <input id="pwInput" type="password" placeholder="Password">
+            <label class="check"><input type="checkbox" id="pwRemember"> Remember on this PC</label>
+            <div id="pwError" class="error"></div>
+            <div class="actions">
+              <button type="button" id="pwAsk" class="btn ghost">Request access</button>
+              <button type="submit" class="btn primary">Log in</button>
+            </div>
+            <button type="button" id="pwCancel" class="link">Cancel</button>
+          </form>
         </div>
       </div>
     </section>
-  </main>
 
-  <!-- VIEWER -->
-  <main id="viewer" class="screen hidden">
-    <div id="toolbar" class="toolbar">
-      <span class="tb-id" id="tbId"></span>
-      <span class="tb-stats" id="stats">—</span>
-      <span class="spacer"></span>
-      <select id="quality" title="Stream quality">
-        <option value="balanced">Balanced</option>
-        <option value="smooth">Smooth (FPS)</option>
-        <option value="sharp">Sharp (detail)</option>
-      </select>
-      <button id="sendCad" class="ghost small" title="Open Task Manager on the remote PC">Ctrl+Shift+Esc</button>
-      <button id="sendWin" class="ghost small" title="Press the Windows key on the remote PC">Win</button>
-      <button id="fsBtn" class="ghost small" title="Fullscreen (F11)">⛶</button>
-      <button id="hangup" class="danger small">Disconnect</button>
-    </div>
-    <div id="stage" class="stage" tabindex="0">
-      <video id="video" autoplay playsinline></video>
-      <div id="pausedBanner" class="banner hidden">The remote user is using their mouse. Control is paused.</div>
-      <div id="viewerOverlay" class="overlay"><div class="spinner"></div><div id="viewerMsg">Connecting…</div><button id="cancelBtn" class="ghost small">Cancel</button></div>
-    </div>
-  </main>
+    <!-- ===== Hosting (this PC is being controlled) ===== -->
+    <section id="hosting" class="hosting hidden">
+      <div class="host-card">
+        <div class="host-top">
+          <div id="hostAvatar" class="avatar"></div>
+          <div>
+            <div class="eyebrow red"><span class="live-dot"></span> Sharing your screen</div>
+            <h2 id="hostPeerName"></h2>
+            <div id="hostPeerId" class="muted"></div>
+          </div>
+          <div id="hostTimer" class="timer">00:00</div>
+        </div>
+        <div id="hostStats" class="stats"></div>
+        <div class="perm-list">
+          <label class="switch-row"><span><i data-icon="mouse"></i><b>Mouse &amp; keyboard</b></span><input type="checkbox" id="permInput" class="switch" checked></label>
+          <label class="switch-row"><span><i data-icon="clipboard"></i><b>Clipboard sync</b></span><input type="checkbox" id="permClip" class="switch" checked></label>
+          <label class="switch-row"><span><i data-icon="shield"></i><b>Pause control while I use my mouse</b></span><input type="checkbox" id="permLocal" class="switch" checked></label>
+        </div>
+        <div id="hostPaused" class="paused hidden"><i data-icon="mouse"></i> You're using the mouse, so remote control is paused</div>
+        <button id="hostEnd" class="btn danger wide"><i data-icon="power"></i> End session</button>
+      </div>
+    </section>
+  </div>
 
-  <!-- HOST: being controlled -->
-  <main id="hosting" class="screen hidden">
-    <div class="hostbox">
-      <div class="pulse"></div>
-      <h2>Your screen is being shared</h2>
-      <p>Connected to <b id="hostPeer"></b></p>
-      <p class="hint" id="hostStats"></p>
-      <label class="check"><input type="checkbox" id="allowInput" checked> Allow control of mouse and keyboard</label>
-      <label class="check"><input type="checkbox" id="localPriority" checked> Block remote control while I use my mouse</label>
-      <p id="hostPaused" class="paused hidden">You're using the mouse, so remote control is paused</p>
-      <button id="hostHangup" class="danger">Disconnect</button>
-    </div>
-  </main>
-
-  <!-- Incoming request -->
+  <!-- ===== Incoming request ===== -->
   <div id="askDlg" class="modal hidden">
-    <div class="dialog">
-      <h2>Incoming connection</h2>
-      <p><b id="askFrom"></b> wants to view and control this PC.</p>
+    <div class="dialog ask">
+      <div class="ask-head">
+        <div id="askAvatar" class="avatar"></div>
+        <div>
+          <div class="eyebrow">Incoming connection</div>
+          <h2 id="askName"></h2>
+          <div id="askId" class="muted"></div>
+        </div>
+      </div>
+      <p class="muted">wants to see your screen. Choose what they can do:</p>
+      <div class="perm-list">
+        <label class="switch-row"><span><i data-icon="mouse"></i><b>Control mouse &amp; keyboard</b></span><input type="checkbox" id="askInput" class="switch" checked></label>
+        <label class="switch-row"><span><i data-icon="clipboard"></i><b>Clipboard sync</b></span><input type="checkbox" id="askClip" class="switch" checked></label>
+      </div>
       <div class="actions">
-        <button id="denyBtn" class="ghost">Deny</button>
-        <button id="acceptBtn" class="primary">Accept</button>
+        <button id="denyBtn" class="btn ghost">Dismiss <span id="askCountdown" class="muted"></span></button>
+        <button id="acceptBtn" class="btn primary">Accept</button>
       </div>
     </div>
   </div>
 
-  <!-- Settings -->
-  <div id="settingsDlg" class="modal hidden">
-    <div class="dialog wide">
-      <h2>Settings</h2>
-      <label for="serverUrl">ID server</label>
-      <input id="serverUrl" placeholder="wss://your-server.example:8080">
-      <label for="iceServers">STUN / TURN servers (JSON)</label>
-      <textarea id="iceServers" rows="5" spellcheck="false"></textarea>
-      <p class="hint tiny">Add a TURN server so connections work when both PCs are behind strict routers, for example
-        <code>{"urls":"turn:your-server:3478","username":"u","credential":"p"}</code></p>
-      <label for="permPass">Unattended access password <span class="hint">(optional, always valid)</span></label>
-      <input id="permPass" type="password" autocomplete="new-password" placeholder="Leave empty to disable">
-      <label for="monitor">Monitor to share</label>
-      <select id="monitor"></select>
-      <p id="settingsMsg" class="msg"></p>
+  <!-- ===== Rename ===== -->
+  <div id="renameDlg" class="modal hidden">
+    <form id="renameForm" class="dialog">
+      <h2>Rename</h2>
+      <input id="renameInput" maxlength="40" placeholder="Name">
       <div class="actions">
-        <button id="settingsCancel" class="ghost">Cancel</button>
-        <button id="settingsSave" class="primary">Save</button>
+        <button type="button" id="renameCancel" class="btn ghost">Cancel</button>
+        <button type="submit" class="btn primary">Save</button>
       </div>
-    </div>
+    </form>
   </div>
 
+  <div id="toasts" class="toasts"></div>
   <script src="renderer.js"></script>
 </body>
 </html>

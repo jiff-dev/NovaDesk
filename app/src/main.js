@@ -3,10 +3,15 @@ const { app, BrowserWindow, Menu, ipcMain, session, desktopCapturer, screen, cli
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
+const os = require('os');
 const input = require('./input');
 
 // NOVADESK_PROFILE=<dir> lets you run several copies side by side (or a portable profile).
 if (process.env.NOVADESK_PROFILE) app.setPath('userData', path.resolve(process.env.NOVADESK_PROFILE));
+
+// One copy per profile: opening it again just focuses the running window.
+if (!app.requestSingleInstanceLock()) app.quit();
+app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 
 let win;
 let captureDisplay = null; // the display currently being shared (physical-pixel rect)
@@ -20,6 +25,7 @@ function loadConfig() {
   try { def = require('./defaults.json').serverUrl || def; } catch { /* no baked-in default */ }
   // Use the built-in server unless the user picked their own (an old localhost setting gets upgraded).
   if (!cfg.serverUrl || /^wss?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?$/.test(cfg.serverUrl)) cfg.serverUrl = def;
+  if (cfg.alias == null) cfg.alias = os.hostname().slice(0, 40);
   if (!Array.isArray(cfg.iceServers)) cfg.iceServers = [{ urls: 'stun:stun.l.google.com:19302' }];
   saveConfig(cfg);
   return cfg;
@@ -38,13 +44,16 @@ function physicalBounds(display) {
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 1100,
-    height: 720,
-    minWidth: 760,
-    minHeight: 520,
-    backgroundColor: '#0f1115',
+    width: 1180,
+    height: 760,
+    minWidth: 900,
+    minHeight: 580,
+    backgroundColor: '#0d0f14',
     title: 'NovaDesk',
     autoHideMenuBar: true,
+    // Our own dark title bar; Windows still draws the real min/max/close buttons on top.
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: '#0d0f14', symbolColor: '#c9ced8', height: 44 },
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -78,10 +87,12 @@ app.whenReady().then(() => {
   });
 
   const cfg = loadConfig();
+  input.setLocalPriority(cfg.localPriority !== false);
 
   ipcMain.handle('config:get', () => cfg);
+  ipcMain.handle('update:state', () => lastUpdateState);
   ipcMain.handle('config:set', (_e, patch) => {
-    for (const k of ['serverUrl', 'iceServers', 'id', 'permanentPassword']) if (k in patch) cfg[k] = patch[k];
+    for (const k of ['serverUrl', 'iceServers', 'id', 'permanentPassword', 'alias', 'localPriority']) if (k in patch) cfg[k] = patch[k];
     saveConfig(cfg);
     return cfg;
   });
@@ -107,8 +118,50 @@ app.whenReady().then(() => {
   ipcMain.on('clipboard:write', (_e, text) => { if (typeof text === 'string') clipboard.writeText(text); });
   ipcMain.on('window:attention', () => { if (win && !win.isFocused()) win.flashFrame(true); });
 
+  ipcMain.handle('app:version', () => app.getVersion());
+  ipcMain.handle('update:check', () => checkForUpdates());
+  ipcMain.on('update:install', () => {
+    input.releaseAll();
+    if (updater) setImmediate(() => updater.quitAndInstall(true, true));
+  });
+
   createWindow();
+  setupUpdater();
 });
+
+// ---- auto-update (installed version only; the portable exe can't replace itself)
+let updater = null;
+let lastUpdateState = { state: 'idle' };
+function sendUpdate(state) {
+  lastUpdateState = state;
+  if (win && !win.isDestroyed()) win.webContents.send('update:status', state);
+}
+function setupUpdater() {
+  if (!app.isPackaged) return sendUpdate({ state: 'dev' });
+  if (process.env.PORTABLE_EXECUTABLE_DIR) return sendUpdate({ state: 'portable' });
+  try {
+    updater = require('electron-updater').autoUpdater;
+  } catch (e) {
+    return sendUpdate({ state: 'error', error: e.message });
+  }
+  updater.autoDownload = true;
+  updater.autoInstallOnAppQuit = true;
+  updater.on('checking-for-update', () => sendUpdate({ state: 'checking' }));
+  updater.on('update-not-available', () => sendUpdate({ state: 'latest' }));
+  updater.on('update-available', (i) => sendUpdate({ state: 'downloading', version: i.version, percent: 0 }));
+  updater.on('download-progress', (p) => sendUpdate({ ...lastUpdateState, state: 'downloading', percent: Math.round(p.percent) }));
+  updater.on('update-downloaded', (i) => sendUpdate({ state: 'ready', version: i.version }));
+  updater.on('error', (e) => sendUpdate({ state: 'error', error: String(e?.message || e).split('\n')[0] }));
+  win.webContents.once('did-finish-load', () => sendUpdate(lastUpdateState));
+  checkForUpdates();
+  setInterval(checkForUpdates, 30 * 60 * 1000);
+}
+function checkForUpdates() {
+  if (!updater) return lastUpdateState;
+  if (lastUpdateState.state === 'downloading' || lastUpdateState.state === 'ready') return lastUpdateState;
+  updater.checkForUpdates().catch(() => {});
+  return lastUpdateState;
+}
 
 app.on('window-all-closed', () => {
   input.releaseAll();

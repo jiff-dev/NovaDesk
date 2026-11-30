@@ -3,7 +3,6 @@ name: Build Windows exe
 on:
   push:
     branches: [main]
-    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -22,7 +21,12 @@ jobs:
         with:
           node-version: 22
 
-      # Bake your server address into the exe (repo Settings > Variables > NOVADESK_SERVER_URL)
+      # Every build gets a higher version number, which is what the auto-updater compares.
+      - name: Set version
+        shell: pwsh
+        run: npm version "0.2.${{ github.run_number }}" --no-git-tag-version --allow-same-version
+
+      # Optional: override the built-in server (repo Settings > Variables > NOVADESK_SERVER_URL)
       - name: Set default server
         if: ${{ vars.NOVADESK_SERVER_URL != '' }}
         shell: pwsh
@@ -30,16 +34,26 @@ jobs:
 
       - run: npm ci
 
-      - name: Build portable exe and installer
-        run: npx electron-builder --win portable nsis --x64 --publish never
+      - name: Build installer and portable exe
+        run: npx electron-builder --win nsis portable --x64 --publish never
 
       - uses: actions/upload-artifact@v4
         with:
           name: NovaDesk-windows
-          path: app/dist/*.exe
+          path: |
+            app/dist/*.exe
+            app/dist/latest.yml
 
-      - name: Attach to GitHub release (tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
+      # The release is what installed copies update from (through the ID server's /update feed).
+      - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          files: app/dist/*.exe
+          tag_name: v0.2.${{ github.run_number }}
+          name: NovaDesk 0.2.${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          files: |
+            app/dist/NovaDesk-*-setup.exe
+            app/dist/NovaDesk-*-setup.exe.blockmap
+            app/dist/NovaDesk-*-portable.exe
+            app/dist/latest.yml

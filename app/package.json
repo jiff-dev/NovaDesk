@@ -9,6 +9,7 @@
     "dist": "electron-builder --win portable nsis --x64"
   },
   "dependencies": {
+    "electron-updater": "6.8.12",
     "koffi": "3.3.7"
   },
   "devDependencies": {
@@ -36,8 +37,15 @@
     },
     "nsis": {
       "artifactName": "NovaDesk-${version}-setup.exe",
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true
-    }
+      "oneClick": true,
+      "perMachine": false,
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://novadesk-production.up.railway.app/update"
+      }
+    ]
   }
 }
