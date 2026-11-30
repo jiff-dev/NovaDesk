@@ -16,11 +16,10 @@ function loadConfig() {
   let cfg = {};
   try { cfg = JSON.parse(fs.readFileSync(cfgFile(), 'utf8')); } catch { /* first run */ }
   if (!cfg.deviceKey) cfg.deviceKey = crypto.randomBytes(32).toString('hex');
-  if (!cfg.serverUrl) {
-    let def = 'ws://localhost:8080';
-    try { def = require('./defaults.json').serverUrl || def; } catch { /* no baked-in default */ }
-    cfg.serverUrl = def;
-  }
+  let def = 'ws://localhost:8080';
+  try { def = require('./defaults.json').serverUrl || def; } catch { /* no baked-in default */ }
+  // Use the built-in server unless the user picked their own (an old localhost setting gets upgraded).
+  if (!cfg.serverUrl || /^wss?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?$/.test(cfg.serverUrl)) cfg.serverUrl = def;
   if (!Array.isArray(cfg.iceServers)) cfg.iceServers = [{ urls: 'stun:stun.l.google.com:19302' }];
   saveConfig(cfg);
   return cfg;
