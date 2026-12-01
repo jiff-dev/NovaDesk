@@ -63,17 +63,23 @@ async function main() {
     await t.keyboard.down('Control');
     await t.keyboard.press('KeyV');
     await t.keyboard.up('Control');
-    await t.waitForFunction(() => window.__nd.log.some((l) => l.startsWith('paste-ready')), null, { timeout: 30000 });
+    // Either Ctrl+V sent them (paste-ready) or they were already sent ahead when copied (ready)
+    await t.waitForFunction(() => window.__nd.log.some((l) => l === 'paste-ready true' || l.includes('already on the other PC (ready)')), null, { timeout: 30000 });
     const hostLog = await a.evaluate(() => window.__nd.log);
     const viewerLog = await t.evaluate(() => window.__nd.log);
     console.log('viewer steps:', viewerLog);
     console.log('host steps:', hostLog);
-    const received = hostLog.find((l) => l.startsWith('received paste:'));
+    const received = hostLog.find((l) => l.startsWith('received paste:') || l.startsWith('received clip:'));
     assert(received, 'host never received the pasted file');
-    const recvPath = received.replace('received paste: ', '').split(', ')[0];
+    const recvPath = received.replace(/^received (paste|clip): /, '').split(', ')[0];
     assert.strictEqual(fs.readFileSync(recvPath, 'utf8'), 'pasted through NovaDesk');
     assert(hostLog.some((l) => l === 'clipboard set to received files: true'), 'host could not put the file on its clipboard');
-    assert(viewerLog.some((l) => l === 'paste-ready true'), 'viewer did not get paste-ready');
+    assert(viewerLog.some((l) => l === 'paste-ready true' || l.includes('(ready)')), 'viewer did not get confirmation');
+    // no ping-pong: the host must not send the same file back
+    await sleep(3000);
+    const bounced = (await t.evaluate(() => window.__nd.log)).filter((l) => l.startsWith('receiving clip')).length;
+    console.log('files bounced back to viewer:', bounced);
+    assert(bounced === 0, 'files bounced back and forth');
     console.log('COPY & PASTE OF FILES (viewer -> host): OK');
   } finally {
     await A.close().catch(() => {});

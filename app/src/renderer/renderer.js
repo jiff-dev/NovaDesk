@@ -736,7 +736,7 @@ function setupFileChannel(ch) {
   sess.rxChain = Promise.resolve();
   sess.pasteWaiters = new Map();
   ch.onmessage = (e) => { sess.rxChain = sess.rxChain.then(() => onFileMessage(sess, e.data)).catch((err) => console.warn('rx', err)); };
-  ch.onopen = () => { if (sess.role === 'host') startFileClipWatch(sess); };
+  ch.onopen = () => startFileClipWatch(sess);
 }
 
 function waitForRoom(ch) {
@@ -826,13 +826,18 @@ async function onFileMessage(sess, data) {
         ndLog(`clipboard set to received files: ${ok}`);
         if (!ok) toast('Could not put the files on the clipboard', 'bad');
         if (rx.purpose === 'paste') { sess.pastedSig = sig; sendFileCtl(sess, { t: 'paste-ready', id: m.id, ok }); }
-        else { sess.clipFromPeerSig = sig; if (ok) toast('Files copied on the remote PC are ready. Paste anywhere with Ctrl+V.', 'ok'); }
+        else {
+          sess.clipFromPeerSig = sig;
+          sendFileCtl(sess, { t: 'clip-ready', id: m.id, ok });
+          if (ok) toast(sess.role === 'viewer' ? 'Files copied on the remote PC are ready. Paste anywhere with Ctrl+V.' : 'Files copied on the other PC are on this clipboard.', 'ok');
+        }
       }
       return;
     }
     case 'paste-ready': {
       ndLog(`paste-ready ${m.ok}`); const w = sess.pasteWaiters.get(m.id); if (w) { sess.pasteWaiters.delete(m.id); w(m.ok !== false); } return; }
     case 'saved': toast('Sent to the remote Desktop', 'ok'); return;
+    case 'clip-ready': if (m.id === sess.sentClipId) { sess.clipReady = true; ndLog('copied files are on the other clipboard'); } return;
   }
 }
 function sendFileCtl(sess, obj) { if (sess.files?.readyState === 'open') sess.files.send(JSON.stringify(obj)); }
@@ -849,13 +854,21 @@ async function pasteWithFiles() {
   try {
     const sig = await fx.clipSig();
     ndLog(`Ctrl+V: clipboard files signature "${sig}"`);
-    if (sig && sig !== sess.clipFromPeerSig) {
+    if (sig && sess.clipBusy) { ndLog('Ctrl+V: waiting for copied files to finish sending'); while (sess.clipBusy && S === sess) await new Promise((r) => setTimeout(r, 100)); }
+    if (sig && sig === sess.clipFromPeerSig) ndLog('Ctrl+V: these files came from the other PC');
+    else if (sig && sig === sess.sentClipSig) {
+      // sent ahead: wait (briefly) until the other PC has them on its clipboard
+      for (let i = 0; i < 150 && !sess.clipReady && S === sess; i++) await new Promise((r) => setTimeout(r, 100));
+      ndLog(`Ctrl+V: files already on the other PC (${sess.clipReady ? 'ready' : 'not confirmed'})`);
+    }
+    else if (sig) {
       const paths = await fx.clipGet();
       ndLog(`Ctrl+V: files on clipboard: ${paths.join(', ') || 'none'}`);
       if (!paths.length) toast('Could not read the copied files', 'bad');
       if (paths.length) {
         const items = await expandPaths(paths);
         if (items.some((f) => !f.dir)) {
+          sess.lastLocalSig = sig; // don't also send them ahead
           const id = await sendFiles('paste', items);
           await new Promise((resolve) => {
             sess.pasteWaiters.set(id, resolve);
@@ -877,22 +890,40 @@ async function pasteWithFiles() {
   sess.vHold = false;
 }
 
-// Host: when files are copied on this PC, send them over so the other side can paste them.
+// Both sides: when files are copied during a session, send them over right away (like AnyDesk),
+// so Ctrl+V or right-click > Paste on the other PC works. Over 1 GB waits for Ctrl+V instead.
+const EAGER_LIMIT = 1024 * 1048576;
 function startFileClipWatch(sess) {
-  if (window.nova.platform !== 'win32') return;
-  fx.clipSig().then((sig) => { sess.lastHostSig = sig; });
+  if (window.nova.platform !== 'win32' || sess.fileClipTimer) return;
+  fx.clipSig().then((sig) => { sess.lastLocalSig = sig; });
   sess.fileClipTimer = setInterval(async () => {
     if (S !== sess) return clearInterval(sess.fileClipTimer);
+    if (sess.clipBusy) return;
     const sig = await fx.clipSig();
-    if (!sig || sig === sess.lastHostSig) return;
-    sess.lastHostSig = sig;
-    if (sig === sess.pastedSig) return; // files the viewer just pasted here
-    const items = await expandPaths(await fx.clipGet());
-    const total = items.reduce((a, f) => a + (f.size || 0), 0);
-    if (!items.some((f) => !f.dir)) return;
-    if (total > 4 * 1073741824) return toast('Copied files are over 4 GB, not sent', 'bad');
-    sendFiles('clip', items).catch(() => {});
-  }, 1000);
+    if (!sig || sig === sess.lastLocalSig) return;
+    sess.lastLocalSig = sig;
+    // files we just put there ourselves (received from the other PC) don't go back
+    if (sig === sess.pastedSig || sig === sess.clipFromPeerSig) return;
+    sess.clipBusy = true;
+    try {
+      const paths = await fx.clipGet();
+      // files NovaDesk itself received sit in its temp folder: never bounce those back
+      const tmp = (sess.tempRoot ||= (await fx.tempRoot()).toLowerCase());
+      if (paths.length && paths.every((p) => p.toLowerCase().startsWith(tmp))) return;
+      const items = await expandPaths(paths);
+      const total = items.reduce((a, f) => a + (f.size || 0), 0);
+      if (!items.some((f) => !f.dir)) return;
+      if (total > EAGER_LIMIT) { ndLog(`copied ${fmtBytes(total)}: too big to send ahead, Ctrl+V sends it`); return; }
+      ndLog(`copied files: sending ahead (${fmtBytes(total)})`);
+      sess.clipReady = false;
+      sess.sentClipSig = sig;
+      sess.sentClipId = await sendFiles('clip', items);
+    } catch (e) {
+      console.warn('clip watch', e);
+    } finally {
+      sess.clipBusy = false;
+    }
+  }, 700);
 }
 
 // ---- transfer progress panel

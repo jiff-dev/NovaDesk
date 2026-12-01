@@ -54,6 +54,7 @@ contextBridge.exposeInMainWorld('nova', {
     endBatch: (b) => ipcRenderer.invoke('files:endBatch', b),
     abortBatch: (b) => ipcRenderer.invoke('files:abortBatch', b),
     clipGet: () => ipcRenderer.invoke('files:clipGet'),
+    tempRoot: () => ipcRenderer.invoke('files:tempRoot'),
     clipSet: (paths) => ipcRenderer.invoke('files:clipSet', paths),
     clipSig: () => ipcRenderer.invoke('files:clipSig'),
     show: (p) => ipcRenderer.send('files:show', p),

@@ -325,6 +325,7 @@ app.whenReady().then(() => {
   ipcMain.handle('files:endBatch', (_e, b) => files.endBatch(b));
   ipcMain.handle('files:abortBatch', (_e, b) => files.abortBatch(b));
   ipcMain.handle('files:clipGet', () => files.getClipboardFiles());
+  ipcMain.handle('files:tempRoot', () => path.join(os.tmpdir(), 'NovaDesk'));
   ipcMain.handle('files:clipSet', (_e, paths) => files.setClipboardFiles(paths));
   ipcMain.handle('files:clipSig', () => files.clipboardFileSignature());
   // Open help links in the browser (only these addresses).
