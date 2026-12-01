@@ -82,18 +82,31 @@ async function serveUpdate(name, res) {
 // ---- website (server/site): the download page
 const SITE = path.join(__dirname, 'site');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.css': 'text/css', '.js': 'text/javascript', '.ico': 'image/x-icon' };
-function serveStatic(rel, res) {
+// Every /assets/... link in the HTML gets ?v=<file hash>, so when an image changes
+// browsers fetch the new one right away, while unchanged files stay cached.
+const fileHash = (file) => crypto.createHash('sha1').update(fs.readFileSync(file)).digest('hex').slice(0, 10);
+function versionedHtml(file) {
+  return fs.readFileSync(file, 'utf8').replace(/(["'(])\/assets\/([\w\-./]+?\.[a-z0-9]+)(["')])/gi, (m, a, name, b) => {
+    try { return `${a}/assets/${name}?v=${fileHash(path.join(SITE, 'assets', name))}${b}`; } catch { return m; }
+  });
+}
+function serveStatic(rel, res, req) {
   if (!/^[\w\-]+(\/[\w\-]+)*\.[a-z0-9]+$/i.test(rel)) return false; // no traversal, no odd names
   const file = path.join(SITE, rel);
   let data;
-  try { data = fs.readFileSync(file); } catch { return false; }
+  try { data = rel.endsWith('.html') ? Buffer.from(versionedHtml(file)) : fs.readFileSync(file); } catch { return false; }
   const type = TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream';
-  res.writeHead(200, {
+  const etag = '"' + crypto.createHash('sha1').update(data).digest('hex').slice(0, 16) + '"';
+  const headers = {
     'content-type': type,
-    'cache-control': type.startsWith('text/html') ? 'no-cache' : 'public, max-age=86400',
+    etag,
+    // HTML: always check for a new version. Assets: links carry ?v=hash, so they can be cached long.
+    'cache-control': type.startsWith('text/html') ? 'no-cache' : 'public, max-age=31536000, immutable',
     'x-content-type-options': 'nosniff',
     'referrer-policy': 'strict-origin-when-cross-origin',
-  });
+  };
+  if (req?.headers['if-none-match'] === etag) { res.writeHead(304, headers); res.end(); return true; }
+  res.writeHead(200, headers);
   res.end(data);
   return true;
 }
@@ -113,8 +126,8 @@ const httpServer = http.createServer((req, res) => {
   if (req.method === 'GET' || req.method === 'HEAD') {
     if (p === '/health') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end(`NovaDesk ID server OK - ${online.size} online\n`); }
     if (p === '/api/latest') return latestInfo(res).catch(() => { res.writeHead(503, { 'content-type': 'application/json' }); res.end('{}'); });
-    if (p === '/' && serveStatic('index.html', res)) return;
-    if (p.startsWith('/assets/') && serveStatic(p.slice(1), res)) return;
+    if (p === '/' && serveStatic('index.html', res, req)) return;
+    if (p.startsWith('/assets/') && serveStatic(p.slice(1), res, req)) return;
   }
   let m;
   if (p === '/download') m = [null, 'download'];
