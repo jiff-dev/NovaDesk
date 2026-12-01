@@ -53,10 +53,11 @@ async function latestRelease() {
 
 async function serveUpdate(name, res) {
   const rel = await latestRelease();
-  if (name === 'download') {
-    const setup = rel.assets.find((a) => /setup\.exe$/i.test(a.name));
-    if (!setup) throw Object.assign(new Error('no installer in latest release'), { code: 404 });
-    name = setup.name;
+  if (name === 'download' || name === 'portable') {
+    const re = name === 'download' ? /setup\.exe$/i : /portable\.exe$/i;
+    const asset = rel.assets.find((a) => re.test(a.name));
+    if (!asset) throw Object.assign(new Error('no installer in latest release'), { code: 404 });
+    name = asset.name;
   }
   const asset = rel.assets.find((a) => a.name === name);
   if (!asset) { res.writeHead(404); return res.end('not found\n'); }
@@ -78,13 +79,47 @@ async function serveUpdate(name, res) {
   throw new Error(`asset fetch ${r.status}`);
 }
 
-// Plain HTTP: health check, update feed, and /download for the newest installer.
+// ---- website (server/site): the download page
+const SITE = path.join(__dirname, 'site');
+const TYPES = { '.html': 'text/html; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.css': 'text/css', '.js': 'text/javascript', '.ico': 'image/x-icon' };
+function serveStatic(rel, res) {
+  if (!/^[\w\-]+(\/[\w\-]+)*\.[a-z0-9]+$/i.test(rel)) return false; // no traversal, no odd names
+  const file = path.join(SITE, rel);
+  let data;
+  try { data = fs.readFileSync(file); } catch { return false; }
+  const type = TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream';
+  res.writeHead(200, {
+    'content-type': type,
+    'cache-control': type.startsWith('text/html') ? 'no-cache' : 'public, max-age=86400',
+    'x-content-type-options': 'nosniff',
+    'referrer-policy': 'strict-origin-when-cross-origin',
+  });
+  res.end(data);
+  return true;
+}
+
+async function latestInfo(res) {
+  const rel = await latestRelease();
+  const setup = rel.assets.find((a) => /setup\.exe$/i.test(a.name));
+  res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'public, max-age=60' });
+  res.end(JSON.stringify({ version: String(rel.tag_name || '').replace(/^v/, ''), published: rel.published_at, size: setup?.size || null }));
+}
+
+// Plain HTTP: website, health check, update feed, /download (newest installer), /download/portable.
 // WebSocket upgrades go to the signaling server.
 const httpServer = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
+  const p = url.pathname;
+  if (req.method === 'GET' || req.method === 'HEAD') {
+    if (p === '/health') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end(`NovaDesk ID server OK - ${online.size} online\n`); }
+    if (p === '/api/latest') return latestInfo(res).catch(() => { res.writeHead(503, { 'content-type': 'application/json' }); res.end('{}'); });
+    if (p === '/' && serveStatic('index.html', res)) return;
+    if (p.startsWith('/assets/') && serveStatic(p.slice(1), res)) return;
+  }
   let m;
-  if (url.pathname === '/download') m = [null, 'download'];
-  else m = /^\/update\/([\w.\-]+)$/.exec(url.pathname);
+  if (p === '/download') m = [null, 'download'];
+  else if (p === '/download/portable') m = [null, 'portable'];
+  else m = /^\/update\/([\w.\-]+)$/.exec(p);
   if (m && req.method === 'GET') {
     return serveUpdate(m[1], res).catch((e) => {
       console.warn('update feed:', e.message);
@@ -92,8 +127,8 @@ const httpServer = http.createServer((req, res) => {
       res.end('update feed unavailable: ' + e.message + '\n');
     });
   }
-  res.writeHead(200, { 'content-type': 'text/plain' });
-  res.end(`NovaDesk ID server OK - ${online.size} online\n`);
+  res.writeHead(404, { 'content-type': 'text/plain' });
+  res.end('Not found\n');
 });
 const wss = new WebSocketServer({ server: httpServer, maxPayload: MAX_MSG });
 
