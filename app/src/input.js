@@ -222,7 +222,15 @@ function watchCursorShape(on, cb) {
   }, 40);
 }
 
+// Send a non-input request to the elevated helper (e.g. silent update). True if it was sent.
+function helperOp(op) {
+  if (!helperSock || helperSock.destroyed) return false;
+  helperSock.write(JSON.stringify(op) + '\n');
+  return true;
+}
+
 module.exports = {
+  helperOp,
   handle,
   releaseAll,
   supported: !!backend,

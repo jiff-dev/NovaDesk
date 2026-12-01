@@ -18,7 +18,7 @@ app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 app.commandLine.appendSwitch('force_high_performance_gpu');
 
 if (!app.requestSingleInstanceLock()) app.quit();
-app.on('second-instance', () => showWindow());
+app.on('second-instance', (_e, argv) => { if (!argv.includes('--hidden')) showWindow(); });
 
 let win;
 let tray = null;
@@ -295,6 +295,10 @@ app.whenReady().then(() => {
     layoutTabs();
   });
   ipcMain.handle('tabs:self', (e) => tabOf(e.sender) || null);
+  ipcMain.on('session:active', (e, on) => {
+    if (on) busySessions.add(e.sender.id); else busySessions.delete(e.sender.id);
+    if (!busySessions.size && silentPending) setTimeout(trySilentUpdate, 30000); // give a reconnect a chance first
+  });
   ipcMain.on('kbd:capture', (e, on) => {
     const id = tabOf(e.sender);
     if (!id) return;
@@ -355,6 +359,28 @@ app.whenReady().then(() => {
 
 app.on('before-quit', () => { quitting = true; });
 
+// ---- silent updates through the elevated helper (no admin prompt, like AnyDesk's service)
+const busySessions = new Set(); // webContents ids with a live session (hosting or viewing)
+let silentPending = false;
+let silentTried = 0;
+function trySilentUpdate() {
+  if (process.platform !== 'win32' || !isInstalled) return false;
+  if (busySessions.size) { silentPending = true; return true; } // wait until nobody is connected
+  if (Date.now() - silentTried < 10 * 60 * 1000) return true;   // at most every 10 minutes
+  if (input.helperStatus() !== 'on') return false;
+  silentTried = Date.now();
+  silentPending = false;
+  // Restart NovaDesk (not elevated) after the installer is done. Gives up if no installer shows up.
+  const exe = process.execPath.replace(/'/g, "''");
+  const waiter = `$t=0; while(-not (Get-Process -Name 'NovaDesk-*-setup' -ErrorAction SilentlyContinue)) { Start-Sleep 1; $t++; if ($t -gt 180) { exit } }
+while (Get-Process -Name 'NovaDesk-*-setup' -ErrorAction SilentlyContinue) { Start-Sleep 1 }
+Start-Sleep 2; Start-Process -FilePath '${exe}' -ArgumentList '--hidden'`;
+  require('child_process').spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', waiter],
+    { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  input.helperOp({ o: 'update' });
+  return true;
+}
+
 // ---- auto-update (installed version only; the portable exe can't replace itself)
 let updater = null;
 let lastUpdateState = { state: 'idle' };
@@ -374,7 +400,8 @@ function setupUpdater() {
   updater.autoInstallOnAppQuit = true;
   updater.on('checking-for-update', () => sendUpdate({ state: 'checking' }));
   updater.on('update-not-available', () => sendUpdate({ state: 'latest' }));
-  updater.on('update-available', (i) => sendUpdate({ state: 'downloading', version: i.version, percent: 0 }));
+  updater.on('update-available', (i) => { sendUpdate({ state: 'downloading', version: i.version, percent: 0 }); trySilentUpdate(); });
+  updater.on('update-downloaded', () => trySilentUpdate());
   updater.on('download-progress', (p) => sendUpdate({ ...lastUpdateState, state: 'downloading', percent: Math.round(p.percent) }));
   updater.on('update-downloaded', (i) => sendUpdate({ state: 'ready', version: i.version }));
   updater.on('error', (e) => sendUpdate({ state: 'error', error: String(e?.message || e).split('\n')[0] }));

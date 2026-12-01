@@ -267,7 +267,11 @@ async function onSignal(from, d) {
       const why = { denied: 'The remote user declined.', locked: 'Too many wrong passwords. Wait a minute.', capture: 'The remote PC could not share its screen.' };
       return endSession(why[d.reason] || 'Connection refused.');
     }
-    if (d.kind === 'offer') { if (d.name) S.peerName = String(d.name).slice(0, 40); return viewerAnswer(d.sdp); }
+    if (d.kind === 'offer') {
+      if (d.name) S.peerName = String(d.name).slice(0, 40);
+      warnIfOld(S.peerName || fmtId(S.peer), d.version);
+      return viewerAnswer(d.sdp);
+    }
   }
 
   if (d.kind === 'ice' && d.candidate) {
@@ -276,6 +280,14 @@ async function onSignal(from, d) {
   }
   if (d.kind === 'bye' && S.role === 'viewer' && !S.nonce) return; // leftover from a previous attempt
   if (d.kind === 'bye') endSession(S.role === 'viewer' ? 'The remote desk ended the session.' : 'Session ended.');
+}
+
+// The other PC runs an older NovaDesk: say so, since video fixes only apply once it's updated.
+async function warnIfOld(name, theirs) {
+  const mine = await window.nova.version();
+  const older = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); return false; };
+  if (!theirs) toast(`${name} runs an older NovaDesk. It updates itself when nobody is connected (or update it there).`, 'bad');
+  else if (older(theirs, mine)) toast(`${name} runs NovaDesk ${theirs} (you have ${mine}). It updates itself when nobody is connected.`, 'bad');
 }
 
 // ---------------------------------------------------------------- incoming request (host)
@@ -474,7 +486,7 @@ async function startHosting() {
 
   await applyQuality(DEFAULT_QUALITY);
   await pc.setLocalDescription(boostSdp(await pc.createOffer()));
-  signal(peer, { kind: 'offer', sdp: pc.localDescription.toJSON(), name: cfg.alias || '' });
+  signal(peer, { kind: 'offer', sdp: pc.localDescription.toJSON(), name: cfg.alias || '', version: await window.nova.version() });
 
   $('hostPeerName').textContent = S.peerName || 'Remote desk';
   $('hostPeerId').textContent = fmtId(peer);
@@ -488,6 +500,7 @@ async function startHosting() {
   $('hostTimer').textContent = '00:00';
   showSessionTab(`Sharing with ${S.peerName || fmtId(peer)}`);
   showView('hosting');
+  window.nova.sessionActive(true);
   window.nova.activateTab('home');
   window.nova.watchCursor(true);
   window.nova.attention();
@@ -573,6 +586,7 @@ async function viewerAnswer(sdp) {
   pc.addEventListener('connectionstatechange', () => {
     if (pc.connectionState === 'connected' && S?.pc === pc && !S.connected) {
       S.connected = true;
+      window.nova.sessionActive(true);
       window.nova.updateTab({ state: 'live', title: (sessions().find((x) => x.id === S.peer)?.alias) || S.peerName || fmtId(S.peer) });
       $('viewerOverlay').classList.add('hidden');
       const known = sessions().find((x) => x.id === S.peer);
@@ -1285,6 +1299,7 @@ function endSession(message, notifyPeer = true) {
     }
   }
   S = null;
+  window.nova.sessionActive(false);
   if (notifyPeer && s.peer) signal(s.peer, { kind: 'bye' });
   clearTimeout(s.timer); clearTimeout(s.dropTimer);
   clearInterval(s.statsTimer); clearInterval(s.clipTimer); clearInterval(s.clock); clearInterval(s.askTick); clearTimeout(s.moveTimer);

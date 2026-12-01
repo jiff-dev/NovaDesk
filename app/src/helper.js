@@ -11,7 +11,57 @@
 // program can't use the elevated helper to type into admin windows.
 
 const os = require('os');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { spawn } = require('child_process');
 const raw = require('./win-raw');
+
+// ---- silent updates (like AnyDesk's service)
+// The app asks for {o:'update'} when nobody is connected. Running elevated, the helper installs the
+// update without a UAC prompt, so PCs nobody sits at stay up to date. Everything comes from our own
+// HTTPS server and the installer must match the SHA-512 from latest.yml before it runs. It's saved
+// in ProgramData, where normal users can't change files an admin created.
+const UPDATE_FEEDS = ['https://novadesk.download/update', 'https://novadesk-production.up.railway.app/update'];
+const newer = (a, b) => {
+  const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
+  for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); }
+  return false;
+};
+let updating = false;
+async function silentUpdate(app) {
+  if (updating) return;
+  updating = true;
+  try {
+    let yml = null, base = null;
+    for (const b of UPDATE_FEEDS) {
+      try { const r = await fetch(b + '/latest.yml', { cache: 'no-store' }); if (r.ok) { yml = await r.text(); base = b; break; } } catch {}
+    }
+    if (!yml) return;
+    const version = /^version:\s*(\S+)/m.exec(yml)?.[1];
+    const file = /^path:\s*(\S+)/m.exec(yml)?.[1];
+    const sha512 = /^sha512:\s*(\S+)/m.exec(yml)?.[1];
+    if (!version || !file || !sha512 || !/^[\w.\-]+\.exe$/.test(file)) return;
+    if (!newer(version, app.getVersion())) return;
+    const res = await fetch(`${base}/${encodeURIComponent(file)}`);
+    if (!res.ok) return;
+    const data = Buffer.from(await res.arrayBuffer());
+    if (crypto.createHash('sha512').update(data).digest('base64') !== sha512) return;
+    const dir = path.join(process.env.ProgramData || 'C:\\ProgramData', 'NovaDesk', 'updates');
+    fs.mkdirSync(dir, { recursive: true });
+    for (const old of fs.readdirSync(dir)) { try { fs.rmSync(path.join(dir, old), { force: true }); } catch {} }
+    const dest = path.join(dir, file);
+    fs.writeFileSync(dest, data);
+    if (crypto.createHash('sha512').update(fs.readFileSync(dest)).digest('base64') !== sha512) return;
+    // /S = silent. The app (not elevated) restarts itself once the installer is done.
+    spawn(dest, ['/S', '--updated'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    setTimeout(() => app.exit(0), 1500);
+  } catch (e) {
+    console.warn('silent update failed', e.message);
+  } finally {
+    updating = false;
+  }
+}
 
 function pipeName() {
   const user = String(os.userInfo().username || 'user').replace(/[^\w.-]/g, '_');
@@ -70,7 +120,11 @@ function run(app) {
         while ((nl = pending.indexOf('\n')) >= 0) {
           const line = pending.slice(0, nl);
           pending = pending.slice(nl + 1);
-          try { raw.apply(input, JSON.parse(line)); } catch { /* ignore bad line */ }
+          try {
+            const op = JSON.parse(line);
+            if (op?.o === 'update') silentUpdate(app);
+            else raw.apply(input, op);
+          } catch { /* ignore bad line */ }
         }
         if (pending.length > 1e6) pending = '';
         readNext();
