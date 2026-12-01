@@ -315,3 +315,7 @@ body.tab-mode .app { height: 100vh; }
 .help-link { display: flex; align-items: center; gap: 9px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--muted); font: inherit; font-weight: 600; font-size: 12.5px; cursor: pointer; text-align: left; }
 .help-link:hover { color: var(--text); border-color: #5865f2; background: rgba(88, 101, 242, .12); }
 .help-link i { color: #7983f5; }
+
+/* Actual size (1:1): the video keeps its real pixel size and the stage scrolls */
+.stage.actual { overflow: auto; }
+.stage.actual video { position: relative; inset: auto; display: block; margin: 0 auto; object-fit: fill; }

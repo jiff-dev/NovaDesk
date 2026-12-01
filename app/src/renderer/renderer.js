@@ -40,6 +40,7 @@ const ICONS = {
   alert: '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/>',
   download: '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
   upload: '<path d="M12 21V9M7 14l5-5 5 5M5 3h14"/>',
+  actual: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 9v6M8 9l-1.5 1.5M16 9v6M16 9l-1.5 1.5M12 10.5v.01M12 14v.01"/>',
   discord: '<path d="M8.5 15.5c2.3 1 4.7 1 7 0M8 7.5c2.6-1 5.4-1 8 0M7 17l-1.5 2.5C3.5 18.6 2 16 2 13c0-3 1-6 3-8.5C6.3 4 7.7 3.6 9 3.5l.6 1.5M17 17l1.5 2.5C20.5 18.6 22 16 22 13c0-3-1-6-3-8.5-1.3-.5-2.7-.9-4-1l-.6 1.5"/><circle cx="9" cy="12" r="1.2"/><circle cx="15" cy="12" r="1.2"/>',
   chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
   send: '<path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/>',
@@ -317,12 +318,13 @@ function newPeer() {
   };
   return pc;
 }
-// fps = capture + encode rate. 'maintain-framerate' drops resolution before frames, which is what feels smooth.
+// fps = capture + encode rate per preset.
 const QUALITY = {
-  // maxW/maxH: 4K screens get scaled down for the fast presets, which cuts encode time (= lag) a lot.
-  ultra: { fps: 120, maxBitrate: 60_000_000, maxW: 1920, maxH: 1200, degradationPreference: 'maintain-framerate', hint: 'motion' },
-  smooth: { fps: 60, maxBitrate: 40_000_000, maxW: 2560, maxH: 1600, degradationPreference: 'maintain-framerate', hint: 'motion' },
-  balanced: { fps: 60, maxBitrate: 25_000_000, degradationPreference: 'balanced', hint: 'detail' },
+  // Every preset keeps full resolution (sharp text). When the PC or network can't keep up,
+  // the frame rate dips a little instead of the picture getting blurry.
+  ultra: { fps: 120, maxBitrate: 60_000_000, degradationPreference: 'maintain-resolution', hint: 'detail' },
+  smooth: { fps: 60, maxBitrate: 40_000_000, degradationPreference: 'maintain-resolution', hint: 'detail' },
+  balanced: { fps: 60, maxBitrate: 20_000_000, degradationPreference: 'balanced', hint: 'detail' },
   sharp: { fps: 30, maxBitrate: 50_000_000, degradationPreference: 'maintain-resolution', hint: 'text' },
 };
 const DEFAULT_QUALITY = 'smooth';
@@ -332,14 +334,13 @@ async function applyQuality(name) {
   const track = S.videoSender.track;
   if (track) {
     track.contentHint = q.hint;
-    const c = { frameRate: { ideal: q.fps, max: q.fps } };
-    if (q.maxW) { c.width = { max: q.maxW }; c.height = { max: q.maxH }; }
-    await track.applyConstraints(c).catch(() => track.applyConstraints({ frameRate: c.frameRate }).catch(() => {}));
+    await track.applyConstraints({ frameRate: { ideal: q.fps, max: q.fps } }).catch(() => {});
   }
   const p = S.videoSender.getParameters();
   if (!p.encodings?.length) p.encodings = [{}];
   p.encodings[0].maxBitrate = q.maxBitrate;
   p.encodings[0].maxFramerate = q.fps;
+  p.encodings[0].scaleResolutionDownBy = 1; // never send a smaller picture than the real screen
   p.encodings[0].priority = 'high';
   p.encodings[0].networkPriority = 'high';
   p.degradationPreference = q.degradationPreference;
@@ -368,6 +369,28 @@ function boostSdp(desc) {
   return { type: desc.type, sdp: out.join('\r\n') };
 }
 
+// Pick the codec this PC can encode on its graphics card (fast, no lag). Without one,
+// use VP8: it's far quicker in software than H.264, which is what causes lag and freezes.
+async function pickCodecs(width, height) {
+  const caps = RTCRtpSender.getCapabilities('video').codecs;
+  const hw = {};
+  for (const mime of ['video/H264', 'video/VP9', 'video/AV1', 'video/VP8']) {
+    try {
+      const info = await navigator.mediaCapabilities.encodingInfo({ type: 'webrtc', video: { contentType: mime, width, height, bitrate: 15_000_000, framerate: 60 } });
+      hw[mime.toLowerCase()] = info.supported && info.powerEfficient;
+    } catch { hw[mime.toLowerCase()] = false; }
+  }
+  const h264Profile = (c) => { const p = /profile-level-id=([0-9a-f]{2})/i.exec(c.sdpFmtpLine || '')?.[1]?.toLowerCase(); return p === '64' ? 0 : p === '4d' ? 0.01 : 0.02; };
+  const rank = (c) => {
+    const m = c.mimeType.toLowerCase();
+    if (!/h264|vp8|vp9|av1/.test(m)) return 99; // rtx, red, ulpfec stay at the end
+    if (hw[m]) return { 'video/h264': 0, 'video/vp9': 1, 'video/av1': 2, 'video/vp8': 3 }[m] + (m === 'video/h264' ? h264Profile(c) : 0);
+    return { 'video/vp8': 10, 'video/vp9': 11, 'video/h264': 12 + h264Profile(c), 'video/av1': 13 }[m];
+  };
+  console.log('hardware encoders:', JSON.stringify(hw));
+  return [...caps].sort((a, b) => rank(a) - rank(b));
+}
+
 // ---------------------------------------------------------------- HOST
 async function startHosting() {
   clearTimeout(S.timer);
@@ -393,10 +416,9 @@ async function startHosting() {
   const vt = pc.addTransceiver(vtrack, { direction: 'sendonly', streams: [stream] });
   S.videoSender = vt.sender;
   try {
-    const caps = RTCRtpSender.getCapabilities('video').codecs;
-    const rank = (c) => (/h264/i.test(c.mimeType) ? 0 : /vp9/i.test(c.mimeType) ? 1 : /vp8/i.test(c.mimeType) ? 2 : 3);
-    vt.setCodecPreferences([...caps].sort((a, b) => rank(a) - rank(b)));
-  } catch {}
+    const { width, height } = vtrack.getSettings();
+    vt.setCodecPreferences(await pickCodecs(width || 1920, height || 1080));
+  } catch (e) { console.warn('codec choice', e); }
   for (const at of stream.getAudioTracks()) S.audioSender = pc.addTransceiver(at, { direction: 'sendonly', streams: [stream] }).sender;
 
   const onInput = (e) => {
@@ -1055,6 +1077,7 @@ function onCtl(raw) {
   else if (m.t === 'monitor' && S?.role === 'host') switchMonitor(Number(m.id));
   else if (m.t === 'sound' && S?.role === 'host') { if (S.audioSender?.track) S.audioSender.track.enabled = !!m.v; }
   else if (m.t === 'monitors' && S?.role === 'viewer') renderMonitors(m.list, m.current);
+  else if (m.t === 'enc' && S?.role === 'viewer') S.remoteEnc = { gpu: !!m.gpu, impl: String(m.impl || '').slice(0, 60), limit: String(m.limit || 'none').slice(0, 20) };
   else if (m.t === 'chat' && S && typeof m.text === 'string') addChat(m.text.slice(0, 2000), false);
   else if (m.t === 'cursor' && S?.role === 'viewer' && CURSORS.has(m.v)) $('stage').style.cursor = m.v;
 }
@@ -1075,10 +1098,11 @@ function startStats() {
   const sess = S;
   let last = null;
   clearInterval(sess.statsTimer);
+  sess.encTick = 0;
   sess.statsTimer = setInterval(async () => {
     if (S !== sess || !sess.pc) return clearInterval(sess.statsTimer);
     const r = await sess.pc.getStats();
-    let fps = 0, bytes = 0, rtt = null, w = 0, h = 0, codec = '';
+    let fps = 0, bytes = 0, rtt = null, w = 0, h = 0, codec = '', enc = null;
     const codecs = {};
     r.forEach((s) => { if (s.type === 'codec') codecs[s.id] = s.mimeType; });
     r.forEach((s) => {
@@ -1087,6 +1111,7 @@ function startStats() {
         bytes = s.type === 'inbound-rtp' ? s.bytesReceived : s.bytesSent;
         w = s.frameWidth || 0; h = s.frameHeight || 0;
         codec = (codecs[s.codecId] || '').replace('video/', '');
+        if (s.type === 'outbound-rtp') enc = { gpu: !!s.powerEfficientEncoder, impl: s.encoderImplementation || '', limit: s.qualityLimitationReason || 'none' };
       }
       if (s.type === 'candidate-pair' && s.nominated && s.state === 'succeeded' && s.currentRoundTripTime != null) rtt = s.currentRoundTripTime;
     });
@@ -1094,8 +1119,14 @@ function startStats() {
     const mbps = last ? ((bytes - last.bytes) * 8) / ((now - last.t) * 1000) : 0;
     last = { bytes, t: now };
     const rate = mbps < 1 ? Math.round(mbps * 1000) + ' kbps' : mbps.toFixed(1) + ' Mbps';
-    const txt = `${w}×${h} · ${Math.round(fps)} fps · ${rate}${rtt != null ? ` · ${Math.round(rtt * 1000)} ms` : ''}${codec ? ' · ' + codec : ''}`;
-    $(sess.role === 'viewer' ? 'stats' : 'hostStats').textContent = txt;
+    // Host: share how it's encoding, so the viewer can see if the other PC is the bottleneck.
+    if (enc) { sess.enc = enc; if (++sess.encTick % 2 === 0) sendCtl({ t: 'enc', ...enc }); }
+    const e = sess.role === 'viewer' ? sess.remoteEnc : sess.enc;
+    const encTxt = e ? ` · ${e.gpu ? 'GPU' : 'CPU'} encode${e.limit && e.limit !== 'none' ? ` · slowed by ${e.limit === 'cpu' ? 'CPU' : e.limit}` : ''}` : '';
+    const txt = `${w}×${h} · ${Math.round(fps)} fps · ${rate}${rtt != null ? ` · ${Math.round(rtt * 1000)} ms` : ''}${codec ? ' · ' + codec : ''}${encTxt}`;
+    const el = $(sess.role === 'viewer' ? 'stats' : 'hostStats');
+    el.textContent = txt;
+    el.title = e ? `Encoder on the other PC: ${e.impl || 'unknown'}` : '';
   }, 1000);
 }
 
@@ -1291,6 +1322,20 @@ async function init() {
   $('tbTask').onclick = () => tapCombo(['ControlLeft', 'ShiftLeft', 'Escape']);
   $('tbWin').onclick = () => tapCombo(['MetaLeft']);
   $('tbFull').onclick = toggleFullscreen;
+  // Actual size: show the remote screen pixel-for-pixel (sharpest text); scroll if it's bigger than the window.
+  const applyActual = () => {
+    const on = store.get('actualSize', false);
+    const v = $('video');
+    $('stage').classList.toggle('actual', on);
+    $('tbActual').classList.toggle('on', on);
+    if (on && v.videoWidth) {
+      v.style.width = v.videoWidth / devicePixelRatio + 'px';
+      v.style.height = v.videoHeight / devicePixelRatio + 'px';
+    } else { v.style.width = ''; v.style.height = ''; }
+  };
+  $('tbActual').onclick = () => { store.set('actualSize', !store.get('actualSize', false)); applyActual(); $('stage').focus(); };
+  $('video').addEventListener('resize', applyActual);
+  $('video').addEventListener('loadedmetadata', applyActual);
   $('tbMute').onclick = toggleSound;
   $('tbShot').onclick = () => {
     const url = snapshot(0, 'image/png');
