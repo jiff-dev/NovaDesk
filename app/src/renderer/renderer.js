@@ -1077,7 +1077,7 @@ function onCtl(raw) {
   else if (m.t === 'monitor' && S?.role === 'host') switchMonitor(Number(m.id));
   else if (m.t === 'sound' && S?.role === 'host') { if (S.audioSender?.track) S.audioSender.track.enabled = !!m.v; }
   else if (m.t === 'monitors' && S?.role === 'viewer') renderMonitors(m.list, m.current);
-  else if (m.t === 'enc' && S?.role === 'viewer') S.remoteEnc = { gpu: !!m.gpu, impl: String(m.impl || '').slice(0, 60), limit: String(m.limit || 'none').slice(0, 20) };
+  else if (m.t === 'enc' && S?.role === 'viewer') S.remoteEnc = { gpu: !!m.gpu, impl: String(m.impl || '').slice(0, 60), limit: String(m.limit || 'none').slice(0, 20), encMs: Number.isFinite(m.encMs) ? m.encMs : null };
   else if (m.t === 'chat' && S && typeof m.text === 'string') addChat(m.text.slice(0, 2000), false);
   else if (m.t === 'cursor' && S?.role === 'viewer' && CURSORS.has(m.v)) $('stage').style.cursor = m.v;
 }
@@ -1111,7 +1111,20 @@ function startStats() {
         bytes = s.type === 'inbound-rtp' ? s.bytesReceived : s.bytesSent;
         w = s.frameWidth || 0; h = s.frameHeight || 0;
         codec = (codecs[s.codecId] || '').replace('video/', '');
-        if (s.type === 'outbound-rtp') enc = { gpu: !!s.powerEfficientEncoder, impl: s.encoderImplementation || '', limit: s.qualityLimitationReason || 'none' };
+        if (s.type === 'outbound-rtp') {
+          // average encode time per frame over the last second
+          const de = (s.totalEncodeTime || 0) - (sess.lastEnc?.time || 0), dn = (s.framesEncoded || 0) - (sess.lastEnc?.frames || 0);
+          sess.lastEnc = { time: s.totalEncodeTime || 0, frames: s.framesEncoded || 0 };
+          enc = { gpu: !!s.powerEfficientEncoder, impl: s.encoderImplementation || '', limit: s.qualityLimitationReason || 'none', encMs: dn > 0 ? Math.round((de / dn) * 1000) : null };
+        }
+        if (s.type === 'inbound-rtp') {
+          // time frames wait in the jitter buffer + decode time, averaged over the last second
+          const L = sess.lastIn || {};
+          const dj = (s.jitterBufferDelay || 0) - (L.jb || 0), dje = (s.jitterBufferEmittedCount || 0) - (L.jbn || 0);
+          const dd = (s.totalDecodeTime || 0) - (L.dec || 0), ddn = (s.framesDecoded || 0) - (L.decn || 0);
+          sess.lastIn = { jb: s.jitterBufferDelay || 0, jbn: s.jitterBufferEmittedCount || 0, dec: s.totalDecodeTime || 0, decn: s.framesDecoded || 0 };
+          sess.recv = { bufMs: dje > 0 ? Math.round((dj / dje) * 1000) : null, decMs: ddn > 0 ? Math.round((dd / ddn) * 1000) : null, dropped: s.framesDropped || 0, freezes: s.freezeCount || 0 };
+        }
       }
       if (s.type === 'candidate-pair' && s.nominated && s.state === 'succeeded' && s.currentRoundTripTime != null) rtt = s.currentRoundTripTime;
     });
@@ -1123,10 +1136,21 @@ function startStats() {
     if (enc) { sess.enc = enc; if (++sess.encTick % 2 === 0) sendCtl({ t: 'enc', ...enc }); }
     const e = sess.role === 'viewer' ? sess.remoteEnc : sess.enc;
     const encTxt = e ? ` · ${e.gpu ? 'GPU' : 'CPU'} encode${e.limit && e.limit !== 'none' ? ` · slowed by ${e.limit === 'cpu' ? 'CPU' : e.limit}` : ''}` : '';
-    const txt = `${w}×${h} · ${Math.round(fps)} fps · ${rate}${rtt != null ? ` · ${Math.round(rtt * 1000)} ms` : ''}${codec ? ' · ' + codec : ''}${encTxt}`;
+    // Rough end-to-end delay: encode (other PC) + half the round trip + buffering + decode (this PC)
+    let delayTxt = '';
+    if (sess.role === 'viewer' && sess.recv && rtt != null) {
+      const parts = { encode: e?.encMs ?? 0, network: Math.round((rtt * 1000) / 2), buffer: sess.recv.bufMs ?? 0, decode: sess.recv.decMs ?? 0 };
+      const total = Object.values(parts).reduce((x, y) => x + y, 0);
+      delayTxt = ` · ≈${total} ms delay`;
+      sess.delayParts = parts;
+    }
+    const txt = `${w}×${h} · ${Math.round(fps)} fps · ${rate}${rtt != null ? ` · ${Math.round(rtt * 1000)} ms ping` : ''}${delayTxt}${codec ? ' · ' + codec : ''}${encTxt}`;
     const el = $(sess.role === 'viewer' ? 'stats' : 'hostStats');
     el.textContent = txt;
-    el.title = e ? `Encoder on the other PC: ${e.impl || 'unknown'}` : '';
+    const dp = sess.delayParts;
+    el.title = [e ? `Encoder on the other PC: ${e.impl || 'unknown'}` : '',
+      dp ? `Delay: encode ${dp.encode} ms + network ${dp.network} ms + buffer ${dp.buffer} ms + decode ${dp.decode} ms` : '',
+      sess.recv ? `Dropped frames: ${sess.recv.dropped} · freezes: ${sess.recv.freezes}` : ''].filter(Boolean).join('\n');
   }, 1000);
 }
 
