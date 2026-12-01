@@ -145,6 +145,18 @@ wss.on('connection', (ws, req) => {
       if (ws.id) return;
       const key = typeof msg.key === 'string' && msg.key.length >= 32 ? msg.key : null;
       if (!key) return send(ws, { type: 'error', error: 'bad-key' });
+      // Extra connection for a session tab: "<id>#<tab>", only for the device that owns <id>.
+      if (msg.tab != null) {
+        const base = typeof msg.id === 'string' && /^\d{9}$/.test(msg.id) ? msg.id : null;
+        const tab = String(msg.tab);
+        if (!base || !/^[a-z0-9]{1,16}$/.test(tab) || owners[base] !== sha(key)) return send(ws, { type: 'error', error: 'bad-tab' });
+        const addr = `${base}#${tab}`;
+        const prev = online.get(addr);
+        if (prev && prev !== ws) prev.close();
+        ws.id = addr;
+        online.set(addr, ws);
+        return send(ws, { type: 'registered', id: addr });
+      }
       let id = typeof msg.id === 'string' && /^\d{9}$/.test(msg.id) ? msg.id : null;
       // Keep the requested ID only if this device owns it (or nobody does yet).
       if (!id || (owners[id] && owners[id] !== sha(key))) id = newId();
@@ -162,6 +174,14 @@ wss.on('connection', (ws, req) => {
 
     if (!ws.id) return;
 
+    // Which of these desk IDs are online right now (for the green dots on recent sessions).
+    if (msg.type === 'presence') {
+      const ids = Array.isArray(msg.ids) ? msg.ids.slice(0, 100).map(String).filter((x) => /^\d{9}$/.test(x)) : [];
+      const result = {};
+      for (const x of ids) result[x] = online.has(x);
+      return send(ws, { type: 'presence', online: result });
+    }
+
     if (msg.type === 'relay') {
       const to = String(msg.to || '');
       const target = online.get(to);
@@ -173,7 +193,7 @@ wss.on('connection', (ws, req) => {
   ws.on('close', () => {
     if (ws.id && online.get(ws.id) === ws) {
       online.delete(ws.id);
-      console.log(`[-] ${ws.id} offline (${online.size} total)`);
+      if (!ws.id.includes('#')) console.log(`[-] ${ws.id} offline (${online.size} total)`);
     }
   });
 });

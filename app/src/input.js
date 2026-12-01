@@ -208,11 +208,26 @@ function releaseAll() {
 
 watchLocal();
 
+// Cursor shape (Windows): tell the viewer when it changes, e.g. arrow -> text I-beam -> hand.
+let shapeTimer = null;
+function watchCursorShape(on, cb) {
+  clearInterval(shapeTimer);
+  shapeTimer = null;
+  if (!on || !winRaw?.cursorShape) return;
+  let last = '';
+  shapeTimer = setInterval(() => {
+    let v = 'default';
+    try { v = winRaw.cursorShape(); } catch {}
+    if (v !== last) { last = v; cb(v); }
+  }, 40);
+}
+
 module.exports = {
   handle,
   releaseAll,
   supported: !!backend,
   startHelper,
+  watchCursorShape,
   helperStatus: () => (!isWin ? 'n/a' : helperSock ? 'on' : helperTaskMissing ? 'missing' : 'off'),
   onPause(cb) { onPauseChange = cb; },
   setLocalPriority(on) { localPriority = !!on; if (!on) setPaused(false); },

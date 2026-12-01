@@ -2,7 +2,11 @@
 // NovaDesk renderer: UI + ID-server link + WebRTC session (as host or viewer).
 
 const $ = (id) => document.getElementById(id);
-const fmtId = (id) => String(id || '').replace(/\D/g, '').replace(/(\d{3})(?=\d)/g, '$1 ');
+const fmtId = (id) => String(id || '').split('#')[0].replace(/\D/g, '').replace(/(\d{3})(?=\d)/g, '$1 ');
+// Tab mode: this page runs one remote session inside a tab (see app-main.js openTab).
+const PARAMS = new URLSearchParams(location.search);
+const TAB = PARAMS.get('tab');
+const TAB_PEER = PARAMS.get('peer');
 const cleanId = (s) => String(s || '').replace(/\D/g, '');
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 const randHex = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
@@ -36,6 +40,9 @@ const ICONS = {
   alert: '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/>',
   download: '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
   upload: '<path d="M12 21V9M7 14l5-5 5 5M5 3h14"/>',
+  chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
+  send: '<path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
   files: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
 };
 const svg = (name) => `<svg viewBox="0 0 24 24">${ICONS[name] || ''}</svg>`;
@@ -88,6 +95,8 @@ let sessionPassword = genPassword();
 let ws = null;
 let wsRetry = 0;
 let S = null; // current session
+let tabStarted = false;
+let presence = {}; // desk id -> online?
 const failed = { count: 0, until: 0 };
 
 // ---------------------------------------------------------------- recent sessions
@@ -117,7 +126,7 @@ function sessionCard(s) {
       <div class="go"><span>${icon('arrow')} Connect</span></div></div>
     ${s.fav ? `<div class="fav-badge">${icon('star')}</div>` : ''}
     <div class="card-body">
-      <div class="card-text"><div class="card-title">${esc(title)}</div><div class="card-sub">${fmtId(s.id)} · ${ago(s.last)}</div></div>
+      <div class="card-text"><div class="card-title">${esc(title)}</div><div class="card-sub">${presence[s.id] != null ? `<span class="presence ${presence[s.id] ? 'on' : ''}" title="${presence[s.id] ? 'Online' : 'Offline'}"></span>` : ''}${fmtId(s.id)} · ${ago(s.last)}</div></div>
       <div class="card-actions">
         <button class="icon-btn ${s.fav ? 'on' : ''}" data-act="fav" title="${s.fav ? 'Remove from favorites' : 'Add to favorites'}">${icon('star')}</button>
         <button class="icon-btn" data-act="rename" title="Rename">${icon('edit')}</button>
@@ -161,14 +170,30 @@ function connectServer() {
   let sock;
   try { sock = new WebSocket(cfg.serverUrl); } catch { return setConn('off', 'Bad server address'); }
   ws = sock;
-  sock.onopen = () => { wsRetry = 0; sock.send(JSON.stringify({ type: 'register', id: cfg.id || null, key: cfg.deviceKey })); };
+  sock.onopen = () => {
+    wsRetry = 0;
+    const reg = { type: 'register', id: cfg.id || null, key: cfg.deviceKey };
+    if (TAB) reg.tab = TAB + randHex(3);
+    sock.send(JSON.stringify(reg));
+  };
   sock.onmessage = (e) => {
     let m; try { m = JSON.parse(e.data); } catch { return; }
     if (m.type === 'registered') {
+      if (TAB) {
+        myId = m.id.split('#')[0];
+        if (!S && !tabStarted) { tabStarted = true; connectTo(TAB_PEER); }
+        return;
+      }
       myId = m.id;
       $('myId').textContent = fmtId(myId);
       setConn('on', 'Online');
       if (cfg.id !== myId) window.nova.setConfig({ id: myId }).then((c) => (cfg = c));
+      queryPresence();
+    } else if (m.type === 'presence') {
+      presence = m.online || {};
+      renderSessions();
+    } else if (m.type === 'error' && m.error === 'bad-tab') {
+      window.nova.closeTab(null, 'Could not open the session. Try again.');
     } else if (m.type === 'relay') onSignal(m.from, m.data);
     else if (m.type === 'relay-failed') { if (S?.role === 'viewer' && S.peer === m.to) endSession('That desk is offline.'); }
     else if (m.type === 'error' && m.error === 'replaced') { setConn('off', 'Opened elsewhere'); wsRetry = -1; }
@@ -192,7 +217,7 @@ async function onSignal(from, d) {
   if (!d || typeof d !== 'object') return;
 
   if (d.kind === 'hello') {
-    if (S) return signal(from, { kind: 'busy' });
+    if (S || TAB) return signal(from, { kind: 'busy' });
     window.nova.prepareInput();
     S = { role: 'host', peer: from, peerName: String(d.name || '').slice(0, 40), nonce: randHex(16), stage: 'auth', iceQueue: [],
       perm: { input: true, clipboard: true } }; // always full access
@@ -248,6 +273,7 @@ async function onSignal(from, d) {
 
 // ---------------------------------------------------------------- incoming request (host)
 function askUser() {
+  window.nova.activateTab('home');
   const name = S.peerName || 'Unknown desk';
   $('askName').textContent = name;
   $('askId').textContent = fmtId(S.peer);
@@ -397,6 +423,8 @@ async function startHosting() {
   $('hostTimer').textContent = '00:00';
   showSessionTab(`Sharing with ${S.peerName || fmtId(peer)}`);
   showView('hosting');
+  window.nova.activateTab('home');
+  window.nova.watchCursor(true);
   window.nova.attention();
   startStats();
 }
@@ -406,8 +434,9 @@ function connectTo(idRaw, opts = {}) {
   const id = cleanId(idRaw);
   if (!/^\d{9}$/.test(id)) return toast('Enter a 9-digit desk ID.', 'bad');
   if (id === myId) return toast("That's this desk's own ID.", 'bad');
-  if (ws?.readyState !== 1 || !myId) return toast('Not connected to the ID server.', 'bad');
-  if (S) return toast('A session is already running.', 'bad');
+  if (!TAB && (ws?.readyState !== 1 || !myId)) return toast('Not connected to the ID server.', 'bad');
+  if (!TAB) { $('addr').value = ''; return window.nova.openTab(id); }
+  if (S) return;
 
   const known = sessions().find((x) => x.id === id);
   S = { role: 'viewer', peer: id, peerName: known?.name || '', password: opts.error ? null : passwords.get(id) ?? null,
@@ -469,6 +498,7 @@ async function viewerAnswer(sdp) {
   pc.addEventListener('connectionstatechange', () => {
     if (pc.connectionState === 'connected' && S?.pc === pc && !S.connected) {
       S.connected = true;
+      window.nova.updateTab({ state: 'live', title: (sessions().find((x) => x.id === S.peer)?.alias) || S.peerName || fmtId(S.peer) });
       $('viewerOverlay').classList.add('hidden');
       const known = sessions().find((x) => x.id === S.peer);
       $('tbName').textContent = known?.alias || S.peerName || 'Remote desk';
@@ -895,6 +925,97 @@ function toggleSound() {
   $('stage').focus();
 }
 
+// ---------------------------------------------------------------- tabs (main window)
+function renderTabs(info) {
+  const strip = $('tabStrip');
+  const list = info?.tabs || [];
+  strip.classList.toggle('hidden', !list.length);
+  const mk = (id, label, live, closable) => {
+    const b = document.createElement('div');
+    b.className = 'tab' + (info.active === id ? ' active' : '');
+    b.innerHTML = (id === 'home' ? icon('home') : `<span class="tab-dot ${live ? 'live' : ''}"></span>`) + `<span class="tab-label">${esc(label)}</span>`;
+    b.onclick = () => window.nova.activateTab(id);
+    if (closable) {
+      const x = document.createElement('button');
+      x.className = 'tab-x';
+      x.title = 'Close session';
+      x.innerHTML = icon('x');
+      x.onclick = (e) => { e.stopPropagation(); window.nova.closeTab(id, ''); };
+      b.append(x);
+    }
+    return b;
+  };
+  strip.replaceChildren(mk('home', 'Home', false, false), ...list.map((t) => mk(t.id, t.title, t.state === 'live', true)));
+}
+
+// ---------------------------------------------------------------- online status (recent sessions)
+function queryPresence() {
+  if (TAB || ws?.readyState !== 1 || !myId) return;
+  const ids = sessions().map((x) => x.id);
+  if (ids.length) ws.send(JSON.stringify({ type: 'presence', ids }));
+}
+
+// ---------------------------------------------------------------- cursor shape
+const CURSORS = new Set(['default', 'text', 'wait', 'crosshair', 'nwse-resize', 'nesw-resize', 'ew-resize', 'ns-resize', 'move', 'not-allowed', 'pointer', 'progress', 'help', 'none']);
+
+// ---------------------------------------------------------------- chat
+// Viewer: panel on the right of the remote screen. Host: part of the "sharing" card.
+let chatUnread = 0;
+function chatBox() { return S?.role === 'host' ? $('hostChatLog') : $('chatLog'); }
+function addChat(text, mine) {
+  const log = chatBox();
+  const row = document.createElement('div');
+  row.className = 'msg ' + (mine ? 'mine' : 'theirs');
+  row.innerHTML = `<div class="bubble">${esc(text)}</div><span class="time">${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>`;
+  log.append(row);
+  log.scrollTop = log.scrollHeight;
+  if (S?.role === 'host') $('hostChatEmpty').classList.add('hidden');
+  else $('chatEmpty').classList.add('hidden');
+  if (!mine) {
+    if (S?.role === 'viewer' && $('chatPanel').classList.contains('hidden')) {
+      chatUnread++;
+      $('chatBadge').textContent = String(chatUnread);
+      $('chatBadge').classList.remove('hidden');
+      toast('Message: ' + text.slice(0, 80));
+    }
+    if (S?.role === 'host') window.nova.attention();
+  }
+}
+function sendChat(input) {
+  const text = input.value.trim();
+  if (!text || !S) return;
+  sendCtl({ t: 'chat', text: text.slice(0, 2000) });
+  addChat(text, true);
+  input.value = '';
+}
+function toggleChat(open) {
+  const panel = $('chatPanel');
+  const show = open ?? panel.classList.contains('hidden');
+  panel.classList.toggle('hidden', !show);
+  $('tbChat').classList.toggle('on', show);
+  if (show) {
+    chatUnread = 0;
+    $('chatBadge').classList.add('hidden');
+    setTimeout(() => $('chatInput').focus(), 20);
+  } else $('stage').focus();
+}
+function resetChat() {
+  $('chatLog').replaceChildren();
+  $('hostChatLog').replaceChildren();
+  $('chatEmpty').classList.remove('hidden');
+  $('hostChatEmpty').classList.remove('hidden');
+  $('chatPanel').classList.add('hidden');
+  $('chatBadge').classList.add('hidden');
+  chatUnread = 0;
+}
+function initChat() {
+  $('tbChat').onclick = () => toggleChat();
+  $('chatClose').onclick = () => toggleChat(false);
+  $('chatForm').addEventListener('submit', (e) => { e.preventDefault(); sendChat($('chatInput')); });
+  $('hostChatForm').addEventListener('submit', (e) => { e.preventDefault(); sendChat($('hostChatInput')); });
+  $('chatInput').addEventListener('keydown', (e) => { if (e.key === 'Escape') toggleChat(false); });
+}
+
 // ---------------------------------------------------------------- control channel
 function sendCtl(obj) { if (S?.ctl?.readyState === 'open') S.ctl.send(JSON.stringify(obj)); }
 function onCtl(raw) {
@@ -910,6 +1031,8 @@ function onCtl(raw) {
   else if (m.t === 'monitor' && S?.role === 'host') switchMonitor(Number(m.id));
   else if (m.t === 'sound' && S?.role === 'host') { if (S.audioSender?.track) S.audioSender.track.enabled = !!m.v; }
   else if (m.t === 'monitors' && S?.role === 'viewer') renderMonitors(m.list, m.current);
+  else if (m.t === 'chat' && S && typeof m.text === 'string') addChat(m.text.slice(0, 2000), false);
+  else if (m.t === 'cursor' && S?.role === 'viewer' && CURSORS.has(m.v)) $('stage').style.cursor = m.v;
 }
 function startClipboardSync() {
   if (!S || S.clipTimer) return;
@@ -974,13 +1097,15 @@ function endSession(message, notifyPeer = true) {
   $('dropZone').classList.add('hidden');
   try { s.pc?.close(); } catch {}
   (s.tracks || s.stream?.getTracks() || []).forEach((t) => t.stop());
-  if (s.role === 'host') { window.nova.releaseAll(); window.nova.sessionEnded(); }
+  if (s.role === 'host') { window.nova.releaseAll(); window.nova.sessionEnded(); window.nova.watchCursor(false); }
+  if (TAB) { window.nova.closeTab(null, message || ''); return; }
   $('video').srcObject = null;
   $('askDlg').classList.add('hidden');
   $('pausedBanner').classList.add('hidden');
   $('hostPaused').classList.add('hidden');
   $('hostStats').textContent = '';
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  resetChat();
   hideSessionTab();
   showView(null);
   if (message) toast(message, /ended|declined/.test(message) ? '' : 'bad');
@@ -1071,6 +1196,12 @@ function renderUpdate(st) {
 }
 
 function toggleFullscreen() {
+  if (TAB) {
+    const on = !document.body.classList.contains('fullscreen');
+    document.body.classList.toggle('fullscreen', on);
+    window.nova.tabFullscreen(on);
+    return;
+  }
   if (document.fullscreenElement) document.exitFullscreen();
   else document.documentElement.requestFullscreen();
 }
@@ -1086,7 +1217,18 @@ async function init() {
   renderUpdate(await window.nova.updateState());
   window.nova.onUpdate(renderUpdate);
   const mon = store.get('monitor', null);
-  if (mon) window.nova.selectDisplay(mon);
+  if (mon && !TAB) window.nova.selectDisplay(mon);
+  if (TAB) {
+    document.body.classList.add('tab-mode');
+    window.nova.onTabFullscreen((on) => document.body.classList.toggle('fullscreen', on));
+    window.nova.onTabEnd(() => { if (S) endSession(); else window.nova.closeTab(null, ''); });
+  } else {
+    window.nova.onTabs(renderTabs);
+    window.nova.onToast((m) => m && toast(m, /ended|declined/.test(m) ? '' : 'bad'));
+    window.addEventListener('storage', (e) => { if (e.key === 'sessions') renderSessions(); });
+    setInterval(queryPresence, 10000);
+    window.nova.onCursor((v) => { if (S?.role === 'host') sendCtl({ t: 'cursor', v }); });
+  }
   if (cfg.id) $('myId').textContent = fmtId(cfg.id);
   renderDesk();
   renderPassword();
@@ -1164,6 +1306,7 @@ async function init() {
     if (e.key === 'Escape' && !$('renameDlg').classList.contains('hidden')) $('renameDlg').classList.add('hidden');
   });
 
+  initChat();
   initViewerInput();
   initDropAndPick();
   connectServer();

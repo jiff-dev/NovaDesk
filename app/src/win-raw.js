@@ -44,6 +44,18 @@ function create() {
   const GetSystemMetrics = user32.func('int __stdcall GetSystemMetrics(int nIndex)');
   const POINT = koffi.struct('POINT', { x: 'long', y: 'long' });
   const GetCursorPos = user32.func('bool __stdcall GetCursorPos(_Out_ POINT *lpPoint)');
+  const CURSORINFO = koffi.struct('CURSORINFO', { cbSize: 'uint32', flags: 'uint32', hCursor: 'void *', ptScreenPos: POINT });
+  const GetCursorInfo = user32.func('bool __stdcall GetCursorInfo(_Inout_ CURSORINFO *pci)');
+  const LoadCursorW = user32.func('void * __stdcall LoadCursorW(void *hInstance, uintptr_t lpCursorName)');
+  // Standard Windows cursors -> CSS cursor names, so the viewer's own pointer can take the same shape.
+  const SHAPES = new Map();
+  for (const [idc, css] of [[32512, 'default'], [32513, 'text'], [32514, 'wait'], [32515, 'crosshair'], [32516, 'default'],
+    [32642, 'nwse-resize'], [32643, 'nesw-resize'], [32644, 'ew-resize'], [32645, 'ns-resize'], [32646, 'move'],
+    [32648, 'not-allowed'], [32649, 'pointer'], [32650, 'progress'], [32651, 'help']]) {
+    const h = LoadCursorW(null, idc);
+    if (h) SHAPES.set(koffi.address(h), css);
+  }
+  const CI_SIZE = koffi.sizeof(CURSORINFO);
   // Real pixels, not DPI-virtualized ones.
   try { user32.func('bool __stdcall SetProcessDPIAware()')(); } catch { /* already aware */ }
   const SIZE = koffi.sizeof(INPUT);
@@ -59,6 +71,13 @@ function create() {
     cursor() {
       const p = {};
       return GetCursorPos(p) ? { x: p.x, y: p.y } : null;
+    },
+    // CSS name of the current cursor shape ('none' when hidden, e.g. in games or videos)
+    cursorShape() {
+      const ci = { cbSize: CI_SIZE, flags: 0, hCursor: null, ptScreenPos: { x: 0, y: 0 } };
+      if (!GetCursorInfo(ci)) return 'default';
+      if (!(ci.flags & 1)) return 'none';
+      return (ci.hCursor && SHAPES.get(koffi.address(ci.hCursor))) || 'default';
     },
     // px, py: physical screen pixels
     moveTo(px, py) {

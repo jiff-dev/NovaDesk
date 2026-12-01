@@ -14,6 +14,9 @@ const { execFileSync } = require('child_process');
   console.log('cursor after moveTo(321,234):', pos);
   assert(pos && Math.abs(pos.x - 321) <= 2 && Math.abs(pos.y - 234) <= 2, 'SendInput mouse move failed');
   raw.key('ShiftLeft', true); raw.key('ShiftLeft', false);
+  const shape = raw.cursorShape();
+  console.log('cursor shape:', shape);
+  assert(typeof shape === 'string' && shape.length, 'cursor shape failed');
   console.log('input: OK');
 
   // 2. Files: expand / read / write round trip.

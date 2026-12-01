@@ -15,6 +15,7 @@
       <input id="addr" inputmode="numeric" placeholder="Enter remote desk ID" spellcheck="false">
       <button type="submit" id="connectBtn" class="btn primary sm">Connect <i data-icon="arrow"></i></button>
     </form>
+    <div id="tabStrip" class="tab-strip hidden"></div>
     <div id="sessionTab" class="session-tab hidden">
       <span class="live-dot"></span><span id="sessionTabText"></span>
     </div>
@@ -159,6 +160,7 @@
             <option value="balanced">Balanced</option>
             <option value="sharp">Sharp text</option>
           </select>
+          <button id="tbChat" class="tb-btn chat-btn" title="Chat"><i data-icon="chat"></i><span id="chatBadge" class="badge hidden">0</span></button>
           <button id="tbSend" class="tb-btn" title="Send files (or drag them onto the screen)"><i data-icon="upload"></i></button>
           <input id="filePick" type="file" multiple hidden>
           <button id="tbTask" class="tb-btn" title="Task Manager (Ctrl+Shift+Esc)"><i data-icon="activity"></i></button>
@@ -169,6 +171,12 @@
           <button id="tbEnd" class="tb-btn end" title="Disconnect"><i data-icon="power"></i></button>
         </div>
       </div>
+      <aside id="chatPanel" class="chat-panel hidden">
+        <div class="chat-head"><b>Chat</b><button id="chatClose" class="icon-btn" title="Close"><i data-icon="x"></i></button></div>
+        <div id="chatLog" class="chat-log"></div>
+        <div id="chatEmpty" class="chat-empty">Messages you send show up on the other PC.</div>
+        <form id="chatForm" class="chat-form" autocomplete="off"><input id="chatInput" maxlength="2000" placeholder="Type a message…"><button class="btn primary sm" title="Send"><i data-icon="send"></i></button></form>
+      </aside>
       <div id="stage" class="stage" tabindex="0">
         <video id="video" autoplay playsinline></video>
         <div id="dropZone" class="drop-zone hidden"><div><i data-icon="upload"></i><b>Drop to send</b><span>Files go to the Desktop of <span id="dropName"></span></span></div></div>
@@ -214,6 +222,11 @@
           <span><i data-icon="files"></i> Files</span>
           <span><i data-icon="clipboard"></i> Clipboard</span>
           <span><i data-icon="monitor"></i> All monitors</span>
+        </div>
+        <div class="host-chat">
+          <div id="hostChatLog" class="chat-log"></div>
+          <div id="hostChatEmpty" class="chat-empty">Chat with the person connected to you.</div>
+          <form id="hostChatForm" class="chat-form" autocomplete="off"><input id="hostChatInput" maxlength="2000" placeholder="Type a message…"><button class="btn primary sm" title="Send"><i data-icon="send"></i></button></form>
         </div>
         <div id="hostPaused" class="paused hidden"><i data-icon="mouse"></i> You're using the mouse, so remote control is paused</div>
         <button id="hostEnd" class="btn danger wide"><i data-icon="power"></i> End session</button>

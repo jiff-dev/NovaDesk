@@ -1,5 +1,5 @@
 // NovaDesk main process: window, tray, screen capture source, settings, input, files.
-const { app, BrowserWindow, Menu, Tray, nativeImage, ipcMain, session, desktopCapturer, screen, clipboard, shell } = require('electron');
+const { app, BrowserWindow, WebContentsView, Menu, Tray, nativeImage, ipcMain, session, desktopCapturer, screen, clipboard, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -83,6 +83,12 @@ function createWindow() {
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.once('ready-to-show', () => { if (!startHidden) win.show(); });
+  win.on('resize', layoutTabs);
+  win.on('enter-full-screen', layoutTabs);
+  win.on('leave-full-screen', () => {
+    for (const t of tabs.values()) if (t.fullscreen) { t.fullscreen = false; t.view.webContents.send('tabs:fullscreen', false); }
+    layoutTabs();
+  });
   // Closing the window keeps NovaDesk running in the tray, so others can still connect.
   let toldAboutTray = false;
   win.on('close', (e) => {
@@ -95,6 +101,65 @@ function createWindow() {
     }
   });
 }
+
+// ---------------------------------------------------------------- session tabs
+// Every remote session opens in its own tab: a WebContentsView under the title bar,
+// running the same page in "tab mode" (?tab=<id>&peer=<desk id>).
+const TITLE_H = 44;
+const tabs = new Map(); // id -> { view, peer, title, state, fullscreen }
+let activeTab = 'home';
+let tabSeq = 0;
+
+function layoutTabs() {
+  if (!win || win.isDestroyed()) return;
+  const [w, h] = win.getContentSize();
+  for (const [id, t] of tabs) {
+    const full = t.fullscreen && win.isFullScreen();
+    t.view.setBounds(full ? { x: 0, y: 0, width: w, height: h } : { x: 0, y: TITLE_H, width: w, height: Math.max(0, h - TITLE_H) });
+    t.view.setVisible(id === activeTab);
+  }
+}
+function sendTabs() {
+  if (!win || win.isDestroyed()) return;
+  win.webContents.send('tabs:list', {
+    active: activeTab,
+    tabs: [...tabs].map(([id, t]) => ({ id, peer: t.peer, title: t.title, state: t.state })),
+  });
+}
+function activateTab(id) {
+  activeTab = id === 'home' || tabs.has(id) ? id : 'home';
+  layoutTabs();
+  if (activeTab === 'home') win.webContents.focus();
+  else tabs.get(activeTab).view.webContents.focus();
+  sendTabs();
+}
+function openTab(peer) {
+  peer = String(peer).replace(/\D/g, '');
+  if (!/^\d{9}$/.test(peer)) return;
+  for (const [id, t] of tabs) if (t.peer === peer) return activateTab(id);
+  const id = 't' + (++tabSeq);
+  const view = new WebContentsView({
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false },
+  });
+  view.setBackgroundColor('#0d0f14');
+  win.contentView.addChildView(view);
+  tabs.set(id, { view, peer, title: peer.replace(/(\d{3})(?=\d)/g, '$1 '), state: 'connecting', fullscreen: false });
+  view.webContents.loadFile(path.join(__dirname, 'renderer', 'index.html'), { query: { tab: id, peer } });
+  view.webContents.on('render-process-gone', () => closeTab(id, 'The session tab crashed.'));
+  activateTab(id);
+}
+function closeTab(id, message) {
+  const t = tabs.get(id);
+  if (!t) return;
+  tabs.delete(id);
+  try { win.contentView.removeChildView(t.view); } catch {}
+  try { t.view.webContents.close(); } catch {}
+  if (t.fullscreen && win.isFullScreen()) win.setFullScreen(false);
+  if (activeTab === id) activeTab = [...tabs.keys()].pop() || 'home';
+  activateTab(activeTab);
+  if (message) win.webContents.send('toast', message);
+}
+const tabOf = (sender) => [...tabs].find(([, t]) => t.view.webContents === sender)?.[0];
 
 function createTray() {
   try {
@@ -167,6 +232,33 @@ app.whenReady().then(() => {
   input.onPause((on) => { if (win && !win.isDestroyed()) win.webContents.send('input:paused', on); });
   ipcMain.handle('clipboard:read', () => clipboard.readText());
   ipcMain.on('clipboard:write', (_e, text) => { if (typeof text === 'string') clipboard.writeText(text); });
+  ipcMain.on('tabs:open', (_e, peer) => openTab(peer));
+  ipcMain.on('tabs:activate', (_e, id) => activateTab(id));
+  ipcMain.on('tabs:close', (e, id, message) => {
+    const own = tabOf(e.sender);
+    if (own) return closeTab(own, message); // the tab finished by itself
+    // Closed from the tab bar: let the session say goodbye first, then close.
+    const t = tabs.get(id);
+    if (!t) return;
+    t.view.webContents.send('tabs:end');
+    setTimeout(() => closeTab(id), 1500);
+  });
+  ipcMain.on('tabs:update', (e, info) => {
+    const id = tabOf(e.sender);
+    const t = tabs.get(id);
+    if (!t || !info) return;
+    if (typeof info.title === 'string') t.title = info.title.slice(0, 40);
+    if (typeof info.state === 'string') t.state = info.state;
+    sendTabs();
+  });
+  ipcMain.on('tabs:fullscreen', (e, on) => {
+    const t = tabs.get(tabOf(e.sender));
+    if (!t) return;
+    t.fullscreen = !!on;
+    win.setFullScreen(!!on);
+    layoutTabs();
+  });
+  ipcMain.handle('tabs:self', (e) => tabOf(e.sender) || null);
   ipcMain.on('window:attention', () => {
     if (!win) return;
     if (!win.isVisible()) win.show();
@@ -175,6 +267,7 @@ app.whenReady().then(() => {
 
   // ---- elevated input helper (Windows): lets remote control reach admin windows
   ipcMain.on('input:prepare', () => input.startHelper());
+  ipcMain.on('cursor:watch', (_e, on) => input.watchCursorShape(!!on, (v) => { if (win && !win.isDestroyed()) win.webContents.send('cursor:shape', v); }));
   ipcMain.handle('input:helperStatus', () => input.helperStatus());
 
   // ---- files
