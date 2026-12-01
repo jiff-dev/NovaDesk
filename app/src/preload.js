@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('nova', {
   setConfig: (patch) => ipcRenderer.invoke('config:set', patch),
   listDisplays: () => ipcRenderer.invoke('displays:list'),
   selectDisplay: (id) => ipcRenderer.invoke('displays:select', id),
+  currentDisplay: () => ipcRenderer.invoke('displays:current'),
   inputSupported: () => ipcRenderer.invoke('input:supported'),
   prepareInput: () => ipcRenderer.send('input:prepare'),
   helperStatus: () => ipcRenderer.invoke('input:helperStatus'),

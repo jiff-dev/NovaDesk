@@ -11,6 +11,12 @@ const files = require('./files');
 if (process.env.NOVADESK_PROFILE) app.setPath('userData', path.resolve(process.env.NOVADESK_PROFILE));
 
 // One copy per profile: opening it again just focuses the running window.
+// Low-latency streaming: never throttle timers/rendering, prefer the fast GPU.
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disable-background-timer-throttling');
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+app.commandLine.appendSwitch('force_high_performance_gpu');
+
 if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => showWindow());
 
@@ -110,7 +116,7 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
 
   // getDisplayMedia() in the renderer lands here: share the chosen monitor, no picker dialog.
-  session.defaultSession.setDisplayMediaRequestHandler(async (_req, callback) => {
+  session.defaultSession.setDisplayMediaRequestHandler(async (req, callback) => {
     try {
       const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } });
       const displays = screen.getAllDisplays();
@@ -119,7 +125,7 @@ app.whenReady().then(() => {
       const display = displays.find((d) => String(d.id) === source.display_id) || screen.getPrimaryDisplay();
       captureDisplay = { id: display.id, rect: physicalBounds(display) };
       const res = { video: source };
-      if (process.platform === 'win32') res.audio = 'loopback'; // system sound
+      if (process.platform === 'win32' && req.audioRequested !== false) res.audio = 'loopback'; // system sound
       callback(res);
     } catch (e) {
       console.error('capture failed', e);
@@ -140,9 +146,14 @@ app.whenReady().then(() => {
   ipcMain.handle('displays:list', () =>
     screen.getAllDisplays().map((d, i) => ({
       id: d.id,
+      n: i + 1,
+      primary: d.id === screen.getPrimaryDisplay().id,
+      width: Math.round(d.size.width * d.scaleFactor),
+      height: Math.round(d.size.height * d.scaleFactor),
       label: `Monitor ${i + 1} (${Math.round(d.size.width * d.scaleFactor)}x${Math.round(d.size.height * d.scaleFactor)})${d.id === screen.getPrimaryDisplay().id ? ' - primary' : ''}`,
     }))
   );
+  ipcMain.handle('displays:current', () => captureDisplay?.id ?? screen.getPrimaryDisplay().id);
   ipcMain.handle('displays:select', (_e, id) => {
     const d = screen.getAllDisplays().find((x) => x.id === id) || screen.getPrimaryDisplay();
     captureDisplay = { id: d.id, rect: physicalBounds(d) };

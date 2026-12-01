@@ -254,3 +254,16 @@ body.fullscreen .toolbar:hover, body.fullscreen .toolbar.peek { transform: trans
 .xfer.ok .xfer-head i { color: var(--ok); }
 .xfer.ok .progress > div { background: var(--ok); }
 .xfer.bad .xfer-head i { color: var(--bad); }
+
+/* ---------- monitors / sound / access ---------- */
+.mon-group { display: flex; gap: 3px; padding: 3px; border-radius: 9px; background: var(--surface); margin-right: 4px; }
+.mon-btn { min-width: 28px; height: 26px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font: 600 12.5px inherit; font-family: inherit; cursor: pointer; }
+.mon-btn:hover { background: var(--surface-3); color: var(--text); }
+.mon-btn.active { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; }
+.mon-btn.busy { opacity: .7; }
+.tb-btn.labeled { width: auto; gap: 7px; padding: 0 10px; font: 600 12.5px inherit; font-family: inherit; }
+.tb-btn.labeled.off { color: var(--warn); }
+.access-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; padding-top: 16px; border-top: 1px solid var(--line); }
+.access-list span { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 99px; background: var(--surface-3); font-size: 12.5px; font-weight: 600; }
+.access-list i { width: 14px; height: 14px; color: var(--ok); }
+.ask p { margin-bottom: 4px; }

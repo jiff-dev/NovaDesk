@@ -195,7 +195,7 @@ async function onSignal(from, d) {
     if (S) return signal(from, { kind: 'busy' });
     window.nova.prepareInput();
     S = { role: 'host', peer: from, peerName: String(d.name || '').slice(0, 40), nonce: randHex(16), stage: 'auth', iceQueue: [],
-      perm: { input: true, clipboard: true } };
+      perm: { input: true, clipboard: true } }; // always full access
     S.timer = setTimeout(() => { if (S?.stage === 'auth') endSession(); }, 90000);
     return signal(from, { kind: 'challenge', nonce: S.nonce });
   }
@@ -252,8 +252,6 @@ function askUser() {
   $('askName').textContent = name;
   $('askId').textContent = fmtId(S.peer);
   $('askAvatar').textContent = initials(S.peerName, S.peer);
-  $('askInput').checked = true;
-  $('askClip').checked = true;
   $('askDlg').classList.remove('hidden');
   window.nova.attention();
   clearTimeout(S.timer);
@@ -269,7 +267,7 @@ function answerAsk(accept) {
   $('askDlg').classList.add('hidden');
   if (!S || S.role !== 'host' || S.stage !== 'ask') return;
   clearInterval(S.askTick);
-  if (accept) { S.perm = { input: $('askInput').checked, clipboard: $('askClip').checked }; startHosting(); }
+  if (accept) startHosting();
   else { signal(S.peer, { kind: 'auth-fail', reason: 'denied' }); endSession(null, false); }
 }
 
@@ -290,10 +288,11 @@ function newPeer() {
 }
 // fps = capture + encode rate. 'maintain-framerate' drops resolution before frames, which is what feels smooth.
 const QUALITY = {
-  ultra: { fps: 120, maxBitrate: 40_000_000, degradationPreference: 'maintain-framerate', hint: 'motion' },
-  smooth: { fps: 60, maxBitrate: 20_000_000, degradationPreference: 'maintain-framerate', hint: 'motion' },
-  balanced: { fps: 60, maxBitrate: 12_000_000, degradationPreference: 'balanced', hint: 'detail' },
-  sharp: { fps: 30, maxBitrate: 25_000_000, degradationPreference: 'maintain-resolution', hint: 'text' },
+  // maxW/maxH: 4K screens get scaled down for the fast presets, which cuts encode time (= lag) a lot.
+  ultra: { fps: 120, maxBitrate: 60_000_000, maxW: 1920, maxH: 1200, degradationPreference: 'maintain-framerate', hint: 'motion' },
+  smooth: { fps: 60, maxBitrate: 40_000_000, maxW: 2560, maxH: 1600, degradationPreference: 'maintain-framerate', hint: 'motion' },
+  balanced: { fps: 60, maxBitrate: 25_000_000, degradationPreference: 'balanced', hint: 'detail' },
+  sharp: { fps: 30, maxBitrate: 50_000_000, degradationPreference: 'maintain-resolution', hint: 'text' },
 };
 const DEFAULT_QUALITY = 'smooth';
 async function applyQuality(name) {
@@ -302,7 +301,9 @@ async function applyQuality(name) {
   const track = S.videoSender.track;
   if (track) {
     track.contentHint = q.hint;
-    await track.applyConstraints({ frameRate: { ideal: q.fps, max: q.fps } }).catch(() => {});
+    const c = { frameRate: { ideal: q.fps, max: q.fps } };
+    if (q.maxW) { c.width = { max: q.maxW }; c.height = { max: q.maxH }; }
+    await track.applyConstraints(c).catch(() => track.applyConstraints({ frameRate: c.frameRate }).catch(() => {}));
   }
   const p = S.videoSender.getParameters();
   if (!p.encodings?.length) p.encodings = [{}];
@@ -311,6 +312,7 @@ async function applyQuality(name) {
   p.encodings[0].priority = 'high';
   p.encodings[0].networkPriority = 'high';
   p.degradationPreference = q.degradationPreference;
+  S.quality = name;
   await S.videoSender.setParameters(p).catch((e) => console.warn('setParameters', e));
 }
 // Chrome starts video at ~300 kbps and ramps up slowly (blurry, choppy first seconds).
@@ -322,7 +324,7 @@ function boostSdp(desc) {
     const m = /^a=rtpmap:(\d+) (H264|VP8|VP9|AV1)\/90000/i.exec(l);
     if (m) pts.add(m[1]);
   }
-  const extra = 'x-google-start-bitrate=10000;x-google-min-bitrate=2500;x-google-max-bitrate=40000';
+  const extra = 'x-google-start-bitrate=15000;x-google-min-bitrate=1500;x-google-max-bitrate=60000';
   const out = [];
   const hasFmtp = new Set(lines.map((l) => /^a=fmtp:(\d+)/.exec(l)?.[1]).filter(Boolean));
   for (const l of lines) {
@@ -351,6 +353,8 @@ async function startHosting() {
   }
   if (!S || S.peer !== peer) { stream.getTracks().forEach((t) => t.stop()); return; }
   S.stream = stream;
+  S.tracks = [...stream.getTracks()];
+  S.monitor = await window.nova.currentDisplay();
 
   const pc = (S.pc = newPeer());
   const vtrack = stream.getVideoTracks()[0];
@@ -362,7 +366,7 @@ async function startHosting() {
     const rank = (c) => (/h264/i.test(c.mimeType) ? 0 : /vp9/i.test(c.mimeType) ? 1 : /vp8/i.test(c.mimeType) ? 2 : 3);
     vt.setCodecPreferences([...caps].sort((a, b) => rank(a) - rank(b)));
   } catch {}
-  for (const at of stream.getAudioTracks()) pc.addTransceiver(at, { direction: 'sendonly', streams: [stream] });
+  for (const at of stream.getAudioTracks()) S.audioSender = pc.addTransceiver(at, { direction: 'sendonly', streams: [stream] }).sender;
 
   const onInput = (e) => {
     if (!S?.perm.input) return;
@@ -375,7 +379,7 @@ async function startHosting() {
   setupFileChannel(pc.createDataChannel('files', { ordered: true }));
   const ctl = (S.ctl = pc.createDataChannel('ctl', { ordered: true }));
   ctl.onmessage = (e) => onCtl(e.data);
-  ctl.onopen = () => startClipboardSync();
+  ctl.onopen = () => { startClipboardSync(); sendMonitors(); };
 
   await applyQuality(DEFAULT_QUALITY);
   await pc.setLocalDescription(boostSdp(await pc.createOffer()));
@@ -384,8 +388,6 @@ async function startHosting() {
   $('hostPeerName').textContent = S.peerName || 'Remote desk';
   $('hostPeerId').textContent = fmtId(peer);
   $('hostAvatar').textContent = initials(S.peerName, peer);
-  $('permInput').checked = S.perm.input;
-  $('permClip').checked = S.perm.clipboard;
   S.started = Date.now();
   S.clock = setInterval(() => {
     const t = Math.floor((Date.now() - S.started) / 1000);
@@ -446,8 +448,8 @@ async function viewerAnswer(sdp) {
   if (S.password && S.remember) passwords.set(S.peer, S.password);
   const pc = (S.pc = newPeer());
   const video = $('video');
-  video.muted = !!store.get('muted', false);
-  setIcon($('tbMute'), video.muted ? 'mute' : 'speaker');
+  renderSound();
+  $('tbMonitors').classList.add('hidden');
   pc.ontrack = (e) => {
     // Show frames as soon as they arrive instead of buffering for smoothness.
     try { e.receiver.jitterBufferTarget = 0; } catch {}
@@ -461,7 +463,7 @@ async function viewerAnswer(sdp) {
     if (e.channel.label === 'ctl') {
       S.ctl = e.channel;
       e.channel.onmessage = (m) => onCtl(m.data);
-      e.channel.onopen = () => { startClipboardSync(); sendCtl({ t: 'quality', v: $('quality').value }); };
+      e.channel.onopen = () => { startClipboardSync(); sendCtl({ t: 'quality', v: $('quality').value }); sendCtl({ t: 'sound', v: soundOn() }); };
     }
   };
   pc.addEventListener('connectionstatechange', () => {
@@ -517,7 +519,9 @@ function flushMove() {
 function initViewerInput() {
   const stage = $('stage');
   const live = () => S?.role === 'viewer' && S.connected;
-  stage.addEventListener('pointermove', (e) => {
+  // pointerrawupdate fires as soon as the mouse moves (before the next frame), so it's the fastest.
+  const moveEvent = 'onpointerrawupdate' in window ? 'pointerrawupdate' : 'pointermove';
+  stage.addEventListener(moveEvent, (e) => {
     if (!live()) return;
     const p = videoPoint(e);
     if (!p) return;
@@ -824,6 +828,73 @@ async function sendPicked(list) {
   sendFiles('drop', items).catch((err) => toast('Sending failed: ' + err.message, 'bad'));
 }
 
+// ---------------------------------------------------------------- monitors + sound
+// Host: tell the viewer which monitors exist and which one is shown.
+async function sendMonitors() {
+  if (S?.role !== 'host') return;
+  const list = await window.nova.listDisplays();
+  sendCtl({ t: 'monitors', current: S.monitor, list: list.map((d) => ({ id: d.id, n: d.n, primary: d.primary, width: d.width, height: d.height })) });
+}
+// Host: show another monitor (keeps the call, just swaps the video).
+async function switchMonitor(id) {
+  const sess = S;
+  if (!sess?.videoSender || sess.switching || !id || id === sess.monitor) return;
+  sess.switching = true;
+  try {
+    window.nova.releaseAll();
+    await window.nova.selectDisplay(id);
+    const ns = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 60, max: 120 }, cursor: 'always' }, audio: false });
+    const nt = ns.getVideoTracks()[0];
+    if (S !== sess) { nt.stop(); return; }
+    const old = sess.videoSender.track;
+    await sess.videoSender.replaceTrack(nt);
+    old?.stop();
+    sess.tracks = sess.tracks.filter((t) => t !== old).concat(nt);
+    sess.monitor = await window.nova.currentDisplay();
+    await applyQuality(sess.quality || DEFAULT_QUALITY);
+  } catch (e) {
+    console.warn('monitor switch failed', e);
+  } finally {
+    sess.switching = false;
+    if (S === sess) sendMonitors();
+  }
+}
+// Viewer: monitor buttons in the toolbar.
+function renderMonitors(list, current) {
+  const box = $('tbMonitors');
+  if (!Array.isArray(list) || list.length < 2) { box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  box.replaceChildren(...list.map((d) => {
+    const b = document.createElement('button');
+    b.className = 'mon-btn' + (d.id === current ? ' active' : '');
+    b.textContent = String(d.n);
+    b.title = `Monitor ${d.n} · ${d.width}×${d.height}${d.primary ? ' · main' : ''}`;
+    b.onclick = () => {
+      if (d.id === current) return;
+      box.querySelectorAll('.mon-btn').forEach((x) => x.classList.remove('active'));
+      b.classList.add('active', 'busy');
+      sendCtl({ t: 'monitor', id: d.id });
+      $('stage').focus();
+    };
+    return b;
+  }));
+}
+// Viewer: sound on/off (also stops the other PC from sending it).
+function soundOn() { return store.get('sound', true) !== false; }
+function renderSound() {
+  const on = soundOn();
+  $('video').muted = !on;
+  setIcon($('tbMute'), on ? 'speaker' : 'mute');
+  $('tbMuteText').textContent = on ? 'Sound on' : 'Sound off';
+  $('tbMute').classList.toggle('off', !on);
+}
+function toggleSound() {
+  store.set('sound', !soundOn());
+  renderSound();
+  sendCtl({ t: 'sound', v: soundOn() });
+  $('stage').focus();
+}
+
 // ---------------------------------------------------------------- control channel
 function sendCtl(obj) { if (S?.ctl?.readyState === 'open') S.ctl.send(JSON.stringify(obj)); }
 function onCtl(raw) {
@@ -836,6 +907,9 @@ function onCtl(raw) {
     $('pausedBanner').classList.toggle('hidden', !m.v);
     if (m.v) releaseRemote();
   } else if (m.t === 'quality' && S?.role === 'host') applyQuality(m.v);
+  else if (m.t === 'monitor' && S?.role === 'host') switchMonitor(Number(m.id));
+  else if (m.t === 'sound' && S?.role === 'host') { if (S.audioSender?.track) S.audioSender.track.enabled = !!m.v; }
+  else if (m.t === 'monitors' && S?.role === 'viewer') renderMonitors(m.list, m.current);
 }
 function startClipboardSync() {
   if (!S || S.clipTimer) return;
@@ -899,7 +973,7 @@ function endSession(message, notifyPeer = true) {
   hideXfer(true);
   $('dropZone').classList.add('hidden');
   try { s.pc?.close(); } catch {}
-  s.stream?.getTracks().forEach((t) => t.stop());
+  (s.tracks || s.stream?.getTracks() || []).forEach((t) => t.stop());
   if (s.role === 'host') { window.nova.releaseAll(); window.nova.sessionEnded(); }
   $('video').srcObject = null;
   $('askDlg').classList.add('hidden');
@@ -1051,13 +1125,7 @@ async function init() {
   $('tbTask').onclick = () => tapCombo(['ControlLeft', 'ShiftLeft', 'Escape']);
   $('tbWin').onclick = () => tapCombo(['MetaLeft']);
   $('tbFull').onclick = toggleFullscreen;
-  $('tbMute').onclick = () => {
-    const v = $('video');
-    v.muted = !v.muted;
-    store.set('muted', v.muted);
-    setIcon($('tbMute'), v.muted ? 'mute' : 'speaker');
-    $('tbMute').classList.toggle('on', v.muted);
-  };
+  $('tbMute').onclick = toggleSound;
   $('tbShot').onclick = () => {
     const url = snapshot(0, 'image/png');
     if (!url) return;
@@ -1072,8 +1140,6 @@ async function init() {
 
   // host controls
   $('hostEnd').onclick = () => endSession();
-  $('permInput').onchange = (e) => { if (S?.role === 'host') { S.perm.input = e.target.checked; if (!e.target.checked) window.nova.releaseAll(); } };
-  $('permClip').onchange = (e) => { if (S?.role === 'host') S.perm.clipboard = e.target.checked; };
   window.nova.onPaused((on) => {
     if (S?.role !== 'host') return;
     $('hostPaused').classList.toggle('hidden', !on);

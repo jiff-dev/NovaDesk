@@ -152,6 +152,7 @@
           <span id="stats" class="stats">—</span>
         </div>
         <div class="tb-right">
+          <div id="tbMonitors" class="mon-group hidden" title="Switch monitor"></div>
           <select id="quality" class="tb-select" title="Stream quality">
             <option value="smooth" selected>Smooth · 60 fps</option>
             <option value="ultra">Ultra · 120 fps</option>
@@ -162,7 +163,7 @@
           <input id="filePick" type="file" multiple hidden>
           <button id="tbTask" class="tb-btn" title="Task Manager (Ctrl+Shift+Esc)"><i data-icon="activity"></i></button>
           <button id="tbWin" class="tb-btn" title="Windows key"><i data-icon="windows"></i></button>
-          <button id="tbMute" class="tb-btn" title="Mute remote sound"><i data-icon="speaker"></i></button>
+          <button id="tbMute" class="tb-btn labeled" title="Turn the other PC's sound on or off"><i data-icon="speaker"></i><span id="tbMuteText">Sound on</span></button>
           <button id="tbShot" class="tb-btn" title="Save screenshot"><i data-icon="camera"></i></button>
           <button id="tbFull" class="tb-btn" title="Fullscreen"><i data-icon="maximize"></i></button>
           <button id="tbEnd" class="tb-btn end" title="Disconnect"><i data-icon="power"></i></button>
@@ -208,9 +209,11 @@
           <div id="hostTimer" class="timer">00:00</div>
         </div>
         <div id="hostStats" class="stats"></div>
-        <div class="perm-list">
-          <label class="switch-row"><span><i data-icon="mouse"></i><b>Mouse &amp; keyboard</b></span><input type="checkbox" id="permInput" class="switch" checked></label>
-          <label class="switch-row"><span><i data-icon="clipboard"></i><b>Clipboard sync</b></span><input type="checkbox" id="permClip" class="switch" checked></label>
+        <div class="access-list">
+          <span><i data-icon="mouse"></i> Mouse &amp; keyboard</span>
+          <span><i data-icon="files"></i> Files</span>
+          <span><i data-icon="clipboard"></i> Clipboard</span>
+          <span><i data-icon="monitor"></i> All monitors</span>
         </div>
         <div id="hostPaused" class="paused hidden"><i data-icon="mouse"></i> You're using the mouse, so remote control is paused</div>
         <button id="hostEnd" class="btn danger wide"><i data-icon="power"></i> End session</button>
@@ -229,11 +232,7 @@
           <div id="askId" class="muted"></div>
         </div>
       </div>
-      <p class="muted">wants to see your screen. Choose what they can do:</p>
-      <div class="perm-list">
-        <label class="switch-row"><span><i data-icon="mouse"></i><b>Control mouse &amp; keyboard</b></span><input type="checkbox" id="askInput" class="switch" checked></label>
-        <label class="switch-row"><span><i data-icon="clipboard"></i><b>Clipboard sync</b></span><input type="checkbox" id="askClip" class="switch" checked></label>
-      </div>
+      <p class="muted">wants to connect with full control of this PC: mouse and keyboard, files, clipboard and all monitors.</p>
       <div class="actions">
         <button id="denyBtn" class="btn ghost">Dismiss <span id="askCountdown" class="muted"></span></button>
         <button id="acceptBtn" class="btn primary">Accept</button>
