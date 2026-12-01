@@ -380,7 +380,15 @@ function boostSdp(desc) {
   return { type: desc.type, sdp: out.join('\r\n') };
 }
 
-// Pick the codec this PC can encode on its graphics card (fast, no lag). Without one,
+// Classic mode: H.264 first (High > Main > Baseline). Chrome uses the graphics card for it when it can,
+// and its own software encoder otherwise. Asking mediaCapabilities first proved unreliable on real PCs.
+function classicCodecs() {
+  const caps = RTCRtpSender.getCapabilities('video').codecs;
+  const h264 = (c) => { const p = /profile-level-id=([0-9a-f]{2})/i.exec(c.sdpFmtpLine || '')?.[1]?.toLowerCase(); return p === '64' ? 0 : p === '4d' ? 0.01 : 0.02; };
+  const rank = (c) => { const m = c.mimeType.toLowerCase(); return m === 'video/h264' ? h264(c) : m === 'video/vp9' ? 1 : m === 'video/vp8' ? 2 : m === 'video/av1' ? 3 : 99; };
+  return [...caps].sort((a, b) => rank(a) - rank(b));
+}
+// (old) Pick the codec this PC can encode on its graphics card (fast, no lag). Without one,
 // use VP8: it's far quicker in software than H.264, which is what causes lag and freezes.
 async function pickCodecs(width, height) {
   const caps = RTCRtpSender.getCapabilities('video').codecs;
@@ -400,6 +408,15 @@ async function pickCodecs(width, height) {
   };
   console.log('hardware encoders:', JSON.stringify(hw));
   return [...caps].sort((a, b) => rank(a) - rank(b));
+}
+
+// Fast mode on a PC without a usable GPU encoder: capture a bit smaller when the CPU can't keep up.
+async function scaleCapture(sess, k) {
+  const track = sess.videoTrack;
+  if (!track) return;
+  const full = sess.fullSize || (sess.fullSize = (() => { const st = track.getSettings(); return { w: st.width || 1920, h: st.height || 1080 }; })());
+  const c = k >= 1 ? { width: { max: full.w }, height: { max: full.h } } : { width: { max: Math.round(full.w * k) }, height: { max: Math.round(full.h * k) } };
+  await track.applyConstraints({ ...c, frameRate: { ideal: (QUALITY[sess.quality] || QUALITY[DEFAULT_QUALITY]).fps } }).catch((e) => console.warn('scale', e));
 }
 
 // ---------------------------------------------------------------- HOST
@@ -430,14 +447,14 @@ async function startHosting() {
     const vch = pc.createDataChannel('video', { ordered: true });
     vch.binaryType = 'arraybuffer';
     const sess = S;
-    vch.onopen = () => { if (S === sess) sess.fastVideo = FastVideo.startSender(sess.videoTrack, vch, { quality: sess.quality || DEFAULT_QUALITY }); };
+    vch.onopen = () => { if (S === sess) sess.fastVideo = FastVideo.startSender(sess.videoTrack, vch, { quality: sess.quality || DEFAULT_QUALITY, onScale: (k) => scaleCapture(sess, k) }); };
     S.videoChannel = vch;
   } else {
     const vt = pc.addTransceiver(vtrack, { direction: 'sendonly', streams: [stream] });
     S.videoSender = vt.sender;
     try {
       const { width, height } = vtrack.getSettings();
-      vt.setCodecPreferences(await pickCodecs(width || 1920, height || 1080));
+      vt.setCodecPreferences(classicCodecs());
     } catch (e) { console.warn('codec choice', e); }
   }
   for (const at of stream.getAudioTracks()) S.audioSender = pc.addTransceiver(at, { direction: 'sendonly', streams: [stream] }).sender;
@@ -972,7 +989,7 @@ async function switchMonitor(id) {
     if (sess.fast) {
       sess.fastVideo?.stop();
       sess.videoTrack = nt;
-      sess.fastVideo = FastVideo.startSender(nt, sess.videoChannel, { quality: sess.quality || DEFAULT_QUALITY });
+      sess.fastVideo = FastVideo.startSender(nt, sess.videoChannel, { quality: sess.quality || DEFAULT_QUALITY, onScale: (k) => scaleCapture(sess, k) });
     } else {
       await sess.videoSender.replaceTrack(nt);
       sess.videoTrack = nt;
@@ -1187,7 +1204,7 @@ function startStats() {
       const f = sess.fastVideo.stats;
       fps = f.frames; bytes = (sess.fastBytes = (sess.fastBytes || 0) + f.sentBytes); w = f.width; h = f.height;
       codec = f.codec.startsWith('avc') ? 'H264' : f.codec.startsWith('vp09') ? 'VP9' : f.codec.toUpperCase();
-      enc = { gpu: f.gpu, impl: `NovaDesk Fast · ${f.codec}`, encMs: Math.round(f.encMs), limit: f.droppedNet > 2 ? 'bandwidth' : f.droppedEnc > 2 ? 'cpu' : 'none' };
+      enc = { gpu: f.gpu, impl: `NovaDesk Fast · ${f.codec}${f.scale < 1 ? ` · ${Math.round(f.scale * 100)}% size (CPU busy)` : ''}`, encMs: Math.round(f.encMs), limit: f.droppedNet > 2 ? 'bandwidth' : f.droppedEnc > 2 ? 'cpu' : 'none' };
       f.frames = 0; f.sentBytes = 0; f.droppedNet = 0; f.droppedEnc = 0;
     }
     if (sess.fastRx) {

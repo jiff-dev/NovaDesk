@@ -18,6 +18,14 @@ async function main() {
     env: { ...process.env, PORT: '8095', DB_FILE: path.join(TMP, 'ids.json') }, stdio: 'inherit',
   });
   await sleep(1500);
+  // Diagnostic: run Electron directly for a few seconds and show what it prints
+  await new Promise((resolve) => {
+    const p = spawn(ELECTRON, [APP, '--enable-logging'], { env: { ...process.env, NOVADESK_PROFILE: path.join(TMP, 'p-diag'), ELECTRON_ENABLE_LOGGING: '1' } });
+    let out = '';
+    p.stdout.on('data', (d) => (out += d)); p.stderr.on('data', (d) => (out += d));
+    const t = setTimeout(() => { p.kill(); }, 6000);
+    p.on('exit', (code) => { clearTimeout(t); console.log('direct Electron run exit code:', code, '\n' + out.slice(-2000)); resolve(); });
+  });
   const launch = (n) => electron.launch({ executablePath: ELECTRON, args: [APP], env: { ...process.env, NOVADESK_PROFILE: path.join(TMP, 'p-' + n) } });
   const A = await launch('host'), B = await launch('viewer');
   try {

@@ -48,13 +48,36 @@ const FastVideo = (() => {
   }
 
   // ---------------------------------------------------------------- host side
-  function startSender(track, channel, { quality = 'smooth', onConfig } = {}) {
+  function startSender(track, channel, { quality = 'smooth', onConfig, onScale } = {}) {
     const st = {
       stopped: false, quality, forceKey: true, lastKey: 0, frameId: 0, reconfig: false,
       encMs: 0, gpu: false, codec: '', width: 0, height: 0,
       // per-second counters (read and reset by stats)
       sentBytes: 0, frames: 0, droppedNet: 0, droppedEnc: 0,
+      scale: 1,
     };
+    // CPU encoder falling behind -> capture smaller (75%, then 50%); back up when it's easy again.
+    let behindSecs = 0, easySecs = 0, secFrames = 0, secDropped = 0;
+    let lastDown = 0;
+    const scaler = setInterval(() => {
+      if (st.stopped) return clearInterval(scaler);
+      const total = secFrames + secDropped;
+      const p = PRESETS[st.quality] || PRESETS.smooth;
+      const budget = 1000 / p.fps;
+      // behind = skipping lots of frames, or each frame takes much longer to encode than the frame time
+      const behind = !st.gpu && total > 3 && (secDropped / total > 0.3 || st.encMs > budget * 1.5);
+      const easy = st.encMs < (1000 / p.fps) * 0.35 && secDropped === 0;
+      behindSecs = behind ? behindSecs + 1 : 0;
+      easySecs = easy ? easySecs + 1 : 0;
+      secFrames = 0; secDropped = 0;
+      let next = st.scale;
+      if (behindSecs >= 2 && st.scale > 0.5) next = st.scale > 0.75 ? 0.75 : 0.5;
+      if (st.encMs > budget * 4 && st.scale > 0.5) next = 0.5; // way behind: go straight to half size
+      // going back up needs a calm stretch; much longer if we only just had to step down
+      else if (easySecs >= (Date.now() - lastDown < 60000 ? 30 : 8) && st.scale < 1) next = st.scale < 0.75 ? 0.75 : 1;
+      if (next < st.scale) lastDown = Date.now();
+      if (next !== st.scale) { st.scale = next; behindSecs = 0; easySecs = 0; onScale?.(next); }
+    }, 1000);
     const pending = new Map();
     let encoder = null;
     let maxBuffered = 1 << 20;
@@ -118,12 +141,14 @@ const FastVideo = (() => {
             await configure(w, h);
           }
           // Behind? Skip this raw frame (safe: nothing references it), so delay never builds up.
-          if (encoder.encodeQueueSize > 1) { st.droppedEnc++; frame.close(); continue; }
+          // Never queue frames behind a busy encoder: queued frames are pure delay.
+          if (encoder.encodeQueueSize > 0) { st.droppedEnc++; secDropped++; frame.close(); continue; }
           if (channel.bufferedAmount > maxBuffered) { st.droppedNet++; frame.close(); continue; }
           const now = performance.now();
           const key = st.forceKey || now - st.lastKey > 5000;
           if (key) { st.forceKey = false; st.lastKey = now; }
           pending.set(frame.timestamp, now);
+          secFrames++;
           encoder.encode(frame, { keyFrame: key });
           frame.close();
         } catch (e) {
@@ -139,6 +164,7 @@ const FastVideo = (() => {
       forceKey() { st.forceKey = true; },
       stop() {
         st.stopped = true;
+        clearInterval(scaler);
         reader.cancel().catch(() => {});
         try { encoder?.close(); } catch {}
       },
