@@ -41,8 +41,12 @@ function loadConfig() {
   if (!cfg.deviceKey) cfg.deviceKey = crypto.randomBytes(32).toString('hex');
   let def = 'ws://localhost:8080';
   try { def = require('./defaults.json').serverUrl || def; } catch { /* no baked-in default */ }
-  // Use the built-in server unless the user picked their own (an old localhost setting gets upgraded).
-  if (!cfg.serverUrl || /^wss?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?$/.test(cfg.serverUrl)) cfg.serverUrl = def;
+  // Use the built-in server unless the user picked their own. Old defaults (localhost, the
+  // original railway.app address) move to the current one automatically.
+  const oldDefaults = /^wss?:\/\/(localhost|127\.0\.0\.1|novadesk-production\.up\.railway\.app)(:\d+)?\/?$/;
+  if (!cfg.serverUrl || oldDefaults.test(cfg.serverUrl)) cfg.serverUrl = def;
+  // If the default server can't be reached, the app also tries this backup address.
+  cfg.fallbackUrl = cfg.serverUrl === def ? 'wss://novadesk-production.up.railway.app' : null;
   if (cfg.alias == null) cfg.alias = os.hostname().slice(0, 40);
   if (!Array.isArray(cfg.iceServers)) cfg.iceServers = [{ urls: 'stun:stun.l.google.com:19302' }];
   saveConfig(cfg);
@@ -205,6 +209,11 @@ app.whenReady().then(() => {
   ipcMain.handle('update:state', () => lastUpdateState);
   ipcMain.handle('config:set', (_e, patch) => {
     for (const k of ['serverUrl', 'iceServers', 'id', 'permanentPassword', 'alias']) if (k in patch) cfg[k] = patch[k];
+    if ('serverUrl' in patch) {
+      let def = null;
+      try { def = require('./defaults.json').serverUrl; } catch {}
+      cfg.fallbackUrl = cfg.serverUrl === def ? 'wss://novadesk-production.up.railway.app' : null;
+    }
     saveConfig(cfg);
     return cfg;
   });

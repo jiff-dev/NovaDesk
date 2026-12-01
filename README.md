@@ -134,7 +134,7 @@ The ID server reads the newest release from GitHub. Because the repo is private,
 2. Repository access: only `NovaDesk`. Permissions: **Contents: Read-only**
 3. Railway → your service → Variables → add `GITHUB_TOKEN` = the token
 
-`https://<your-server>/download` always serves the newest installer, so that's the link to send friends.
+`https://novadesk.download/download` always serves the newest installer, so that's the link to send friends.
 
 ## Ideas for next steps
 

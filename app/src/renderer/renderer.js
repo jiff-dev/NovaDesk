@@ -168,7 +168,9 @@ function connectServer() {
   try { ws?.close(); } catch {}
   setConn('', 'Connecting…');
   let sock;
-  try { sock = new WebSocket(cfg.serverUrl); } catch { return setConn('off', 'Bad server address'); }
+  // Odd retries use the backup address (only when on the built-in server).
+  const url = cfg.fallbackUrl && wsRetry % 2 === 1 ? cfg.fallbackUrl : cfg.serverUrl;
+  try { sock = new WebSocket(url); } catch { return setConn('off', 'Bad server address'); }
   ws = sock;
   sock.onopen = () => {
     wsRetry = 0;
@@ -201,7 +203,7 @@ function connectServer() {
   sock.onclose = () => {
     if (ws !== sock || wsRetry < 0) return;
     setConn('off', 'Offline, retrying…');
-    const delay = Math.min(15000, 1000 * 2 ** wsRetry++);
+    const delay = Math.min(15000, 500 * 2 ** Math.floor(wsRetry++ / 2));
     setTimeout(() => { if (ws === sock) connectServer(); }, delay);
   };
 }

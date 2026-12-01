@@ -49,7 +49,7 @@
     "publish": [
       {
         "provider": "generic",
-        "url": "https://novadesk-production.up.railway.app/update"
+        "url": "https://novadesk.download/update"
       }
     ],
     "icon": "build/icon.png",
