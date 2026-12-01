@@ -163,14 +163,21 @@ async function setClipboardFiles(paths) {
   }
 }
 let lastError = '';
-// Cheap check whether the clipboard holds files (and which), without starting PowerShell.
-function clipboardFileSignature(clipboard) {
+// Cheap check whether the clipboard holds files, without starting PowerShell:
+// "files on the clipboard?" (CF_HDROP) + the clipboard's change counter, straight from Windows.
+let clipApi = null;
+function clipboardFileSignature() {
   if (process.platform !== 'win32') return '';
   try {
-    const formats = clipboard.availableFormats();
-    const buf = clipboard.readBuffer('FileNameW');
-    if (!buf || !buf.length) return '';
-    return crypto.createHash('sha1').update(buf).update(formats.join('|')).digest('hex');
+    if (!clipApi) {
+      const koffi = require('koffi');
+      const u32 = koffi.load('user32.dll');
+      clipApi = {
+        hasFiles: u32.func('bool __stdcall IsClipboardFormatAvailable(uint32 format)'),
+        seq: u32.func('uint32 __stdcall GetClipboardSequenceNumber()'),
+      };
+    }
+    return clipApi.hasFiles(15 /* CF_HDROP */) ? 'files:' + clipApi.seq() : '';
   } catch {
     return '';
   }

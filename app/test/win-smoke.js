@@ -64,6 +64,17 @@ const { execFileSync } = require('child_process');
   const got = await files.getClipboardFiles();
   console.log('clipboard set:', ok, 'got back:', got, 'error:', files.lastError());
   assert(ok && got.length === 2, 'file clipboard failed');
+  const sig1 = files.clipboardFileSignature();
+  console.log('clipboard file signature with files:', sig1);
+  assert(sig1.startsWith('files:'), 'file clipboard not detected');
+  execFileSync('powershell.exe', ['-NoProfile', '-STA', '-Command', 'Set-Clipboard -Value "just text"']);
+  const sig2 = files.clipboardFileSignature();
+  console.log('clipboard file signature with text:', JSON.stringify(sig2));
+  assert.strictEqual(sig2, '', 'text was mistaken for files');
+  await files.setClipboardFiles(res.items);
+  const sig3 = files.clipboardFileSignature();
+  assert(sig3.startsWith('files:') && sig3 !== sig1, 'new copy not noticed');
+  console.log('file copy detection: OK');
 
   // 4. Helper task registration script.
   const ps1 = path.join(__dirname, '..', 'build', 'task.ps1');

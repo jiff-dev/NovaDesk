@@ -326,7 +326,7 @@ app.whenReady().then(() => {
   ipcMain.handle('files:abortBatch', (_e, b) => files.abortBatch(b));
   ipcMain.handle('files:clipGet', () => files.getClipboardFiles());
   ipcMain.handle('files:clipSet', (_e, paths) => files.setClipboardFiles(paths));
-  ipcMain.handle('files:clipSig', () => files.clipboardFileSignature(clipboard));
+  ipcMain.handle('files:clipSig', () => files.clipboardFileSignature());
   // Open help links in the browser (only these addresses).
   const LINKS = { discord: 'https://discord.gg/u35AAFswW7', website: 'https://novadesk.download' };
   ipcMain.on('app:openLink', (_e, name) => { if (LINKS[name]) shell.openExternal(LINKS[name]); });
