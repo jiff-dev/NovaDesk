@@ -44,6 +44,8 @@ jobs:
         run: |
           npm ci --prefix ..
           npm install --no-save playwright@1.63.0
+          node node_modules/electron/install.js
+          node -e "console.log('electron at', require('electron'))"
 
       - name: End-to-end test (two apps, Fast mode, copy & paste files)
         continue-on-error: true

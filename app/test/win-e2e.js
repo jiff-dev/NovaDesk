@@ -9,7 +9,7 @@ const os = require('os');
 const path = require('path');
 
 const APP = path.join(__dirname, '..');
-const ELECTRON = path.join(APP, 'node_modules', 'electron', 'dist', 'electron.exe');
+const ELECTRON = require('electron'); // path to electron.exe
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'nd-e2e-'));
 
