@@ -30,6 +30,8 @@ contextBridge.exposeInMainWorld('nova', {
   onToast: (cb) => ipcRenderer.on('toast', (_e, m) => cb(m)),
   platform: process.platform,
   version: () => ipcRenderer.invoke('app:version'),
+  openLink: (name) => ipcRenderer.send('app:openLink', name),
+  diagnostics: () => ipcRenderer.invoke('app:diagnostics'),
   updateState: () => ipcRenderer.invoke('update:state'),
   checkUpdates: () => ipcRenderer.invoke('update:check'),
   installUpdate: () => ipcRenderer.send('update:install'),

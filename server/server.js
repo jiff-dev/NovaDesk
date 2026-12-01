@@ -16,7 +16,12 @@ const MAX_MSG = 64 * 1024;
 
 let owners = {}; // id -> sha256(deviceKey)
 try { owners = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); } catch { /* first run */ }
-const saveOwners = () => fs.writeFile(DB_FILE, JSON.stringify(owners), () => {});
+// Write at most every 2 s, no matter how many registrations come in.
+let saveTimer = null;
+const saveOwners = () => {
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => { saveTimer = null; fs.writeFile(DB_FILE, JSON.stringify(owners), () => {}); }, 2000);
+};
 
 const online = new Map(); // id -> ws
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
@@ -25,6 +30,46 @@ function newId() {
   let id;
   do { id = String(crypto.randomInt(100000000, 1000000000)); } while (owners[id] || online.has(id));
   return id;
+}
+
+// ---- abuse protection
+// Token bucket: `rate` actions per second, bursts up to `burst`.
+function bucket(rate, burst) {
+  let tokens = burst, last = Date.now();
+  return (cost = 1) => {
+    const now = Date.now();
+    tokens = Math.min(burst, tokens + ((now - last) / 1000) * rate);
+    last = now;
+    if (tokens < cost) return false;
+    tokens -= cost;
+    return true;
+  };
+}
+// Per-key limiters that clean themselves up.
+function limiter(rate, burst) {
+  const map = new Map();
+  setInterval(() => { if (map.size > 50000) map.clear(); }, 10 * 60 * 1000).unref();
+  return (key, cost = 1) => {
+    let b = map.get(key);
+    if (!b) { b = bucket(rate, burst); map.set(key, b); }
+    return b(cost);
+  };
+}
+const LIMITS = {
+  socketsPerIp: 120,                      // many PCs can share one IP (schools, offices)
+  connectPerIp: limiter(2, 60),           // new WebSocket connections: 2/s, burst 60
+  newIdPerIp: limiter(30 / 3600, 30),     // brand-new IDs: 30 per hour per IP
+  helloPerSender: limiter(10 / 60, 10),   // connection requests a device can send: 10/min
+  helloPerTarget: limiter(30 / 60, 20),   // requests a device can receive: 30/min (stops popup spam)
+  httpPerIp: limiter(5, 60),              // website / downloads: 5/s, burst 60
+};
+const socketsByIp = new Map();
+function clientIp(req) {
+  // Railway's edge proxy sets X-Real-IP / X-Forwarded-For; fall back to the socket address.
+  const real = req.headers['x-real-ip'];
+  if (real) return String(real).trim();
+  const xff = String(req.headers['x-forwarded-for'] || '').split(',').map((x) => x.trim()).filter(Boolean);
+  return xff.length ? xff[xff.length - 1] : req.socket.remoteAddress || '?';
 }
 
 const send = (ws, obj) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); };
@@ -121,6 +166,7 @@ async function latestInfo(res) {
 // Plain HTTP: website, health check, update feed, /download (newest installer), /download/portable.
 // WebSocket upgrades go to the signaling server.
 const httpServer = http.createServer((req, res) => {
+  if (!LIMITS.httpPerIp(clientIp(req))) { res.writeHead(429, { 'content-type': 'text/plain', 'retry-after': '10' }); return res.end('Too many requests\n'); }
   const url = new URL(req.url, 'http://x');
   const p = url.pathname;
   if (req.method === 'GET' || req.method === 'HEAD') {
@@ -146,11 +192,21 @@ const httpServer = http.createServer((req, res) => {
 const wss = new WebSocketServer({ server: httpServer, maxPayload: MAX_MSG });
 
 wss.on('connection', (ws, req) => {
+  const ip = clientIp(req);
+  const count = socketsByIp.get(ip) || 0;
+  if (count >= LIMITS.socketsPerIp || !LIMITS.connectPerIp(ip)) return ws.close(1008, 'rate limit');
+  socketsByIp.set(ip, count + 1);
   ws.id = null;
   ws.isAlive = true;
   ws.on('pong', () => { ws.isAlive = true; });
+  const msgBudget = bucket(40, 400); // ICE candidates arrive in bursts; normal use is far below this
+  let strikes = 0;
 
   ws.on('message', (raw) => {
+    if (!msgBudget()) {
+      if (++strikes > 50) ws.close(1008, 'rate limit');
+      return;
+    }
     let msg;
     try { msg = JSON.parse(raw); } catch { return; }
 
@@ -172,7 +228,10 @@ wss.on('connection', (ws, req) => {
       }
       let id = typeof msg.id === 'string' && /^\d{9}$/.test(msg.id) ? msg.id : null;
       // Keep the requested ID only if this device owns it (or nobody does yet).
-      if (!id || (owners[id] && owners[id] !== sha(key))) id = newId();
+      if (!id || (owners[id] && owners[id] !== sha(key))) {
+        if (!LIMITS.newIdPerIp(ip)) return ws.close(1008, 'too many new IDs');
+        id = newId();
+      }
       // Same device reconnecting: kick the stale socket.
       const old = online.get(id);
       if (old && old !== ws) { send(old, { type: 'error', error: 'replaced' }); old.close(); }
@@ -189,6 +248,8 @@ wss.on('connection', (ws, req) => {
 
     // Which of these desk IDs are online right now (for the green dots on recent sessions).
     if (msg.type === 'presence') {
+      if (!ws.presenceBudget) ws.presenceBudget = bucket(0.5, 3);
+      if (!ws.presenceBudget()) return;
       const ids = Array.isArray(msg.ids) ? msg.ids.slice(0, 100).map(String).filter((x) => /^\d{9}$/.test(x)) : [];
       const result = {};
       for (const x of ids) result[x] = online.has(x);
@@ -196,14 +257,22 @@ wss.on('connection', (ws, req) => {
     }
 
     if (msg.type === 'relay') {
-      const to = String(msg.to || '');
+      const to = String(msg.to || '').slice(0, 40);
       const target = online.get(to);
       if (!target) return send(ws, { type: 'relay-failed', to, error: 'offline' });
+      // A new connection request: limit how often one device can ask, and how often one can be asked.
+      if (msg.data?.kind === 'hello') {
+        if (!LIMITS.helloPerSender(ws.id.split('#')[0]) || !LIMITS.helloPerTarget(to)) {
+          return send(ws, { type: 'relay-failed', to, error: 'rate-limited' });
+        }
+      }
       send(target, { type: 'relay', from: ws.id, data: msg.data });
     }
   });
 
   ws.on('close', () => {
+    const n = (socketsByIp.get(ip) || 1) - 1;
+    if (n > 0) socketsByIp.set(ip, n); else socketsByIp.delete(ip);
     if (ws.id && online.get(ws.id) === ws) {
       online.delete(ws.id);
       if (!ws.id.includes('#')) console.log(`[-] ${ws.id} offline (${online.size} total)`);

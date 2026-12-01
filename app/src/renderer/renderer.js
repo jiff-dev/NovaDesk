@@ -40,6 +40,7 @@ const ICONS = {
   alert: '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/>',
   download: '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
   upload: '<path d="M12 21V9M7 14l5-5 5 5M5 3h14"/>',
+  discord: '<path d="M8.5 15.5c2.3 1 4.7 1 7 0M8 7.5c2.6-1 5.4-1 8 0M7 17l-1.5 2.5C3.5 18.6 2 16 2 13c0-3 1-6 3-8.5C6.3 4 7.7 3.6 9 3.5l.6 1.5M17 17l1.5 2.5C20.5 18.6 22 16 22 13c0-3-1-6-3-8.5-1.3-.5-2.7-.9-4-1l-.6 1.5"/><circle cx="9" cy="12" r="1.2"/><circle cx="15" cy="12" r="1.2"/>',
   chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
   send: '<path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
@@ -197,7 +198,9 @@ function connectServer() {
     } else if (m.type === 'error' && m.error === 'bad-tab') {
       window.nova.closeTab(null, 'Could not open the session. Try again.');
     } else if (m.type === 'relay') onSignal(m.from, m.data);
-    else if (m.type === 'relay-failed') { if (S?.role === 'viewer' && S.peer === m.to) endSession('That desk is offline.'); }
+    else if (m.type === 'relay-failed') {
+      if (S?.role === 'viewer' && S.peer === m.to) endSession(m.error === 'rate-limited' ? 'Too many connection attempts. Wait a minute and try again.' : 'That desk is offline.');
+    }
     else if (m.type === 'error' && m.error === 'replaced') { setConn('off', 'Opened elsewhere'); wsRetry = -1; }
   };
   sock.onclose = () => {
@@ -1302,6 +1305,15 @@ async function init() {
 
   // settings
   $('settingsSave').onclick = saveSettings;
+  $('helpLink').onclick = () => window.nova.openLink('discord');
+  $('reportBug').onclick = async () => {
+    const d = await window.nova.diagnostics();
+    const text = ['**NovaDesk bug report**', 'What happened: ', 'What I expected: ', '',
+      '```', ...Object.entries(d).map(([k, v]) => `${k}: ${v}`), '```'].join('\n');
+    navigator.clipboard.writeText(text);
+    toast('App details copied. Paste them in our Discord.', 'ok');
+    window.nova.openLink('discord');
+  };
   $('checkUpdates').onclick = async () => renderUpdate(await window.nova.checkUpdates());
 
   window.addEventListener('keydown', (e) => {

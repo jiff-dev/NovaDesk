@@ -294,6 +294,13 @@ app.whenReady().then(() => {
   ipcMain.handle('files:clipGet', () => files.getClipboardFiles());
   ipcMain.handle('files:clipSet', (_e, paths) => files.setClipboardFiles(paths));
   ipcMain.handle('files:clipSig', () => files.clipboardFileSignature(clipboard));
+  // Open help links in the browser (only these addresses).
+  const LINKS = { discord: 'https://discord.gg/u35AAFswW7', website: 'https://novadesk.download' };
+  ipcMain.on('app:openLink', (_e, name) => { if (LINKS[name]) shell.openExternal(LINKS[name]); });
+  ipcMain.handle('app:diagnostics', () => ({
+    version: app.getVersion(), windows: os.release(), arch: process.arch, electron: process.versions.electron,
+    helper: input.helperStatus(), displays: screen.getAllDisplays().length, server: cfg.serverUrl,
+  }));
   ipcMain.on('files:show', (_e, p) => { if (typeof p === 'string') shell.showItemInFolder(p); });
 
   ipcMain.handle('app:version', () => app.getVersion());
