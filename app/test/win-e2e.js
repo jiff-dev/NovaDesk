@@ -53,6 +53,9 @@ async function main() {
     console.log('stats:', await t.textContent('#stats'));
     console.log('fast mode:', await t.evaluate(() => !!S?.fast));
 
+    // Both apps share this machine's clipboard; on two real PCs they don't. So the host
+    // must not treat the viewer's copy as its own: switch off the host's clipboard watcher.
+    await a.evaluate(() => { clearInterval(S.fileClipTimer); S.fileClipTimer = -1; });
     // --- copy files on the viewer side, Ctrl+V into the remote screen
     const src = path.join(TMP, 'copy-src');
     fs.mkdirSync(src, { recursive: true });
