@@ -103,6 +103,14 @@
             <span class="hint">Shown to people who connect to you, and on their recent list.</span>
           </div>
           <div class="field">
+            <label for="setEngine">Video engine</label>
+            <select id="setEngine">
+              <option value="fast">⚡ Fast: AnyDesk-style, lowest delay (recommended)</option>
+              <option value="classic">Classic: video-call engine (WebRTC)</option>
+            </select>
+            <span class="hint">Used when you connect to another desk. Both PCs need NovaDesk 0.2.22 or newer for Fast.</span>
+          </div>
+          <div class="field">
             <label for="setMonitor">Monitor to share</label>
             <select id="setMonitor"></select>
           </div>
@@ -189,6 +197,7 @@
       </aside>
       <div id="stage" class="stage" tabindex="0">
         <video id="video" autoplay playsinline></video>
+        <canvas id="vcanvas" class="hidden"></canvas>
         <div id="dropZone" class="drop-zone hidden"><div><i data-icon="upload"></i><b>Drop to send</b><span>Files go to the Desktop of <span id="dropName"></span></span></div></div>
         <div id="pausedBanner" class="banner hidden"><i data-icon="mouse"></i> The remote user is using their mouse. Control is paused.</div>
         <div id="viewerOverlay" class="overlay">
@@ -281,6 +290,7 @@
     <div id="xferInfo" class="tiny muted"></div>
   </div>
   <div id="toasts" class="toasts"></div>
+  <script src="fastvideo.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

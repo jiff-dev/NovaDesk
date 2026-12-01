@@ -319,3 +319,8 @@ body.tab-mode .app { height: 100vh; }
 /* Actual size (1:1): the video keeps its real pixel size and the stage scrolls */
 .stage.actual { overflow: auto; }
 .stage.actual video { position: relative; inset: auto; display: block; margin: 0 auto; object-fit: fill; }
+
+/* Fast mode draws on a canvas; the <video> only plays sound then */
+.stage canvas#vcanvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.stage.actual canvas#vcanvas { position: relative; inset: auto; display: block; margin: 0 auto; object-fit: fill; }
+video.audio-only, .stage.actual video.audio-only { visibility: hidden; position: absolute !important; width: 0 !important; height: 0 !important; }

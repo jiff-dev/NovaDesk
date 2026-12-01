@@ -226,6 +226,7 @@ async function onSignal(from, d) {
     if (S || TAB) return signal(from, { kind: 'busy' });
     window.nova.prepareInput();
     S = { role: 'host', peer: from, peerName: String(d.name || '').slice(0, 40), nonce: randHex(16), stage: 'auth', iceQueue: [],
+      fast: Array.isArray(d.caps) && d.caps.includes('fast') && FastVideo.supported(),
       perm: { input: true, clipboard: true } }; // always full access
     S.timer = setTimeout(() => { if (S?.stage === 'auth') endSession(); }, 90000);
     return signal(from, { kind: 'challenge', nonce: S.nonce });
@@ -330,6 +331,16 @@ const QUALITY = {
 const DEFAULT_QUALITY = 'smooth';
 async function applyQuality(name) {
   const q = QUALITY[name] || QUALITY[DEFAULT_QUALITY];
+  if (S?.fast) {
+    S.quality = name;
+    const track = S.videoTrack;
+    if (track) {
+      track.contentHint = 'detail';
+      await track.applyConstraints({ frameRate: { ideal: q.fps, max: q.fps } }).catch(() => {});
+    }
+    S.fastVideo?.setQuality(name);
+    return;
+  }
   if (!S?.videoSender) return;
   const track = S.videoSender.track;
   if (track) {
@@ -413,12 +424,22 @@ async function startHosting() {
   const pc = (S.pc = newPeer());
   const vtrack = stream.getVideoTracks()[0];
   vtrack.contentHint = 'detail';
-  const vt = pc.addTransceiver(vtrack, { direction: 'sendonly', streams: [stream] });
-  S.videoSender = vt.sender;
-  try {
-    const { width, height } = vtrack.getSettings();
-    vt.setCodecPreferences(await pickCodecs(width || 1920, height || 1080));
-  } catch (e) { console.warn('codec choice', e); }
+  S.videoTrack = vtrack;
+  if (S.fast) {
+    // Fast mode: our own encoder + data channel (see fastvideo.js)
+    const vch = pc.createDataChannel('video', { ordered: true });
+    vch.binaryType = 'arraybuffer';
+    const sess = S;
+    vch.onopen = () => { if (S === sess) sess.fastVideo = FastVideo.startSender(sess.videoTrack, vch, { quality: sess.quality || DEFAULT_QUALITY }); };
+    S.videoChannel = vch;
+  } else {
+    const vt = pc.addTransceiver(vtrack, { direction: 'sendonly', streams: [stream] });
+    S.videoSender = vt.sender;
+    try {
+      const { width, height } = vtrack.getSettings();
+      vt.setCodecPreferences(await pickCodecs(width || 1920, height || 1080));
+    } catch (e) { console.warn('codec choice', e); }
+  }
   for (const at of stream.getAudioTracks()) S.audioSender = pc.addTransceiver(at, { direction: 'sendonly', streams: [stream] }).sender;
 
   const onInput = (e) => {
@@ -478,7 +499,7 @@ function connectTo(idRaw, opts = {}) {
   setViewerMsg('Connecting to ' + fmtId(id) + '…');
   showSessionTab(fmtId(id));
   showView('viewer');
-  signal(id, { kind: 'hello', name: cfg.alias || '' });
+  signal(id, { kind: 'hello', name: cfg.alias || '', caps: FastVideo.supported() && store.get('engine', 'fast') === 'fast' ? ['fast'] : [] });
 }
 function setViewerMsg(t) { $('viewerMsg').textContent = t; }
 function showPasswordPrompt() {
@@ -516,6 +537,16 @@ async function viewerAnswer(sdp) {
     if (e.channel.label === 'input') S.input = e.channel;
     if (e.channel.label === 'mouse') S.mouse = e.channel;
     if (e.channel.label === 'files') setupFileChannel(e.channel);
+    if (e.channel.label === 'video') {
+      S.fast = true;
+      $('video').classList.add('audio-only');
+      $('vcanvas').classList.remove('hidden');
+      const sess = S;
+      S.fastRx = FastVideo.startReceiver(e.channel, $('vcanvas'), {
+        requestKey: () => { if (S === sess) sendCtl({ t: 'kf' }); },
+        onResize: () => applyActualSize(),
+      });
+    }
     if (e.channel.label === 'ctl') {
       S.ctl = e.channel;
       e.channel.onmessage = (m) => onCtl(m.data);
@@ -546,12 +577,16 @@ async function viewerAnswer(sdp) {
   signal(S.peer, { kind: 'answer', sdp: pc.localDescription.toJSON() });
 }
 
+// The element showing the remote screen: canvas in Fast mode, <video> otherwise.
+function screenEl() { return S?.fast ? $('vcanvas') : $('video'); }
+function screenSize(el = screenEl()) { return [el.videoWidth || (el.tagName === 'CANVAS' ? el.width : 0), el.videoHeight || (el.tagName === 'CANVAS' ? el.height : 0)]; }
 function snapshot(w = 400, type = 'image/jpeg', q = 0.72) {
-  const v = $('video');
-  if (!v.videoWidth) return null;
+  const v = screenEl();
+  const [svw, svh] = screenSize(v);
+  if (!svw) return null;
   const c = document.createElement('canvas');
-  c.width = w || v.videoWidth;
-  c.height = Math.round((c.width * v.videoHeight) / v.videoWidth);
+  c.width = w || svw;
+  c.height = Math.round((c.width * svh) / svw);
   c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
   return c.toDataURL(type, q);
 }
@@ -559,9 +594,9 @@ function snapshot(w = 400, type = 'image/jpeg', q = 0.72) {
 // ---- input capture (viewer)
 function sendInput(ev) { if (S?.input?.readyState === 'open') S.input.send(JSON.stringify(ev)); }
 function videoPoint(e) {
-  const v = $('video');
+  const v = screenEl();
   const r = v.getBoundingClientRect();
-  const vw = v.videoWidth, vh = v.videoHeight;
+  const [vw, vh] = screenSize(v);
   if (!vw || !vh) return null;
   const scale = Math.min(r.width / vw, r.height / vh);
   const w = vw * scale, h = vh * scale;
@@ -668,6 +703,9 @@ function tapCombo(codes) {
 //   {t:'done', id}   receiver -> {t:'saved', id, purpose, where}  (and 'paste-ready' for pastes)
 // purpose: 'drop' (dragged onto the remote screen -> its Desktop), 'paste' (Ctrl+V), 'clip' (copied on the host)
 const CHUNK = 64 * 1024;
+// Diagnostics for tests / bug reports: last transfer steps
+window.__nd = { log: [] };
+const ndLog = (m) => { window.__nd.log.push(m); if (window.__nd.log.length > 50) window.__nd.log.shift(); console.log('[files] ' + m); };
 const fx = window.nova.files;
 const fmtBytes = (n) => (n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(0) + ' KB' : n < 1073741824 ? (n / 1048576).toFixed(1) + ' MB' : (n / 1073741824).toFixed(2) + ' GB');
 const ctrlHeld = () => S?.pressed?.has('kControlLeft') || S?.pressed?.has('kControlRight');
@@ -750,6 +788,7 @@ async function onFileMessage(sess, data) {
   switch (m.t) {
     case 'batch':
       if (!['drop', 'paste', 'clip'].includes(m.purpose)) return;
+      ndLog(`receiving ${m.purpose}: ${m.count} file(s)`);
       sess.rx = { id: m.id, purpose: m.purpose, batch: await fx.beginBatch(m.purpose), writeId: null, x: showXfer('recv', m.purpose, m.count, m.total) };
       return;
     case 'dir': if (rx) await fx.mkdir(rx.batch, m.rel); return;
@@ -760,18 +799,22 @@ async function onFileMessage(sess, data) {
       sess.rx = null;
       const res = await fx.endBatch(rx.batch);
       rx.x.finish();
+      ndLog(`received ${rx.purpose}: ${res.items.join(', ')}`);
       if (rx.purpose === 'drop') {
         sendFileCtl(sess, { t: 'saved', id: m.id, where: 'Desktop' });
         toast(`Received ${res.items.length} item${res.items.length === 1 ? '' : 's'} on your Desktop`, 'ok');
       } else {
         const ok = await fx.clipSet(res.items);
         const sig = await fx.clipSig();
+        ndLog(`clipboard set to received files: ${ok}`);
+        if (!ok) toast('Could not put the files on the clipboard', 'bad');
         if (rx.purpose === 'paste') { sess.pastedSig = sig; sendFileCtl(sess, { t: 'paste-ready', id: m.id, ok }); }
         else { sess.clipFromPeerSig = sig; if (ok) toast('Files copied on the remote PC are ready. Paste anywhere with Ctrl+V.', 'ok'); }
       }
       return;
     }
-    case 'paste-ready': { const w = sess.pasteWaiters.get(m.id); if (w) { sess.pasteWaiters.delete(m.id); w(m.ok !== false); } return; }
+    case 'paste-ready': {
+      ndLog(`paste-ready ${m.ok}`); const w = sess.pasteWaiters.get(m.id); if (w) { sess.pasteWaiters.delete(m.id); w(m.ok !== false); } return; }
     case 'saved': toast('Sent to the remote Desktop', 'ok'); return;
   }
 }
@@ -788,8 +831,11 @@ async function pasteWithFiles() {
   sess.vUp = false;
   try {
     const sig = await fx.clipSig();
+    ndLog(`Ctrl+V: clipboard files signature "${sig}"`);
     if (sig && sig !== sess.clipFromPeerSig) {
       const paths = await fx.clipGet();
+      ndLog(`Ctrl+V: files on clipboard: ${paths.join(', ') || 'none'}`);
+      if (!paths.length) toast('Could not read the copied files', 'bad');
       if (paths.length) {
         const items = await expandPaths(paths);
         if (items.some((f) => !f.dir)) {
@@ -914,7 +960,7 @@ async function sendMonitors() {
 // Host: show another monitor (keeps the call, just swaps the video).
 async function switchMonitor(id) {
   const sess = S;
-  if (!sess?.videoSender || sess.switching || !id || id === sess.monitor) return;
+  if (!(sess?.videoSender || sess?.fast) || sess.switching || !id || id === sess.monitor) return;
   sess.switching = true;
   try {
     window.nova.releaseAll();
@@ -922,8 +968,15 @@ async function switchMonitor(id) {
     const ns = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 60, max: 120 }, cursor: 'always' }, audio: false });
     const nt = ns.getVideoTracks()[0];
     if (S !== sess) { nt.stop(); return; }
-    const old = sess.videoSender.track;
-    await sess.videoSender.replaceTrack(nt);
+    const old = sess.videoTrack;
+    if (sess.fast) {
+      sess.fastVideo?.stop();
+      sess.videoTrack = nt;
+      sess.fastVideo = FastVideo.startSender(nt, sess.videoChannel, { quality: sess.quality || DEFAULT_QUALITY });
+    } else {
+      await sess.videoSender.replaceTrack(nt);
+      sess.videoTrack = nt;
+    }
     old?.stop();
     sess.tracks = sess.tracks.filter((t) => t !== old).concat(nt);
     sess.monitor = await window.nova.currentDisplay();
@@ -1075,6 +1128,7 @@ function onCtl(raw) {
     if (m.v) releaseRemote();
   } else if (m.t === 'quality' && S?.role === 'host') applyQuality(m.v);
   else if (m.t === 'monitor' && S?.role === 'host') switchMonitor(Number(m.id));
+  else if (m.t === 'kf' && S?.role === 'host') S.fastVideo?.forceKey();
   else if (m.t === 'sound' && S?.role === 'host') { if (S.audioSender?.track) S.audioSender.track.enabled = !!m.v; }
   else if (m.t === 'monitors' && S?.role === 'viewer') renderMonitors(m.list, m.current);
   else if (m.t === 'enc' && S?.role === 'viewer') S.remoteEnc = { gpu: !!m.gpu, impl: String(m.impl || '').slice(0, 60), limit: String(m.limit || 'none').slice(0, 20), encMs: Number.isFinite(m.encMs) ? m.encMs : null };
@@ -1128,6 +1182,21 @@ function startStats() {
       }
       if (s.type === 'candidate-pair' && s.nominated && s.state === 'succeeded' && s.currentRoundTripTime != null) rtt = s.currentRoundTripTime;
     });
+    // Fast mode: numbers come from our own encoder / decoder
+    if (sess.fastVideo) {
+      const f = sess.fastVideo.stats;
+      fps = f.frames; bytes = (sess.fastBytes = (sess.fastBytes || 0) + f.sentBytes); w = f.width; h = f.height;
+      codec = f.codec.startsWith('avc') ? 'H264' : f.codec.startsWith('vp09') ? 'VP9' : f.codec.toUpperCase();
+      enc = { gpu: f.gpu, impl: `NovaDesk Fast · ${f.codec}`, encMs: Math.round(f.encMs), limit: f.droppedNet > 2 ? 'bandwidth' : f.droppedEnc > 2 ? 'cpu' : 'none' };
+      f.frames = 0; f.sentBytes = 0; f.droppedNet = 0; f.droppedEnc = 0;
+    }
+    if (sess.fastRx) {
+      const f = sess.fastRx.stats;
+      fps = f.frames; bytes = (sess.fastBytes = (sess.fastBytes || 0) + f.bytes); w = f.width; h = f.height;
+      codec = f.codec.startsWith('avc') ? 'H264' : f.codec.startsWith('vp09') ? 'VP9' : f.codec.toUpperCase();
+      sess.recv = { bufMs: 0, decMs: Math.round(f.decMs), dropped: 0, freezes: f.errors };
+      f.frames = 0; f.bytes = 0;
+    }
     const now = performance.now();
     const mbps = last ? ((bytes - last.bytes) * 8) / ((now - last.t) * 1000) : 0;
     last = { bytes, t: now };
@@ -1144,7 +1213,7 @@ function startStats() {
       delayTxt = ` · ≈${total} ms delay`;
       sess.delayParts = parts;
     }
-    const txt = `${w}×${h} · ${Math.round(fps)} fps · ${rate}${rtt != null ? ` · ${Math.round(rtt * 1000)} ms ping` : ''}${delayTxt}${codec ? ' · ' + codec : ''}${encTxt}`;
+    const txt = `${sess.fast ? '⚡ ' : ''}${w}×${h} · ${Math.round(fps)} fps · ${rate}${rtt != null ? ` · ${Math.round(rtt * 1000)} ms ping` : ''}${delayTxt}${codec ? ' · ' + codec : ''}${encTxt}`;
     const el = $(sess.role === 'viewer' ? 'stats' : 'hostStats');
     el.textContent = txt;
     const dp = sess.delayParts;
@@ -1175,7 +1244,10 @@ function endSession(message, notifyPeer = true) {
   hideXfer(true);
   $('dropZone').classList.add('hidden');
   try { s.pc?.close(); } catch {}
+  s.fastVideo?.stop();
+  s.fastRx?.stop();
   (s.tracks || s.stream?.getTracks() || []).forEach((t) => t.stop());
+  s.videoTrack?.stop();
   if (s.role === 'host') { window.nova.releaseAll(); window.nova.sessionEnded(); window.nova.watchCursor(false); }
   if (TAB) { window.nova.closeTab(null, message || ''); return; }
   $('video').srcObject = null;
@@ -1213,6 +1285,7 @@ function renderPassword() {
 // ---------------------------------------------------------------- settings
 async function fillSettings() {
   $('setAlias').value = cfg.alias || '';
+  $('setEngine').value = store.get('engine', 'fast');
   $('setServer').value = cfg.serverUrl;
   $('setIce').value = JSON.stringify(cfg.iceServers, null, 2);
   $('setPerm').value = cfg.permanentPassword || '';
@@ -1235,6 +1308,7 @@ async function saveSettings() {
     alias: $('setAlias').value.trim().slice(0, 40), serverUrl: url, iceServers: ice,
     permanentPassword: perm || null,
   });
+  store.set('engine', $('setEngine').value === 'classic' ? 'classic' : 'fast');
   const mon = Number($('setMonitor').value);
   if (mon) { await window.nova.selectDisplay(mon); store.set('monitor', mon); }
   renderDesk();
@@ -1272,6 +1346,17 @@ function renderUpdate(st) {
   }
   box.textContent = text;
   $('aboutUpdate').textContent = st?.state === 'error' ? 'Update check failed: ' + (st.error || '') : text;
+}
+
+// Actual size: show the remote screen pixel-for-pixel (sharpest text); scroll if it's bigger than the window.
+function applyActualSize() {
+  const on = store.get('actualSize', false);
+  const el = screenEl();
+  const [w, h] = screenSize(el);
+  $('stage').classList.toggle('actual', on);
+  $('tbActual').classList.toggle('on', on);
+  for (const x of [$('video'), $('vcanvas')]) { x.style.width = ''; x.style.height = ''; }
+  if (on && w) { el.style.width = w / devicePixelRatio + 'px'; el.style.height = h / devicePixelRatio + 'px'; }
 }
 
 function toggleFullscreen() {
@@ -1347,19 +1432,9 @@ async function init() {
   $('tbWin').onclick = () => tapCombo(['MetaLeft']);
   $('tbFull').onclick = toggleFullscreen;
   // Actual size: show the remote screen pixel-for-pixel (sharpest text); scroll if it's bigger than the window.
-  const applyActual = () => {
-    const on = store.get('actualSize', false);
-    const v = $('video');
-    $('stage').classList.toggle('actual', on);
-    $('tbActual').classList.toggle('on', on);
-    if (on && v.videoWidth) {
-      v.style.width = v.videoWidth / devicePixelRatio + 'px';
-      v.style.height = v.videoHeight / devicePixelRatio + 'px';
-    } else { v.style.width = ''; v.style.height = ''; }
-  };
-  $('tbActual').onclick = () => { store.set('actualSize', !store.get('actualSize', false)); applyActual(); $('stage').focus(); };
-  $('video').addEventListener('resize', applyActual);
-  $('video').addEventListener('loadedmetadata', applyActual);
+  $('tbActual').onclick = () => { store.set('actualSize', !store.get('actualSize', false)); applyActualSize(); $('stage').focus(); };
+  $('video').addEventListener('resize', applyActualSize);
+  $('video').addEventListener('loadedmetadata', applyActualSize);
   $('tbMute').onclick = toggleSound;
   $('tbShot').onclick = () => {
     const url = snapshot(0, 'image/png');

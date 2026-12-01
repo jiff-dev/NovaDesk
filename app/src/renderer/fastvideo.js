@@ -1,0 +1,261 @@
+'use strict';
+// NovaDesk Fast mode: AnyDesk-style video.
+//
+// Instead of WebRTC's video-call pipeline (jitter buffer, call-style rate control,
+// automatic down-scaling), the host encodes screen frames itself with WebCodecs
+// (GPU encoder when available, low-latency settings) and sends them over a reliable,
+// ordered data channel. The viewer decodes each frame and draws it the moment it
+// arrives: no buffering. When the network or encoder falls behind, raw frames are
+// skipped BEFORE encoding, so delay never piles up and the stream never breaks.
+//
+// Channel 'video' messages:
+//   string  -> JSON config {t:'cfg', codec, w, h}
+//   binary  -> frame part: [u32 frameId][u16 part][u16 parts][u8 key][u8 0] + bytes
+
+const FastVideo = (() => {
+  const PART = 60000; // stays well under the data channel message limit
+  const HEADER = 10;
+
+  // bits per pixel per frame: 1080p60 Smooth ≈ 11 Mbps, plenty for crisp desktop content
+  const PRESETS = {
+    ultra: { fps: 120, bpp: 0.10 },
+    smooth: { fps: 60, bpp: 0.09 },
+    balanced: { fps: 60, bpp: 0.05 },
+    sharp: { fps: 30, bpp: 0.20 },
+  };
+  const bitrateFor = (w, h, fps, bpp) => Math.round(Math.min(80e6, Math.max(3e6, w * h * fps * bpp)));
+
+  function supported() {
+    return typeof VideoEncoder === 'function' && typeof VideoDecoder === 'function' && typeof MediaStreamTrackProcessor === 'function';
+  }
+
+  // GPU first (H.264 High, Main, then VP9), else VP8 which is quick in software.
+  async function pickEncoder(width, height, framerate, bitrate) {
+    const base = { width, height, framerate, bitrate, latencyMode: 'realtime', bitrateMode: 'variable' };
+    const candidates = [
+      { codec: 'avc1.640034', hardwareAcceleration: 'prefer-hardware', avc: { format: 'annexb' }, gpu: true },
+      { codec: 'avc1.4d0034', hardwareAcceleration: 'prefer-hardware', avc: { format: 'annexb' }, gpu: true },
+      { codec: 'vp09.00.41.08', hardwareAcceleration: 'prefer-hardware', gpu: true },
+      { codec: 'vp8', hardwareAcceleration: 'prefer-software', gpu: false },
+    ];
+    for (const { gpu, ...c } of candidates) {
+      try {
+        const r = await VideoEncoder.isConfigSupported({ ...base, ...c });
+        if (r.supported) return { config: r.config, gpu };
+      } catch { /* try the next one */ }
+    }
+    return null;
+  }
+
+  // ---------------------------------------------------------------- host side
+  function startSender(track, channel, { quality = 'smooth', onConfig } = {}) {
+    const st = {
+      stopped: false, quality, forceKey: true, lastKey: 0, frameId: 0, reconfig: false,
+      encMs: 0, gpu: false, codec: '', width: 0, height: 0,
+      // per-second counters (read and reset by stats)
+      sentBytes: 0, frames: 0, droppedNet: 0, droppedEnc: 0,
+    };
+    const pending = new Map();
+    let encoder = null;
+    let maxBuffered = 1 << 20;
+    channel.bufferedAmountLowThreshold = 256 * 1024;
+
+    const send = (buf, key) => {
+      const id = st.frameId++ >>> 0;
+      const parts = Math.max(1, Math.ceil(buf.length / PART));
+      for (let i = 0; i < parts; i++) {
+        const body = buf.subarray(i * PART, (i + 1) * PART);
+        const msg = new Uint8Array(HEADER + body.length);
+        const dv = new DataView(msg.buffer);
+        dv.setUint32(0, id);
+        dv.setUint16(4, i);
+        dv.setUint16(6, parts);
+        msg[8] = key ? 1 : 0;
+        msg.set(body, HEADER);
+        if (channel.readyState === 'open') channel.send(msg);
+      }
+      st.sentBytes += buf.length;
+      st.frames++;
+    };
+
+    async function configure(w, h) {
+      const p = PRESETS[st.quality] || PRESETS.smooth;
+      const bitrate = bitrateFor(w, h, p.fps, p.bpp);
+      const pick = await pickEncoder(w, h, p.fps, bitrate);
+      if (!pick) throw new Error('no video encoder');
+      try { encoder?.close(); } catch {}
+      encoder = new VideoEncoder({
+        output: (chunk) => {
+          const buf = new Uint8Array(chunk.byteLength);
+          chunk.copyTo(buf);
+          const t0 = pending.get(chunk.timestamp);
+          if (t0 != null) { st.encMs = st.encMs * 0.8 + (performance.now() - t0) * 0.2; pending.delete(chunk.timestamp); }
+          if (pending.size > 50) pending.clear();
+          send(buf, chunk.type === 'key');
+        },
+        error: (e) => { console.warn('encoder error', e); st.reconfig = true; },
+      });
+      encoder.configure(pick.config);
+      Object.assign(st, { gpu: pick.gpu, codec: pick.config.codec, width: w, height: h, forceKey: true });
+      // ~3 frames of data may wait in the channel; beyond that we skip frames instead of adding delay
+      maxBuffered = Math.max(512 * 1024, Math.round((bitrate / 8 / p.fps) * 3));
+      if (channel.readyState === 'open') channel.send(JSON.stringify({ t: 'cfg', codec: pick.config.codec, w, h }));
+      onConfig?.(st);
+    }
+
+    const reader = new MediaStreamTrackProcessor({ track }).readable.getReader();
+    (async () => {
+      while (!st.stopped) {
+        let frame;
+        try {
+          const r = await reader.read();
+          if (r.done) break;
+          frame = r.value;
+          if (channel.readyState !== 'open') { frame.close(); continue; }
+          const w = frame.displayWidth & ~1, h = frame.displayHeight & ~1;
+          if (!encoder || encoder.state === 'closed' || st.reconfig || w !== st.width || h !== st.height) {
+            st.reconfig = false;
+            await configure(w, h);
+          }
+          // Behind? Skip this raw frame (safe: nothing references it), so delay never builds up.
+          if (encoder.encodeQueueSize > 1) { st.droppedEnc++; frame.close(); continue; }
+          if (channel.bufferedAmount > maxBuffered) { st.droppedNet++; frame.close(); continue; }
+          const now = performance.now();
+          const key = st.forceKey || now - st.lastKey > 5000;
+          if (key) { st.forceKey = false; st.lastKey = now; }
+          pending.set(frame.timestamp, now);
+          encoder.encode(frame, { keyFrame: key });
+          frame.close();
+        } catch (e) {
+          try { frame?.close(); } catch {}
+          if (!st.stopped) { console.warn('fast video', e); await new Promise((r) => setTimeout(r, 200)); }
+        }
+      }
+    })();
+
+    return {
+      stats: st,
+      setQuality(q) { if (PRESETS[q] && q !== st.quality) { st.quality = q; st.reconfig = true; } },
+      forceKey() { st.forceKey = true; },
+      stop() {
+        st.stopped = true;
+        reader.cancel().catch(() => {});
+        try { encoder?.close(); } catch {}
+      },
+    };
+  }
+
+  // ---------------------------------------------------------------- viewer side
+  function startReceiver(channel, canvas, { onFirstFrame, onResize, requestKey } = {}) {
+    channel.binaryType = 'arraybuffer';
+    const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
+    const st = { frames: 0, bytes: 0, decMs: 0, width: 0, height: 0, codec: '', errors: 0 };
+    let decoder = null;
+    let config = null;
+    let waitKey = true;
+    let ts = 0;
+    let assembling = null;
+    const started = new Map();
+    let first = true;
+    let lastKeyAsk = 0;
+
+    const askKey = () => {
+      const now = performance.now();
+      if (now - lastKeyAsk > 500) { lastKeyAsk = now; requestKey?.(); }
+    };
+
+    let decoderConfig = null; // the config that's known to work on this PC
+    async function pickDecoder(c) {
+      for (const hardwareAcceleration of ['prefer-hardware', 'no-preference', 'prefer-software']) {
+        const cfgTry = { codec: c.codec, codedWidth: c.w, codedHeight: c.h, hardwareAcceleration, optimizeForLatency: true };
+        try { if ((await VideoDecoder.isConfigSupported(cfgTry)).supported) return cfgTry; } catch {}
+      }
+      return null;
+    }
+    let errorsInARow = 0;
+    function makeDecoder() {
+      try { decoder?.close(); } catch {}
+      decoder = new VideoDecoder({
+        output: (frame) => {
+          const t0 = started.get(frame.timestamp);
+          if (t0 != null) { st.decMs = st.decMs * 0.8 + (performance.now() - t0) * 0.2; started.delete(frame.timestamp); }
+          const w = frame.displayWidth, h = frame.displayHeight;
+          if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; st.width = w; st.height = h; onResize?.(w, h); }
+          ctx.drawImage(frame, 0, 0); // shown at the next screen refresh, no queue
+          frame.close();
+          st.frames++;
+          errorsInARow = 0;
+          if (first) { first = false; onFirstFrame?.(); }
+        },
+        error: (e) => {
+          console.warn('decoder error', e);
+          st.errors++;
+          waitKey = true;
+          // back off if it keeps failing, so a bad state can't spin
+          if (++errorsInARow < 20) setTimeout(() => { makeDecoder(); askKey(); }, errorsInARow > 3 ? 500 : 0);
+        },
+      });
+      if (decoderConfig) decoder.configure(decoderConfig);
+    }
+
+    function decode(data, key) {
+      if (!decoder || decoder.state !== 'configured') return;
+      if (waitKey && !key) { askKey(); return; }
+      waitKey = false;
+      // Never let decoded frames queue up: if the decoder is behind, wait for a fresh keyframe.
+      if (decoder.decodeQueueSize > 3 && !key) { waitKey = true; askKey(); return; }
+      const t = (ts += 1000);
+      started.set(t, performance.now());
+      if (started.size > 50) started.clear();
+      try {
+        decoder.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp: t, data }));
+      } catch (e) { waitKey = true; askKey(); }
+    }
+
+    channel.onmessage = (e) => {
+      if (typeof e.data === 'string') {
+        let m; try { m = JSON.parse(e.data); } catch { return; }
+        if (m.t === 'cfg' && typeof m.codec === 'string') {
+          config = { codec: m.codec, w: m.w | 0, h: m.h | 0 };
+          st.codec = m.codec;
+          waitKey = true;
+          const want = config;
+          pickDecoder(want).then((dc) => {
+            if (config !== want) return;
+            if (!dc) { console.warn('no decoder for', want.codec); return; }
+            decoderConfig = dc;
+            st.gpuDecode = dc.hardwareAcceleration === 'prefer-hardware';
+            errorsInARow = 0;
+            makeDecoder();
+            askKey();
+          });
+        }
+        return;
+      }
+      const d = new Uint8Array(e.data);
+      if (d.length < HEADER) return;
+      st.bytes += d.length;
+      const dv = new DataView(d.buffer, d.byteOffset);
+      const id = dv.getUint32(0), part = dv.getUint16(4), parts = dv.getUint16(6), key = d[8] === 1;
+      const body = d.subarray(HEADER);
+      if (parts === 1) return decode(body, key);
+      if (!assembling || assembling.id !== id) assembling = { id, parts, key, chunks: [], size: 0 };
+      assembling.chunks[part] = body;
+      assembling.size += body.length;
+      if (assembling.chunks.filter(Boolean).length === parts) {
+        const buf = new Uint8Array(assembling.size);
+        let off = 0;
+        for (const c of assembling.chunks) { buf.set(c, off); off += c.length; }
+        assembling = null;
+        decode(buf, key);
+      }
+    };
+
+    return {
+      stats: st,
+      stop() { channel.onmessage = null; try { decoder?.close(); } catch {} },
+    };
+  }
+
+  return { supported, startSender, startReceiver, PRESETS };
+})();

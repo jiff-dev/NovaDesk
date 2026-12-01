@@ -37,6 +37,19 @@ jobs:
       - name: Windows smoke test (input, files, file clipboard, helper task)
         run: node test/win-smoke.js
 
+      - name: Install end-to-end test tools
+        shell: pwsh
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        run: |
+          npm ci --prefix ..
+          npm install --no-save playwright@1.63.0
+
+      - name: End-to-end test (two apps, Fast mode, copy & paste files)
+        continue-on-error: true
+        timeout-minutes: 5
+        run: node test/win-e2e.js
+
       - name: Build installer and portable exe
         run: npx electron-builder --win nsis portable --x64 --publish never
 
