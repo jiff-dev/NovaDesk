@@ -854,6 +854,8 @@ async function pasteWithFiles() {
   try {
     const sig = await fx.clipSig();
     ndLog(`Ctrl+V: clipboard files signature "${sig}"`);
+    // Ctrl+V handles these files now; the background sync must not send them again
+    if (sig && !sess.clipBusy && sig !== sess.sentClipSig) sess.lastLocalSig = sig;
     if (sig && sess.clipBusy) { ndLog('Ctrl+V: waiting for copied files to finish sending'); while (sess.clipBusy && S === sess) await new Promise((r) => setTimeout(r, 100)); }
     if (sig && sig === sess.clipFromPeerSig) ndLog('Ctrl+V: these files came from the other PC');
     else if (sig && sig === sess.sentClipSig) {
