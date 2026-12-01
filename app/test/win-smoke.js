@@ -19,6 +19,25 @@ const { execFileSync } = require('child_process');
   assert(typeof shape === 'string' && shape.length, 'cursor shape failed');
   console.log('input: OK');
 
+  // 1b. Keyboard hook: catches keys system-wide (Win+R etc. go to the remote PC).
+  {
+    const koffi = require('koffi');
+    const u32 = koffi.load('user32.dll');
+    const MSG = koffi.struct('NOVA_MSG', { hwnd: 'void *', message: 'uint32', wParam: 'uintptr_t', lParam: 'intptr_t', time: 'uint32', x: 'long', y: 'long', priv: 'uint32' });
+    const PeekMessageW = u32.func('bool __stdcall PeekMessageW(_Out_ NOVA_MSG *msg, void *hwnd, uint32 min, uint32 max, uint32 remove)');
+    const got = [];
+    const hook = require('../src/kbd-hook').create((code, down) => got.push(code + (down ? '+' : '-')), { allowInjected: true });
+    assert(hook.start(), 'SetWindowsHookEx failed');
+    // Win+R, exactly what users press
+    raw.key('MetaLeft', true); raw.key('KeyR', true); raw.key('KeyR', false); raw.key('MetaLeft', false);
+    const until = Date.now() + 1500;
+    while (Date.now() < until && got.length < 4) { PeekMessageW({}, null, 0, 0, 1); await new Promise((r) => setTimeout(r, 5)); }
+    hook.stop();
+    console.log('keyboard hook saw:', got);
+    assert.deepStrictEqual(got.slice(0, 4), ['MetaLeft+', 'KeyR+', 'KeyR-', 'MetaLeft-'], 'hook did not catch Win+R');
+    console.log('keyboard hook: OK');
+  }
+
   // 2. Files: expand / read / write round trip.
   const files = require('../src/files');
   const src = fs.mkdtempSync(path.join(os.tmpdir(), 'nd-src-'));

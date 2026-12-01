@@ -88,6 +88,10 @@ function createWindow() {
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.once('ready-to-show', () => { if (!startHidden) win.show(); });
   win.on('resize', layoutTabs);
+  win.on('focus', () => updateKeyboardCapture());
+  win.on('blur', () => updateKeyboardCapture());
+  win.on('minimize', () => updateKeyboardCapture());
+  win.on('hide', () => updateKeyboardCapture());
   win.on('enter-full-screen', layoutTabs);
   win.on('leave-full-screen', () => {
     for (const t of tabs.values()) if (t.fullscreen) { t.fullscreen = false; t.view.webContents.send('tabs:fullscreen', false); }
@@ -136,6 +140,7 @@ function activateTab(id) {
   if (activeTab === 'home') win.webContents.focus();
   else tabs.get(activeTab).view.webContents.focus();
   sendTabs();
+  updateKeyboardCapture();
 }
 function openTab(peer) {
   peer = String(peer).replace(/\D/g, '');
@@ -156,6 +161,8 @@ function closeTab(id, message) {
   const t = tabs.get(id);
   if (!t) return;
   tabs.delete(id);
+  captureTabs.delete(id);
+  updateKeyboardCapture();
   try { win.contentView.removeChildView(t.view); } catch {}
   try { t.view.webContents.close(); } catch {}
   if (t.fullscreen && win.isFullScreen()) win.setFullScreen(false);
@@ -163,6 +170,26 @@ function closeTab(id, message) {
   activateTab(activeTab);
   if (message) win.webContents.send('toast', message);
 }
+// ---- keyboard capture (Windows): Win+R, Alt+Tab, Discord hotkeys... go to the remote PC
+// Only while a session tab is in front, this window is focused and that tab's remote screen has focus.
+const captureTabs = new Set();
+let kbdHook = null;
+function updateKeyboardCapture() {
+  if (process.platform !== 'win32' || !win || win.isDestroyed()) return;
+  const want = win.isFocused() && !win.isMinimized() && activeTab !== 'home' && captureTabs.has(activeTab);
+  try {
+    if (want && !kbdHook) {
+      kbdHook = require('./kbd-hook').create((code, down, repeat) => {
+        const t = tabs.get(activeTab);
+        if (t) t.view.webContents.send('kbd:key', code, down, repeat);
+      });
+    }
+    if (want) kbdHook.start(); else kbdHook?.stop();
+  } catch (e) {
+    console.warn('keyboard hook:', e.message);
+  }
+}
+
 const tabOf = (sender) => [...tabs].find(([, t]) => t.view.webContents === sender)?.[0];
 
 function createTray() {
@@ -268,6 +295,12 @@ app.whenReady().then(() => {
     layoutTabs();
   });
   ipcMain.handle('tabs:self', (e) => tabOf(e.sender) || null);
+  ipcMain.on('kbd:capture', (e, on) => {
+    const id = tabOf(e.sender);
+    if (!id) return;
+    if (on) captureTabs.add(id); else captureTabs.delete(id);
+    updateKeyboardCapture();
+  });
   ipcMain.on('window:attention', () => {
     if (!win) return;
     if (!win.isVisible()) win.show();

@@ -510,6 +510,11 @@ async function viewerAnswer(sdp) {
       showSessionTab(known?.alias || S.peerName || fmtId(S.peer));
       upsertSession(S.peer, { name: S.peerName, last: Date.now() });
       $('stage').focus();
+      window.nova.keyboardCapture(true);
+      if (window.nova.platform === 'win32' && !store.get('kbdHint', false)) {
+        store.set('kbdHint', true);
+        toast('Shortcuts like Win+R and Alt+Tab now go to the remote PC. Click outside the screen to use your own.', 'ok');
+      }
       startStats();
     }
   });
@@ -589,22 +594,36 @@ function initViewerInput() {
     const k = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1;
     sendInput({ t: 'wh', dx: e.deltaX * k, dy: e.deltaY * k });
   }, { passive: false });
+  // One path for every key, whether it came from a normal key event or the Windows keyboard hook.
+  const handleKey = (code, down, repeat) => {
+    if (!live() || !code || code === 'Unidentified') return;
+    // Ctrl+V: if files are on this PC's clipboard, send them first, then paste on the remote PC.
+    if (code === 'KeyV') {
+      if (down && !repeat && ctrlHeld()) { S.pressed.add('kKeyV'); pasteWithFiles(); return; }
+      if (!down && S.vHold) { S.pressed.delete('kKeyV'); S.vUp = true; return; }
+      if (down && S.vHold) return;
+    }
+    if (down) S.pressed.add('k' + code); else S.pressed.delete('k' + code);
+    sendInput({ t: down ? 'kd' : 'ku', code });
+  };
   const onKey = (down) => (e) => {
     if (!live()) return;
     if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
     e.preventDefault();
-    if (!e.code || e.code === 'Unidentified') return;
-    // Ctrl+V: if files are on this PC's clipboard, send them first, then paste on the remote PC.
-    if (e.code === 'KeyV') {
-      if (down && !e.repeat && ctrlHeld()) { S.pressed.add('kKeyV'); pasteWithFiles(); return; }
-      if (!down && S.vHold) { S.pressed.delete('kKeyV'); S.vUp = true; return; }
-      if (down && S.vHold) return;
-    }
-    if (down) S.pressed.add('k' + e.code); else S.pressed.delete('k' + e.code);
-    sendInput({ t: down ? 'kd' : 'ku', code: e.code });
+    handleKey(e.code, down, e.repeat);
   };
   window.addEventListener('keydown', onKey(true), true);
   window.addEventListener('keyup', onKey(false), true);
+  // Windows: while the remote screen has focus, the app grabs every key system-wide
+  // (Win+R, Alt+Tab, Discord hotkeys...) and sends it to the remote PC.
+  window.nova.onCapturedKey((code, down, repeat) => {
+    if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+    handleKey(code, down, repeat);
+  });
+  const setCapture = (on) => { if (TAB) window.nova.keyboardCapture(on && live()); };
+  stage.addEventListener('focus', () => setCapture(true));
+  stage.addEventListener('blur', () => setCapture(false));
+  window.addEventListener('focus', () => { if (document.activeElement === stage) setCapture(true); });
   window.addEventListener('blur', releaseRemote);
 }
 function releaseRemote() {
