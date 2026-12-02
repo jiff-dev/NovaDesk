@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /stats
+Disallow: /update/
+Disallow: /api/
+Disallow: /health
+
+Sitemap: https://novadesk.download/sitemap.xml

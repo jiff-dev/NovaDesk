@@ -142,7 +142,7 @@ async function serveUpdate(name, res) {
 
 // ---- website (server/site): the download page
 const SITE = path.join(__dirname, 'site');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.css': 'text/css', '.js': 'text/javascript', '.ico': 'image/x-icon' };
+const TYPES = { '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8', '.html': 'text/html; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.css': 'text/css', '.js': 'text/javascript', '.ico': 'image/x-icon' };
 // Every /assets/... link in the HTML gets ?v=<file hash>, so when an image changes
 // browsers fetch the new one right away, while unchanged files stay cached.
 const fileHash = (file) => crypto.createHash('sha1').update(fs.readFileSync(file)).digest('hex').slice(0, 10);
@@ -244,6 +244,7 @@ const httpServer = http.createServer((req, res) => {
     if (p === '/health') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end(`NovaDesk ID server OK - ${online.size} online\n`); }
     if (p === '/api/latest') return latestInfo(res).catch(() => { res.writeHead(503, { 'content-type': 'application/json' }); res.end('{}'); });
     if (p === '/' && serveStatic('index.html', res, req)) return;
+    if ((p === '/robots.txt' || p === '/sitemap.xml') && serveStatic(p.slice(1), res, req)) return;
     if (p.startsWith('/assets/') && serveStatic(p.slice(1), res, req)) return;
   }
   let m;
