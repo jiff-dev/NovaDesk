@@ -110,12 +110,34 @@ async function closeWrite(id) {
   writes.delete(id);
   if (w) await w.fh.close().catch(() => {});
 }
+// Everything this PC received during sessions, newest last, so it can be wiped later.
+// {path, t, temp}  temp = our own temp folder (safe to delete), else a real location (Desktop).
+const receivedLog = [];
 function endBatch(batchId) {
   const b = batches.get(batchId);
   batches.delete(batchId);
   if (!b) return { dir: null, items: [] };
-  return { dir: b.dir, items: [...b.tops.values()].map((n) => path.join(b.dir, n)) };
+  const items = [...b.tops.values()].map((n) => path.join(b.dir, n));
+  const temp = b.purpose !== 'drop'; // drop -> Desktop; paste/clip -> our temp folder
+  const now = Date.now();
+  for (const it of items) receivedLog.push({ path: it, t: now, temp });
+  while (receivedLog.length > 5000) receivedLog.shift();
+  return { dir: b.dir, items };
 }
+
+// Delete everything received in the last `seconds`. Returns how many items were removed.
+async function wipeReceived(seconds) {
+  const cutoff = Date.now() - Math.max(0, seconds) * 1000;
+  let deleted = 0, failed = 0;
+  for (let i = receivedLog.length - 1; i >= 0; i--) {
+    const r = receivedLog[i];
+    if (r.t < cutoff) break; // older entries are even older; stop
+    try { await fsp.rm(r.path, { recursive: true, force: true }); deleted++; receivedLog.splice(i, 1); }
+    catch { failed++; }
+  }
+  return { deleted, failed };
+}
+function clearReceivedLog() { receivedLog.length = 0; }
 async function abortBatch(batchId) {
   const b = batches.get(batchId);
   batches.delete(batchId);
@@ -187,5 +209,6 @@ module.exports = {
   expand, openRead, read, closeRead,
   beginBatch, makeDir, openWrite, write, closeWrite, endBatch, abortBatch,
   getClipboardFiles, setClipboardFiles, clipboardFileSignature,
+  wipeReceived, clearReceivedLog,
   lastError: () => lastError,
 };

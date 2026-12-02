@@ -58,6 +58,8 @@ contextBridge.exposeInMainWorld('nova', {
     tempRoot: () => ipcRenderer.invoke('files:tempRoot'),
     clipSet: (paths) => ipcRenderer.invoke('files:clipSet', paths),
     clipSig: () => ipcRenderer.invoke('files:clipSig'),
+    wipe: (seconds) => ipcRenderer.invoke('files:wipe', seconds),
+    clearLog: () => ipcRenderer.send('files:clearLog'),
     show: (p) => ipcRenderer.send('files:show', p),
   },
 });

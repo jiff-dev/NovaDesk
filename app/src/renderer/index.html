@@ -36,14 +36,8 @@
           <button id="copyId" class="icon-btn" title="Copy ID"><i data-icon="copy"></i></button>
         </div>
         <div class="pw-box">
-          <div class="pw-label"><i data-icon="lock"></i> Session password</div>
-          <div class="pw-row">
-            <div id="myPass" class="pw">••••••••</div>
-            <button id="showPass" class="icon-btn" title="Show"><i data-icon="eye"></i></button>
-            <button id="copyPass" class="icon-btn" title="Copy password"><i data-icon="copy"></i></button>
-            <button id="newPass" class="icon-btn" title="New password"><i data-icon="refresh"></i></button>
-          </div>
-          <div id="unattendedNote" class="tiny muted hidden"><i data-icon="shield"></i> Unattended access is on</div>
+          <div class="tiny muted"><i data-icon="shield"></i> Someone connecting asks you first — you Accept or Deny.</div>
+          <div id="unattendedNote" class="tiny muted hidden"><i data-icon="lock"></i> Unattended password is set (Settings).</div>
         </div>
         <div id="inputNote" class="tiny warn hidden">This PC can be viewed but not controlled.</div>
       </section>
@@ -127,6 +121,21 @@
         </div>
 
         <div class="panel">
+          <h3>Files you send</h3>
+          <label class="switch-row"><span><b>Auto-delete files I sent if the session drops</b><span class="hint">When a session ends (even by accident), files you sent are deleted from the other PC.</span></span>
+            <input type="checkbox" id="setAutoWipe" class="switch"></label>
+          <div class="field">
+            <label for="setAutoWipeMin">How far back to delete</label>
+            <select id="setAutoWipeMin">
+              <option value="120">Last 2 minutes</option>
+              <option value="300">Last 5 minutes</option>
+              <option value="600">Last 10 minutes</option>
+              <option value="3600">Everything from the session</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="panel">
           <h3>Network</h3>
           <div class="field">
             <label for="setServer">ID server</label>
@@ -180,6 +189,7 @@
           <button id="tbChat" class="tb-btn chat-btn" title="Chat"><i data-icon="chat"></i><span id="chatBadge" class="badge hidden">0</span></button>
           <button id="tbSend" class="tb-btn" title="Send files (or drag them onto the screen)"><i data-icon="upload"></i></button>
           <input id="filePick" type="file" multiple hidden>
+          <button id="tbWipe" class="tb-btn" title="Delete the files I sent to this PC"><i data-icon="trash"></i></button>
           <button id="tbTask" class="tb-btn" title="Task Manager (Ctrl+Shift+Esc)"><i data-icon="activity"></i></button>
           <button id="tbWin" class="tb-btn" title="Windows key"><i data-icon="windows"></i></button>
           <button id="tbMute" class="tb-btn labeled" title="Turn the other PC's sound on or off"><i data-icon="speaker"></i><span id="tbMuteText">Sound on</span></button>
@@ -204,7 +214,10 @@
           <div id="connectingBox" class="connecting">
             <div class="ring"><i data-icon="monitor"></i></div>
             <div id="viewerMsg">Connecting…</div>
-            <button id="cancelBtn" class="btn ghost sm">Cancel</button>
+            <div class="connecting-actions">
+              <button id="pwUnattended" class="btn ghost sm">Use password</button>
+              <button id="cancelBtn" class="btn ghost sm">Cancel</button>
+            </div>
           </div>
           <form id="pwBox" class="dialog pw-dialog hidden" autocomplete="off">
             <div class="dlg-icon"><i data-icon="lock"></i></div>

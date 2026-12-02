@@ -76,10 +76,6 @@ function ago(t) {
   if (s < 86400 * 7) return Math.floor(s / 86400) + ' d ago';
   return new Date(t).toLocaleDateString();
 }
-function genPassword() {
-  const abc = 'abcdefghjkmnpqrstuvwxyz23456789';
-  return [...crypto.getRandomValues(new Uint8Array(8))].map((b) => abc[b % abc.length]).join('');
-}
 async function hmac(password, nonce) {
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey('raw', enc.encode(password), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
@@ -93,7 +89,6 @@ const store = {
 // ---------------------------------------------------------------- state
 let cfg = null;
 let myId = null;
-let sessionPassword = genPassword();
 let ws = null;
 let wsRetry = 0;
 let S = null; // current session
@@ -237,7 +232,7 @@ async function onSignal(from, d) {
     if (d.kind === 'auth' && S.stage === 'auth') {
       if (Date.now() < failed.until) { signal(from, { kind: 'auth-fail', reason: 'locked' }); return endSession(null, false); }
       if (d.mac) {
-        for (const p of [sessionPassword, cfg.permanentPassword].filter(Boolean)) if ((await hmac(p, S.nonce)) === d.mac) return startHosting();
+        if (cfg.permanentPassword && (await hmac(cfg.permanentPassword, S.nonce)) === d.mac) return startHosting();
         if (++failed.count >= 5) { failed.until = Date.now() + 60000; failed.count = 0; }
         signal(from, { kind: 'auth-fail', reason: 'wrong-password' });
         return endSession(null, false);
@@ -255,14 +250,14 @@ async function onSignal(from, d) {
 
   if (S.role === 'viewer') {
     if (d.kind === 'busy') return endSession('That desk is already in a session.');
-    if (d.kind === 'challenge') { clearTimeout(S.timer); S.nonce = d.nonce; return S.password != null ? sendAuth(S.password) : showPasswordPrompt(); }
+    if (d.kind === 'challenge') { clearTimeout(S.timer); S.nonce = d.nonce; return S.password != null ? sendAuth(S.password) : (S.usePassword ? showPasswordPrompt() : sendAuth(null)); }
     if (d.kind === 'waiting') return setViewerMsg('Waiting for the remote user to accept…');
     if (d.kind === 'auth-fail') {
       if (d.reason === 'wrong-password') {
         const id = S.peer;
-        passwords.set(id, null);
+        passwords.set(id, null); // forget the bad saved password; next time just ask for access
         endSession(null, false);
-        return connectTo(id, { error: 'Wrong password, try again.' });
+        return connectTo(id);
       }
       const why = { denied: 'The remote user declined.', locked: 'Too many wrong passwords. Wait a minute.', capture: 'The remote PC could not share its screen.' };
       return endSession(why[d.reason] || 'Connection refused.');
@@ -517,8 +512,8 @@ function connectTo(idRaw, opts = {}) {
   if (S) return;
 
   const known = sessions().find((x) => x.id === id);
-  S = { role: 'viewer', peer: id, peerName: known?.name || '', password: opts.error ? null : passwords.get(id) ?? null,
-    promptError: opts.error || '', iceQueue: [], pressed: new Set() };
+  S = { role: 'viewer', peer: id, peerName: known?.name || '', password: passwords.get(id) ?? null,
+    usePassword: !!opts.usePassword, promptError: opts.error || '', iceQueue: [], pressed: new Set() };
   S.timer = setTimeout(() => { if (S?.role === 'viewer' && !S.nonce) endSession('No answer from that desk.'); }, 20000);
   $('tbName').textContent = known?.alias || known?.name || 'Remote desk';
   $('tbId').textContent = fmtId(id);
@@ -580,7 +575,7 @@ async function viewerAnswer(sdp) {
     if (e.channel.label === 'ctl') {
       S.ctl = e.channel;
       e.channel.onmessage = (m) => onCtl(m.data);
-      e.channel.onopen = () => { startClipboardSync(); sendCtl({ t: 'quality', v: $('quality').value }); sendCtl({ t: 'sound', v: soundOn() }); };
+      e.channel.onopen = () => { startClipboardSync(); sendCtl({ t: 'quality', v: $('quality').value }); sendCtl({ t: 'sound', v: soundOn() }); sendCtl({ t: 'autowipe', seconds: autoWipeSeconds() }); };
     }
   };
   pc.addEventListener('connectionstatechange', () => {
@@ -1004,6 +999,13 @@ function initDropAndPick() {
     await sendPicked([...e.dataTransfer.files]);
   });
   $('tbSend').onclick = () => $('filePick').click();
+  $('tbWipe').onclick = async () => {
+    if (!S || S.role !== 'viewer') return;
+    const secs = store.get('autoWipe', true) ? store.get('autoWipeSec', 120) : 3600;
+    sendCtl({ t: 'wipe', seconds: secs });
+    toast('Deleting the files you sent…');
+    $('stage').focus();
+  };
   $('filePick').onchange = async (e) => { const list = [...e.target.files]; e.target.value = ''; await sendPicked(list); $('stage').focus(); };
 }
 async function sendPicked(list) {
@@ -1074,6 +1076,7 @@ function renderMonitors(list, current) {
 }
 // Viewer: sound on/off (also stops the other PC from sending it).
 function soundOn() { return store.get('sound', true) !== false; }
+function autoWipeSeconds() { return store.get('autoWipe', true) ? Math.min(store.get('autoWipeSec', 120), 3600) : 0; }
 function renderSound() {
   const on = soundOn();
   $('video').muted = !on;
@@ -1198,7 +1201,16 @@ function onCtl(raw) {
   else if (m.t === 'enc' && S?.role === 'viewer') S.remoteEnc = { gpu: !!m.gpu, impl: String(m.impl || '').slice(0, 60), limit: String(m.limit || 'none').slice(0, 20), encMs: Number.isFinite(m.encMs) ? m.encMs : null };
   else if (m.t === 'chat' && S && typeof m.text === 'string') addChat(m.text.slice(0, 2000), false);
   else if (m.t === 'cursor' && S?.role === 'viewer' && CURSORS.has(m.v)) $('stage').style.cursor = m.v;
+  // The other side asks us to auto-delete files it sent, if the session drops (set when it connects).
+  else if (m.t === 'autowipe' && S) S.autoWipe = Math.min(Math.max(0, Number(m.seconds) || 0), 3600);
+  // ...or to wipe them right now.
+  else if (m.t === 'wipe' && S) {
+    window.nova.files.wipe(Math.min(Number(m.seconds) || 0, 3600)).then((r) => sendCtl({ t: 'wiped', ...r }));
+  } else if (m.t === 'wiped' && S?.role === 'viewer') {
+    toast(r0(m.deleted) + ' deleted on the other PC' + (m.failed ? `, ${m.failed} couldn't be` : ''), m.failed ? 'bad' : 'ok');
+  }
 }
+const r0 = (n) => (n === 1 ? '1 item' : `${n | 0} items`);
 function startClipboardSync() {
   if (!S || S.clipTimer) return;
   const sess = S;
@@ -1313,7 +1325,12 @@ function endSession(message, notifyPeer = true) {
   s.fastRx?.stop();
   (s.tracks || s.stream?.getTracks() || []).forEach((t) => t.stop());
   s.videoTrack?.stop();
-  if (s.role === 'host') { window.nova.releaseAll(); window.nova.sessionEnded(); window.nova.watchCursor(false); }
+  if (s.role === 'host') {
+    window.nova.releaseAll(); window.nova.sessionEnded(); window.nova.watchCursor(false);
+    // The other side asked us to auto-delete what it sent in the last N seconds, even on an accidental drop.
+    if (s.autoWipe > 0) window.nova.files.wipe(s.autoWipe).then((r) => { if (r.deleted) console.log('[files] auto-wiped', r.deleted, 'received item(s)'); });
+  }
+  window.nova.files.clearLog();
   if (TAB) { window.nova.closeTab(null, message || ''); return; }
   $('video').srcObject = null;
   $('askDlg').classList.add('hidden');
@@ -1341,16 +1358,14 @@ function showPage(name) {
   if (name === 'settings') fillSettings();
   if (name !== 'settings') renderSessions();
 }
-function renderPassword() {
-  const shown = $('showPass').dataset.on === '1';
-  $('myPass').textContent = shown ? sessionPassword : '••••••••';
-  setIcon($('showPass'), shown ? 'eyeOff' : 'eye');
-}
+
 
 // ---------------------------------------------------------------- settings
 async function fillSettings() {
   $('setAlias').value = cfg.alias || '';
   $('setEngine').value = store.get('engine', 'fast');
+  $('setAutoWipe').checked = store.get('autoWipe', true);
+  $('setAutoWipeMin').value = String(store.get('autoWipeSec', 120));
   $('setServer').value = cfg.serverUrl;
   $('setIce').value = JSON.stringify(cfg.iceServers, null, 2);
   $('setPerm').value = cfg.permanentPassword || '';
@@ -1374,6 +1389,8 @@ async function saveSettings() {
     permanentPassword: perm || null,
   });
   store.set('engine', $('setEngine').value === 'classic' ? 'classic' : 'fast');
+  store.set('autoWipe', $('setAutoWipe').checked);
+  store.set('autoWipeSec', Number($('setAutoWipeMin').value) || 120);
   const mon = Number($('setMonitor').value);
   if (mon) { await window.nova.selectDisplay(mon); store.set('monitor', mon); }
   renderDesk();
@@ -1460,15 +1477,11 @@ async function init() {
   }
   if (cfg.id) $('myId').textContent = fmtId(cfg.id);
   renderDesk();
-  renderPassword();
   renderSessions();
   setInterval(() => { if (!$('page-home').classList.contains('hidden')) renderSessions(); }, 60000);
 
   // sidebar
   $('copyId').onclick = () => { if (myId) { navigator.clipboard.writeText(myId); toast('ID copied', 'ok'); } };
-  $('copyPass').onclick = () => { navigator.clipboard.writeText(sessionPassword); toast('Password copied', 'ok'); };
-  $('showPass').onclick = () => { $('showPass').dataset.on = $('showPass').dataset.on === '1' ? '' : '1'; renderPassword(); };
-  $('newPass').onclick = () => { sessionPassword = genPassword(); renderPassword(); toast('New session password made', 'ok'); };
   document.querySelectorAll('.nav-item').forEach((b) => (b.onclick = () => showPage(b.dataset.page)));
 
   // address bar
@@ -1487,7 +1500,8 @@ async function init() {
     sendAuth(pw);
   });
   $('pwAsk').onclick = () => { if (S?.role === 'viewer') { S.password = null; sendAuth(null); } };
-  $('pwCancel').onclick = () => endSession();
+  $('pwCancel').onclick = () => { if (S?.role === 'viewer') { const id = S.peer; endSession(null, false); connectTo(id); } };
+  $('pwUnattended').onclick = () => { if (S?.role === 'viewer') { const id = S.peer; endSession(null, false); connectTo(id, { usePassword: true }); } };
   $('cancelBtn').onclick = () => endSession();
 
   // viewer toolbar

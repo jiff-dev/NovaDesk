@@ -37,17 +37,15 @@ async function main() {
       await p.waitForFunction(() => document.getElementById('connText').textContent === 'Online', null, { timeout: 20000 });
     }
     const id = (await a.textContent('#myId')).replace(/\D/g, '');
-    await a.click('#showPass');
-    const pw = await a.textContent('#myPass');
     await b.fill('#addr', id);
     await b.press('#addr', 'Enter');
     let t;
     for (let i = 0; i < 60 && !t; i++) { t = B.context().pages().find((x) => x.url().includes('peer=' + id)); await sleep(250); }
     assert(t, 'session tab did not open');
     t.on('console', (m) => { if (/\[files\]|error/i.test(m.text())) console.log('Viewer tab:', m.text()); });
-    await t.waitForSelector('#pwBox:not(.hidden)', { timeout: 20000 });
-    await t.fill('#pwInput', pw);
-    await t.click('#pwBox button[type=submit]');
+    // No passwords: the other PC gets an Accept / Deny popup
+    await a.waitForSelector('#askDlg:not(.hidden)', { timeout: 20000 });
+    await a.click('#acceptBtn');
     await t.waitForFunction(() => / [1-9]\d* fps/.test(document.getElementById('stats').textContent), null, { timeout: 30000 });
     await sleep(2000);
     console.log('stats:', await t.textContent('#stats'));
@@ -84,6 +82,13 @@ async function main() {
     console.log('files bounced back to viewer:', bounced);
     assert(bounced === 0, 'files bounced back and forth');
     console.log('COPY & PASTE OF FILES (viewer -> host): OK');
+
+    // --- wipe button: the files the viewer sent get deleted on the host
+    assert(fs.existsSync(recvPath), 'received file missing before wipe');
+    await t.click('#tbWipe');
+    for (let i = 0; i < 40 && fs.existsSync(recvPath); i++) await sleep(250);
+    assert(!fs.existsSync(recvPath), 'wipe did not delete the sent file');
+    console.log('WIPE SENT FILES: OK');
   } finally {
     await A.close().catch(() => {});
     await B.close().catch(() => {});
