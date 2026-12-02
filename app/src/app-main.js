@@ -353,8 +353,8 @@ app.whenReady().then(() => {
   createTray();
   setupUpdater();
   if (process.platform === 'win32') input.startHelper();
-  // Start with Windows (hidden, in the tray) like other remote desktop apps.
-  if (isInstalled) app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] });
+  // Don't start with Windows (and remove the startup entry older versions added).
+  if (isInstalled) app.setLoginItemSettings({ openAtLogin: false, args: ['--hidden'] });
 });
 
 app.on('before-quit', () => { quitting = true; });
