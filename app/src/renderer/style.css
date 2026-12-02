@@ -339,3 +339,10 @@ video.audio-only, .stage.actual video.audio-only { visibility: hidden; position:
 .desk-id { font-family: "JetBrains Mono", "Inter", monospace; letter-spacing: -.02em; word-spacing: -.35em; font-weight: 700; }
 .stats { font-family: "JetBrains Mono", "Inter", monospace; font-size: 11px; }
 .brand, h1, h2 { letter-spacing: -.02em; }
+/* toolbar never wraps; the stats pill shortens instead (full text on hover) */
+.tb-peer, .tb-peer div, .tb-peer span, .tb-btn.labeled { white-space: nowrap; }
+.tb-left { flex: 1 1 auto; min-width: 0; overflow: hidden; }
+.tb-right { flex: none; }
+.stats { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tb-peer { flex: none; }
+.tb-left .stats { flex: 0 1 auto; }
