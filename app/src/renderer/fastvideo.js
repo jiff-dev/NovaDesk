@@ -145,7 +145,9 @@ const FastVideo = (() => {
           if (encoder.encodeQueueSize > 0) { st.droppedEnc++; secDropped++; frame.close(); continue; }
           if (channel.bufferedAmount > maxBuffered) { st.droppedNet++; frame.close(); continue; }
           const now = performance.now();
-          const key = st.forceKey || now - st.lastKey > 5000;
+          // The channel is reliable, so keyframes are only needed on start, resize or when the viewer asks.
+          // A safety keyframe every 60 s; frequent ones only cause hitches (keyframes are big).
+          const key = st.forceKey || now - st.lastKey > 60000;
           if (key) { st.forceKey = false; st.lastKey = now; }
           pending.set(frame.timestamp, now);
           secFrames++;

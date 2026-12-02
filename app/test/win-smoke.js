@@ -38,6 +38,18 @@ const { execFileSync } = require('child_process');
     console.log('keyboard hook: OK');
   }
 
+  // 1c. Session boost: higher priority + no Efficiency-mode throttling for our own process
+  {
+    const perf = require('../src/perf');
+    const r = perf.apply([process.pid], true);
+    console.log('session boost applied:', r, 'priority now', require('os').getPriority(process.pid));
+    assert(r.priority === 1 && r.throttling === 1, 'boost failed');
+    assert.strictEqual(require('os').getPriority(process.pid), require('os').constants.priority.PRIORITY_ABOVE_NORMAL);
+    const back = perf.apply([process.pid], false);
+    assert(back.priority === 1 && back.throttling === 1, 'reset failed');
+    console.log('session boost: OK');
+  }
+
   // 2. Files: expand / read / write round trip.
   const files = require('../src/files');
   const src = fs.mkdtempSync(path.join(os.tmpdir(), 'nd-src-'));

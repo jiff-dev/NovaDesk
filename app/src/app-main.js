@@ -297,6 +297,7 @@ app.whenReady().then(() => {
   ipcMain.handle('tabs:self', (e) => tabOf(e.sender) || null);
   ipcMain.on('session:active', (e, on) => {
     if (on) busySessions.add(e.sender.id); else busySessions.delete(e.sender.id);
+    updateBoost();
     if (!busySessions.size && silentPending) setTimeout(trySilentUpdate, 30000); // give a reconnect a chance first
   });
   ipcMain.on('kbd:capture', (e, on) => {
@@ -361,6 +362,23 @@ app.on('before-quit', () => { quitting = true; });
 
 // ---- silent updates through the elevated helper (no admin prompt, like AnyDesk's service)
 const busySessions = new Set(); // webContents ids with a live session (hosting or viewing)
+
+// While any session runs: higher priority, no Efficiency-mode throttling (see perf.js).
+// Re-applied every 10 s so new processes (e.g. a new session tab) are covered too.
+let boostTimer = null;
+function updateBoost() {
+  const on = busySessions.size > 0;
+  const perf = require('./perf');
+  const pids = () => app.getAppMetrics().map((m) => m.pid);
+  if (on && !boostTimer) {
+    perf.apply(pids(), true);
+    boostTimer = setInterval(() => perf.apply(pids(), true), 10000);
+  } else if (!on && boostTimer) {
+    clearInterval(boostTimer);
+    boostTimer = null;
+    perf.apply(pids(), false);
+  }
+}
 let silentPending = false;
 let silentTried = 0;
 function trySilentUpdate() {
