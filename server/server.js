@@ -15,6 +15,22 @@ const DB_FILE = process.env.DB_FILE || path.join(__dirname, 'ids.json');
 const MAX_MSG = 64 * 1024;
 
 let owners = {}; // id -> sha256(deviceKey)
+// ---- usage stats (for the private /stats page): first/last seen per device + daily session counts
+const META_FILE = path.join(path.dirname(DB_FILE), 'stats.json');
+let meta = { devices: {}, sessions: {} }; // devices: id -> {f: firstSeen, l: lastSeen}; sessions: 'YYYY-MM-DD' -> count
+try { meta = { devices: {}, sessions: {}, ...JSON.parse(fs.readFileSync(META_FILE, 'utf8')) }; } catch { /* first run */ }
+let metaTimer = null;
+const saveMeta = () => {
+  if (metaTimer) return;
+  metaTimer = setTimeout(() => { metaTimer = null; fs.writeFile(META_FILE, JSON.stringify(meta), () => {}); }, 5000);
+};
+const day = (t = Date.now()) => new Date(t).toISOString().slice(0, 10);
+function seen(id) {
+  const now = Date.now();
+  const d = meta.devices[id] || (meta.devices[id] = { f: now, l: now });
+  d.l = now;
+  saveMeta();
+}
 try { owners = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); } catch { /* first run */ }
 // Write at most every 2 s, no matter how many registrations come in.
 let saveTimer = null;
@@ -163,6 +179,60 @@ async function latestInfo(res) {
   res.end(JSON.stringify({ version: String(rel.tag_name || '').replace(/^v/, ''), published: rel.published_at, size: setup?.size || null }));
 }
 
+// ---- private stats page: https://<server>/stats?key=<STATS_KEY>
+const STATS_KEY = process.env.STATS_KEY || '';
+let dlCache = { t: 0, n: null };
+async function downloadCount() {
+  if (Date.now() - dlCache.t < 10 * 60 * 1000) return dlCache.n;
+  try {
+    let n = 0;
+    for (let page = 1; page <= 10; page++) {
+      const r = await fetch(`https://api.github.com/repos/${GH_REPO}/releases?per_page=100&page=${page}`, { headers: ghHeaders() });
+      if (!r.ok) break;
+      const list = await r.json();
+      for (const rel of list) for (const a of rel.assets || []) if (/\.exe$/i.test(a.name)) n += a.download_count || 0;
+      if (list.length < 100) break;
+    }
+    dlCache = { t: Date.now(), n };
+  } catch {}
+  return dlCache.n;
+}
+async function serveStats(url, res) {
+  const a = Buffer.from(String(url.searchParams.get('key') || ''));
+  const b = Buffer.from(STATS_KEY);
+  if (!STATS_KEY || a.length !== b.length || !crypto.timingSafeEqual(a, b)) { res.writeHead(404, { 'content-type': 'text/plain' }); return res.end('Not found\n'); }
+  const now = Date.now(), H = 3600e3, D = 24 * H;
+  const devs = Object.values(meta.devices);
+  const active = (ms) => devs.filter((d) => now - d.l < ms).length;
+  const fresh = (ms) => devs.filter((d) => now - d.f < ms).length;
+  const sess = (days) => { let n = 0; for (let i = 0; i < days; i++) n += meta.sessions[day(now - i * D)] || 0; return n; };
+  const onlineNow = [...online.keys()].filter((k) => !k.includes('#')).length;
+  const stats = {
+    'Online now': onlineNow,
+    'Devices ever': Object.keys(owners).length,
+    'Active today': active(D), 'Active this week': active(7 * D), 'Active this month': active(30 * D),
+    'New today': fresh(D), 'New this week': fresh(7 * D),
+    'Sessions today': sess(1), 'Sessions this week': sess(7), 'Sessions this month': sess(30),
+    'Downloads (incl. updates)': await downloadCount(),
+  };
+  if (url.searchParams.get('format') === 'json') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); return res.end(JSON.stringify(stats)); }
+  const last14 = [...Array(14)].map((_, i) => day(now - (13 - i) * D));
+  const maxS = Math.max(1, ...last14.map((d) => meta.sessions[d] || 0));
+  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="30"><title>NovaDesk stats</title>
+<style>body{margin:0;background:#0b0d12;color:#eef0f5;font:15px/1.5 "Segoe UI",system-ui,sans-serif;padding:32px}h1{margin:0 0 4px;font-size:24px}p{color:#949bad;margin:0 0 24px}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;max-width:1000px}.c{background:#12151d;border:1px solid #252a37;border-radius:14px;padding:16px 18px}
+.c b{display:block;font-size:30px;font-weight:800;letter-spacing:-.02em}.c span{color:#949bad;font-size:13px}.c.hl b{color:#7aa2ff}
+.chart{max-width:1000px;margin-top:22px;background:#12151d;border:1px solid #252a37;border-radius:14px;padding:16px 18px}.bars{display:flex;align-items:flex-end;gap:6px;height:120px;margin-top:10px}
+.bar{flex:1;background:linear-gradient(#7aa2ff,#8a63ff);border-radius:4px 4px 0 0;min-height:2px;position:relative}.bar i{position:absolute;top:-18px;left:0;right:0;text-align:center;font-style:normal;font-size:11px;color:#949bad}
+.days{display:flex;gap:6px;font-size:10.5px;color:#949bad;margin-top:6px}.days span{flex:1;text-align:center}</style></head><body>
+<h1>NovaDesk stats</h1><p>Updated ${new Date().toUTCString()} · refreshes every 30 s</p>
+<div class="g">${Object.entries(stats).map(([k, v], i) => `<div class="c${i < 2 ? ' hl' : ''}"><b>${v ?? '–'}</b><span>${k}</span></div>`).join('')}</div>
+<div class="chart"><span style="color:#949bad">Sessions per day (last 14 days)</span><div class="bars">${last14.map((d) => `<div class="bar" style="height:${Math.round(((meta.sessions[d] || 0) / maxS) * 100)}%"><i>${meta.sessions[d] || 0}</i></div>`).join('')}</div>
+<div class="days">${last14.map((d) => `<span>${d.slice(5)}</span>`).join('')}</div></div></body></html>`;
+  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' });
+  res.end(html);
+}
+
 // Plain HTTP: website, health check, update feed, /download (newest installer), /download/portable.
 // WebSocket upgrades go to the signaling server.
 const httpServer = http.createServer((req, res) => {
@@ -170,6 +240,7 @@ const httpServer = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   const p = url.pathname;
   if (req.method === 'GET' || req.method === 'HEAD') {
+    if (p === '/stats') return serveStats(url, res);
     if (p === '/health') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end(`NovaDesk ID server OK - ${online.size} online\n`); }
     if (p === '/api/latest') return latestInfo(res).catch(() => { res.writeHead(503, { 'content-type': 'application/json' }); res.end('{}'); });
     if (p === '/' && serveStatic('index.html', res, req)) return;
@@ -236,6 +307,7 @@ wss.on('connection', (ws, req) => {
       const old = online.get(id);
       if (old && old !== ws) { send(old, { type: 'error', error: 'replaced' }); old.close(); }
       owners[id] = sha(key);
+      seen(id);
       saveOwners();
       ws.id = id;
       online.set(id, ws);
@@ -262,6 +334,8 @@ wss.on('connection', (ws, req) => {
       if (!target) return send(ws, { type: 'relay-failed', to, error: 'offline' });
       // A new connection request: limit how often one device can ask, and how often one can be asked.
       if (msg.data?.kind === 'hello') {
+        meta.sessions[day()] = (meta.sessions[day()] || 0) + 1;
+        saveMeta();
         if (!LIMITS.helloPerSender(ws.id.split('#')[0]) || !LIMITS.helloPerTarget(to)) {
           return send(ws, { type: 'relay-failed', to, error: 'rate-limited' });
         }
