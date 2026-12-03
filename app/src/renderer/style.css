@@ -385,3 +385,22 @@ video.audio-only, .stage.actual video.audio-only { visibility: hidden; position:
 .row-sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .row-actions { display: flex; gap: 6px; flex: none; }
 .row-actions .btn i { width: 13px; height: 13px; }
+
+/* ---------- Phosphor duotone icons + Discord ---------- */
+i[data-icon] svg.ph, i[data-icon] svg.brand-ic { fill: currentColor; stroke: none; }
+.nav-item i, .online-item i { width: 19px; height: 19px; }
+.nav-item { gap: 12px; }
+.nav-item:hover i { color: var(--text); }
+.nav-item.active i { color: var(--accent); filter: drop-shadow(0 0 6px rgba(91, 140, 255, .55)); }
+.tb-btn i { width: 18px; height: 18px; }
+.icon-btn i { width: 17px; height: 17px; }
+.row-icon i { width: 19px; height: 19px; }
+.help-link { padding: 8px 10px; gap: 10px; border-color: rgba(88, 101, 242, .35); background: linear-gradient(135deg, rgba(88, 101, 242, .16), rgba(88, 101, 242, .05)); color: var(--text); }
+.help-link:hover { border-color: #5865f2; background: linear-gradient(135deg, rgba(88, 101, 242, .28), rgba(88, 101, 242, .1)); }
+.discord-tile { width: 32px; height: 32px; flex: none; border-radius: 9px; background: #5865f2; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 14px rgba(88, 101, 242, .45); }
+.discord-tile i { width: 19px; height: 19px; color: #fff; }
+.help-text { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+.help-text b { font-size: 12.5px; }
+.help-text span { font-size: 11px; color: var(--muted); font-weight: 500; }
+.help-link .ext { color: #9aa3f5; }
+#reportBug i { color: #7983f5; }
