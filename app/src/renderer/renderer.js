@@ -40,6 +40,11 @@ const ICONS = {
   alert: '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/>',
   download: '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
   upload: '<path d="M12 21V9M7 14l5-5 5 5M5 3h14"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  external: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+  arrowIn: '<path d="M19 5L5 19M5 9v10h10"/>',
+  arrowOut: '<path d="M5 19L19 5M9 5h10v10"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   actual: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 9v6M8 9l-1.5 1.5M16 9v6M16 9l-1.5 1.5M12 10.5v.01M12 14v.01"/>',
   discord: '<path d="M8.5 15.5c2.3 1 4.7 1 7 0M8 7.5c2.6-1 5.4-1 8 0M7 17l-1.5 2.5C3.5 18.6 2 16 2 13c0-3 1-6 3-8.5C6.3 4 7.7 3.6 9 3.5l.6 1.5M17 17l1.5 2.5C20.5 18.6 22 16 22 13c0-3-1-6-3-8.5-1.3-.5-2.7-.9-4-1l-.6 1.5"/><circle cx="9" cy="12" r="1.2"/><circle cx="15" cy="12" r="1.2"/>',
   chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
@@ -147,6 +152,8 @@ function renderSessions() {
   const favs = list.filter((s) => s.fav);
   $('favGrid').replaceChildren(...favs.map(sessionCard));
   $('favEmpty').classList.toggle('hidden', favs.length > 0);
+  setBadge('favCountBadge', favs.length);
+  renderOnline();
 }
 let renaming = null;
 function openRename(s) {
@@ -581,6 +588,7 @@ async function viewerAnswer(sdp) {
   pc.addEventListener('connectionstatechange', () => {
     if (pc.connectionState === 'connected' && S?.pc === pc && !S.connected) {
       S.connected = true;
+      S.startedAt = Date.now();
       window.nova.sessionActive(true);
       window.nova.updateTab({ state: 'live', title: (sessions().find((x) => x.id === S.peer)?.alias) || S.peerName || fmtId(S.peer) });
       $('viewerOverlay').classList.add('hidden');
@@ -792,6 +800,7 @@ function sendFiles(purpose, items) {
       }
       ch.send(JSON.stringify({ t: 'done', id }));
       x.finish();
+      logTransfer({ dir: 'sent', purpose, count: files.length, bytes: total, peer: sess.peerName || fmtId(sess.peer), names: files.slice(0, 3).map((f) => f.rel.split('/').pop()) });
       return id;
     } catch (e) {
       x.fail();
@@ -815,7 +824,7 @@ async function onFileMessage(sess, data) {
     case 'batch':
       if (!['drop', 'paste', 'clip'].includes(m.purpose)) return;
       ndLog(`receiving ${m.purpose}: ${m.count} file(s)`);
-      sess.rx = { id: m.id, purpose: m.purpose, batch: await fx.beginBatch(m.purpose), writeId: null, x: showXfer('recv', m.purpose, m.count, m.total) };
+      sess.rx = { id: m.id, purpose: m.purpose, total: m.total, batch: await fx.beginBatch(m.purpose), writeId: null, x: showXfer('recv', m.purpose, m.count, m.total) };
       return;
     case 'dir': if (rx) await fx.mkdir(rx.batch, m.rel); return;
     case 'file': if (rx) rx.writeId = await fx.openWrite(rx.batch, m.rel); return;
@@ -825,6 +834,7 @@ async function onFileMessage(sess, data) {
       sess.rx = null;
       const res = await fx.endBatch(rx.batch);
       rx.x.finish();
+      logTransfer({ dir: 'received', purpose: rx.purpose, count: res.items.length, bytes: rx.total || 0, peer: sess.peerName || fmtId(sess.peer), paths: res.items.slice(0, 20), names: res.items.slice(0, 3).map((p) => p.split(/[\\/]/).pop()) });
       ndLog(`received ${rx.purpose}: ${res.items.join(', ')}`);
       if (rx.purpose === 'drop') {
         sendFileCtl(sess, { t: 'saved', id: m.id, where: 'Desktop' });
@@ -1182,6 +1192,88 @@ function initChat() {
   $('chatInput').addEventListener('keydown', (e) => { if (e.key === 'Escape') toggleChat(false); });
 }
 
+// ---------------------------------------------------------------- history, transfers, online list
+const fmtDur = (ms) => { const t = Math.max(0, Math.round(ms / 1000)); const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = t % 60; return h ? `${h}h ${m}m` : m ? `${m}m ${x}s` : `${x}s`; };
+const fmtWhen = (t) => { const d = new Date(t); const today = new Date().toDateString() === d.toDateString(); return (today ? 'Today' : d.toLocaleDateString()) + ' · ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
+function setBadge(id, n) { const el = $(id); if (!el) return; el.textContent = n > 99 ? '99+' : String(n); el.classList.toggle('hidden', !n); }
+
+function logHistory(entry) {
+  const list = store.get('history', []);
+  list.unshift(entry);
+  store.set('history', list.slice(0, 300));
+  if (!TAB) { renderHistory(); refreshBadges(); }
+}
+function logTransfer(entry) {
+  const list = store.get('transfers', []);
+  list.unshift({ ...entry, t: Date.now() });
+  store.set('transfers', list.slice(0, 300));
+  if (!TAB) { renderTransfers(); refreshBadges(); }
+}
+function refreshBadges() {
+  const week = Date.now() - 7 * 86400e3;
+  setBadge('histCountBadge', store.get('history', []).filter((h) => h.end > week).length);
+  setBadge('xferCountBadge', store.get('transfers', []).filter((x) => x.t > week).length);
+}
+
+function row(iconName, tone, title, sub, actions = []) {
+  const el = document.createElement('div');
+  el.className = 'list-row';
+  el.innerHTML = `<div class="row-icon ${tone}">${icon(iconName)}</div><div class="row-text"><div class="row-title">${title}</div><div class="row-sub">${sub}</div></div><div class="row-actions"></div>`;
+  for (const a of actions) el.querySelector('.row-actions').append(a);
+  return el;
+}
+function actionBtn(iconName, label, onClick) {
+  const b = document.createElement('button');
+  b.className = 'btn ghost sm';
+  b.innerHTML = icon(iconName) + `<span>${esc(label)}</span>`;
+  b.onclick = onClick;
+  return b;
+}
+
+function renderHistory() {
+  const list = store.get('history', []);
+  $('histEmpty').classList.toggle('hidden', list.length > 0);
+  $('histClear').classList.toggle('hidden', !list.length);
+  $('histList').replaceChildren(...list.map((h) => {
+    const out = h.dir === 'out';
+    const who = esc(h.name || 'Unknown desk');
+    const title = out ? `You controlled <b>${who}</b>` : `<b>${who}</b> controlled this PC`;
+    const sub = `${fmtId(h.id)} · ${fmtWhen(h.start)} · ${fmtDur(h.end - h.start)}`;
+    const acts = out && /^\d{9}$/.test(h.id) ? [actionBtn('arrow', 'Connect', () => connectTo(h.id))] : [];
+    return row(out ? 'arrowOut' : 'arrowIn', out ? 'blue' : 'amber', title, sub, acts);
+  }));
+}
+function renderTransfers() {
+  const list = store.get('transfers', []);
+  $('xferEmpty').classList.toggle('hidden', list.length > 0);
+  $('xferClear').classList.toggle('hidden', !list.length);
+  $('xferList').replaceChildren(...list.map((x) => {
+    const sent = x.dir === 'sent';
+    const what = (x.names || []).map(esc).join(', ') + (x.count > (x.names || []).length ? ` +${x.count - x.names.length} more` : '');
+    const how = { drop: 'dragged', paste: 'pasted', clip: 'copied' }[x.purpose] || '';
+    const title = `${sent ? 'Sent' : 'Received'} ${x.count} file${x.count === 1 ? '' : 's'} ${sent ? 'to' : 'from'} <b>${esc(x.peer || '')}</b>`;
+    const sub = `${what || '—'} · ${fmtBytes(x.bytes || 0)}${how ? ' · ' + how : ''} · ${fmtWhen(x.t)}`;
+    const acts = !sent && x.paths?.length ? [actionBtn('folder', 'Show', () => fx.show(x.paths[0]))] : [];
+    return row(sent ? 'upload' : 'download', sent ? 'blue' : 'green', title, sub, acts);
+  }));
+}
+
+// Sidebar: recent desks that are online right now (one click to connect)
+function renderOnline() {
+  if (TAB) return;
+  const on = sessions().filter((x) => presence[x.id]).slice(0, 6);
+  $('onlineBox').classList.toggle('hidden', !on.length);
+  $('onlineCount').textContent = on.length ? String(on.length) : '';
+  $('onlineList').replaceChildren(...on.map((x) => {
+    const b = document.createElement('button');
+    b.className = 'online-item';
+    b.title = 'Connect to ' + fmtId(x.id);
+    b.innerHTML = `<span class="presence on"></span><span class="online-name">${esc(x.alias || x.name || fmtId(x.id))}</span><i data-icon="arrow">${svg('arrow')}</i>`;
+    b.onclick = () => connectTo(x.id);
+    return b;
+  }));
+}
+
 // ---------------------------------------------------------------- control channel
 function sendCtl(obj) { if (S?.ctl?.readyState === 'open') S.ctl.send(JSON.stringify(obj)); }
 function onCtl(raw) {
@@ -1312,6 +1404,8 @@ function endSession(message, notifyPeer = true) {
   }
   S = null;
   window.nova.sessionActive(false);
+  const began = s.role === 'viewer' ? s.startedAt : s.started;
+  if (began) logHistory({ dir: s.role === 'viewer' ? 'out' : 'in', id: String(s.peer || '').split('#')[0], name: s.peerName || '', start: began, end: Date.now() });
   if (notifyPeer && s.peer) signal(s.peer, { kind: 'bye' });
   clearTimeout(s.timer); clearTimeout(s.dropTimer);
   clearInterval(s.statsTimer); clearInterval(s.clipTimer); clearInterval(s.clock); clearInterval(s.askTick); clearTimeout(s.moveTimer);
@@ -1353,7 +1447,9 @@ function showView(name) {
 function showSessionTab(text) { $('sessionTabText').textContent = text; $('sessionTab').classList.remove('hidden'); }
 function hideSessionTab() { $('sessionTab').classList.add('hidden'); }
 function showPage(name) {
-  for (const p of ['home', 'favorites', 'settings']) $('page-' + p).classList.toggle('hidden', p !== name);
+  for (const p of ['home', 'favorites', 'history', 'transfers', 'settings']) $('page-' + p).classList.toggle('hidden', p !== name);
+  if (name === 'history') renderHistory();
+  if (name === 'transfers') renderTransfers();
   document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.page === name));
   if (name === 'settings') fillSettings();
   if (name !== 'settings') renderSessions();
@@ -1471,7 +1567,14 @@ async function init() {
   } else {
     window.nova.onTabs(renderTabs);
     window.nova.onToast((m) => m && toast(m, /ended|declined/.test(m) ? '' : 'bad'));
-    window.addEventListener('storage', (e) => { if (e.key === 'sessions') renderSessions(); });
+    window.addEventListener('storage', (e) => {
+      if (e.key === 'sessions') renderSessions();
+      if (e.key === 'history') { renderHistory(); refreshBadges(); }
+      if (e.key === 'transfers') { renderTransfers(); refreshBadges(); }
+    });
+    $('histClear').onclick = () => { store.set('history', []); renderHistory(); refreshBadges(); };
+    $('xferClear').onclick = () => { store.set('transfers', []); renderTransfers(); refreshBadges(); };
+    refreshBadges();
     setInterval(queryPresence, 10000);
     window.nova.onCursor((v) => { if (S?.role === 'host') sendCtl({ t: 'cursor', v }); });
   }

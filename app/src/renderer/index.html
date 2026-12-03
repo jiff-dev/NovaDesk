@@ -43,15 +43,28 @@
       </section>
 
       <nav class="nav">
+        <div class="nav-label">Menu</div>
         <button class="nav-item active" data-page="home"><i data-icon="home"></i>Home</button>
-        <button class="nav-item" data-page="favorites"><i data-icon="star"></i>Favorites</button>
+        <button class="nav-item" data-page="favorites"><i data-icon="star"></i>Favorites<span id="favCountBadge" class="nav-count hidden"></span></button>
+        <button class="nav-item" data-page="history"><i data-icon="clock"></i>History<span id="histCountBadge" class="nav-count hidden"></span></button>
+        <button class="nav-item" data-page="transfers"><i data-icon="files"></i>Transfers<span id="xferCountBadge" class="nav-count hidden"></span></button>
         <button class="nav-item" data-page="settings"><i data-icon="settings"></i>Settings</button>
       </nav>
 
+      <div id="onlineBox" class="side-online hidden">
+        <div class="nav-label">Online now <span id="onlineCount" class="nav-count"></span></div>
+        <div id="onlineList"></div>
+      </div>
+
       <div class="side-foot">
-        <button id="helpLink" class="help-link"><i data-icon="discord"></i><span>Help &amp; bug reports</span></button>
-        <div id="updateBox" class="update"></div>
-        <div id="version" class="tiny muted"></div>
+        <button id="helpLink" class="help-link"><i data-icon="discord"></i><span>Help &amp; bug reports</span><i data-icon="external" class="ext"></i></button>
+        <div class="about-card">
+          <img src="../assets/icon.png" alt="" class="about-logo">
+          <div class="about-text">
+            <div id="version" class="about-version"></div>
+            <div id="updateBox" class="update"></div>
+          </div>
+        </div>
       </div>
     </aside>
 
@@ -86,6 +99,20 @@
       </section>
 
       <!-- Settings -->
+      <section id="page-history" class="page hidden">
+        <div class="section-head"><h2>History</h2><span class="muted tiny">Every session on this PC: who you connected to, and who connected to you.</span>
+          <button id="histClear" class="btn ghost sm head-btn"><i data-icon="trash"></i> Clear</button></div>
+        <div id="histList" class="list"></div>
+        <div id="histEmpty" class="empty hidden"><i data-icon="clock"></i><p>No sessions yet</p><span class="muted tiny">Sessions show up here when they end.</span></div>
+      </section>
+
+      <section id="page-transfers" class="page hidden">
+        <div class="section-head"><h2>Transfers</h2><span class="muted tiny">Files you sent and received.</span>
+          <button id="xferClear" class="btn ghost sm head-btn"><i data-icon="trash"></i> Clear</button></div>
+        <div id="xferList" class="list"></div>
+        <div id="xferEmpty" class="empty hidden"><i data-icon="files"></i><p>No transfers yet</p><span class="muted tiny">Drag files onto a remote screen, or copy and paste them.</span></div>
+      </section>
+
       <section id="page-settings" class="page hidden">
         <div class="section-head"><h2>Settings</h2></div>
 
