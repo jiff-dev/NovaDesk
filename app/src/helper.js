@@ -63,6 +63,41 @@ async function silentUpdate(app) {
   }
 }
 
+// ---- remote-support tools (like AnyDesk/TeamViewer quick actions)
+// A FIXED list of built-in Windows tools. Opened from this elevated helper, they start as admin
+// without a UAC prompt the remote technician couldn't click. Nothing outside this list can run.
+const SYS = () => path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
+const TOOLS = {
+  taskmgr: () => [path.join(SYS(), 'Taskmgr.exe'), []],
+  services: () => [path.join(SYS(), 'mmc.exe'), [path.join(SYS(), 'services.msc')]],
+  devmgmt: () => [path.join(SYS(), 'mmc.exe'), [path.join(SYS(), 'devmgmt.msc')]],
+  diskmgmt: () => [path.join(SYS(), 'mmc.exe'), [path.join(SYS(), 'diskmgmt.msc')]],
+  eventvwr: () => [path.join(SYS(), 'mmc.exe'), [path.join(SYS(), 'eventvwr.msc')]],
+  regedit: () => [path.join(process.env.SystemRoot || 'C:\\Windows', 'regedit.exe'), []],
+  msconfig: () => [path.join(SYS(), 'msconfig.exe'), []],
+  control: () => [path.join(SYS(), 'control.exe'), []],
+  appwiz: () => [path.join(SYS(), 'control.exe'), ['appwiz.cpl']],
+  powercfg: () => [path.join(SYS(), 'control.exe'), ['powercfg.cpl']],
+  resmon: () => [path.join(SYS(), 'resmon.exe'), []],
+  msinfo: () => [path.join(SYS(), 'msinfo32.exe'), []],
+  powershell: () => [path.join(SYS(), 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoExit']],
+  cmd: () => [path.join(SYS(), 'cmd.exe'), ['/k']],
+};
+function launchTool(what) {
+  const t = TOOLS[what];
+  if (!t) return;
+  const [exe, args] = t();
+  try { spawn(exe, args, { detached: true, stdio: 'ignore' }).unref(); } catch (e) { console.warn('tool', what, e.message); }
+}
+// Restart / shut down this PC. Fixed commands only.
+function power(action) {
+  const shutdownExe = path.join(SYS(), 'shutdown.exe');
+  const args = action === 'restart' ? ['/r', '/t', '5', '/c', 'NovaDesk: restarting for remote support']
+    : action === 'shutdown' ? ['/s', '/t', '5', '/c', 'NovaDesk: shutting down'] : null;
+  if (!args) return;
+  try { spawn(shutdownExe, args, { detached: true, stdio: 'ignore', windowsHide: true }).unref(); } catch (e) { console.warn('power', e.message); }
+}
+
 function pipeName() {
   const user = String(os.userInfo().username || 'user').replace(/[^\w.-]/g, '_');
   return `\\\\.\\pipe\\novadesk-input-${user}`;
@@ -123,6 +158,8 @@ function run(app) {
           try {
             const op = JSON.parse(line);
             if (op?.o === 'update') silentUpdate(app);
+            else if (op?.o === 'tool') launchTool(String(op.what));
+            else if (op?.o === 'power') power(String(op.action));
             else raw.apply(input, op);
           } catch { /* ignore bad line */ }
         }
@@ -136,4 +173,4 @@ function run(app) {
   tryOpen();
 }
 
-module.exports = { run, pipeName };
+module.exports = { run, pipeName, TOOLS };

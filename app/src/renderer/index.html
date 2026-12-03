@@ -217,6 +217,19 @@
           <button id="tbSend" class="tb-btn" title="Send files (or drag them onto the screen)"><i data-icon="upload"></i></button>
           <input id="filePick" type="file" multiple hidden>
           <button id="tbWipe" class="tb-btn" title="Delete the files I sent to this PC"><i data-icon="trash"></i></button>
+          <div class="tools-wrap">
+            <button id="tbTools" class="tb-btn labeled" title="Open tools on the other PC, restart"><i data-icon="wrench"></i><span>Tools</span></button>
+            <div id="toolsMenu" class="tools-menu hidden">
+              <div class="tools-head">Open on the other PC <span class="muted">· as admin</span></div>
+              <div id="toolsGrid" class="tools-grid"></div>
+              <div class="tools-head">Power</div>
+              <div class="tools-power">
+                <button id="pwrRestart" class="tool-item power"><i data-icon="restart"></i><span>Restart</span></button>
+                <button id="pwrShutdown" class="tool-item power danger"><i data-icon="power"></i><span>Shut down</span></button>
+              </div>
+              <div class="tools-note muted">After a restart, NovaDesk opens on that PC once someone is logged in, and you're reconnected automatically.</div>
+            </div>
+          </div>
           <button id="tbTask" class="tb-btn" title="Task Manager (Ctrl+Shift+Esc)"><i data-icon="activity"></i></button>
           <button id="tbWin" class="tb-btn" title="Windows key"><i data-icon="windows"></i></button>
           <button id="tbMute" class="tb-btn labeled" title="Turn the other PC's sound on or off"><i data-icon="speaker"></i><span id="tbMuteText">Sound on</span></button>

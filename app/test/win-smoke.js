@@ -50,6 +50,25 @@ const { execFileSync } = require('child_process');
     console.log('session boost: OK');
   }
 
+  // 1d. Tools menu: every tool exists on Windows; one-time startup entry for restart+reconnect
+  {
+    const { TOOLS } = require('../src/helper');
+    const missing = [];
+    for (const [name, get] of Object.entries(TOOLS)) {
+      const [exe, args] = get();
+      if (!fs.existsSync(exe)) missing.push(name + ' (' + exe + ')');
+      for (const a of args) if (/\.msc$/i.test(a) && !fs.existsSync(a)) missing.push(name + ' (' + a + ')');
+    }
+    console.log('tools checked:', Object.keys(TOOLS).length, 'missing:', missing);
+    assert.deepStrictEqual(missing, [], 'some tools are missing');
+    const key = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce';
+    execFileSync('reg', ['add', key, '/v', 'NovaDeskResumeTest', '/t', 'REG_SZ', '/d', '"C:\\x.exe" --hidden', '/f']);
+    const q = execFileSync('reg', ['query', key, '/v', 'NovaDeskResumeTest'], { encoding: 'utf8' });
+    assert(/--hidden/.test(q), 'RunOnce entry not written');
+    execFileSync('reg', ['delete', key, '/v', 'NovaDeskResumeTest', '/f']);
+    console.log('tools + restart startup entry: OK');
+  }
+
   // 2. Files: expand / read / write round trip.
   const files = require('../src/files');
   const src = fs.mkdtempSync(path.join(os.tmpdir(), 'nd-src-'));

@@ -295,6 +295,50 @@ app.whenReady().then(() => {
     layoutTabs();
   });
   ipcMain.handle('tabs:self', (e) => tabOf(e.sender) || null);
+  // ---- remote-support tools + restart (Windows)
+  ipcMain.handle('tools:run', (_e, what) => {
+    if (process.platform !== 'win32') return { ok: false, error: 'windows-only' };
+    const { TOOLS } = require('./helper');
+    if (!TOOLS[what]) return { ok: false, error: 'unknown' };
+    if (input.helperOp({ o: 'tool', what })) return { ok: true, admin: true };
+    // no admin helper (portable build): open it normally; admin tools then show a UAC prompt on that PC
+    const [exe, args] = TOOLS[what]();
+    try { require('child_process').spawn(exe, args, { detached: true, stdio: 'ignore' }).unref(); return { ok: true, admin: false }; }
+    catch (e) { return { ok: false, error: e.message }; }
+  });
+  ipcMain.handle('system:power', (_e, action, resumePeer) => {
+    if (process.platform !== 'win32') return { ok: false, error: 'windows-only' };
+    if (!['restart', 'shutdown'].includes(action)) return { ok: false, error: 'unknown' };
+    if (action === 'restart' && /^\d{9}$/.test(String(resumePeer || ''))) {
+      // One-time pass: the technician who restarted this PC may reconnect within 10 minutes without a new Accept.
+      fs.writeFileSync(path.join(app.getPath('userData'), 'resume.json'), JSON.stringify({ peer: String(resumePeer), until: Date.now() + 10 * 60 * 1000 }));
+      // Start NovaDesk once after the restart (RunOnce removes itself), hidden in the tray.
+      const cmd = `"${process.execPath}" --hidden`;
+      require('child_process').execFile('reg', ['add', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce', '/v', 'NovaDeskResume', '/t', 'REG_SZ', '/d', cmd, '/f'], { windowsHide: true }, () => {});
+    }
+    // through the admin helper when possible; shutdown.exe also works for a normal user on their own PC
+    setTimeout(() => {
+      if (!input.helperOp({ o: 'power', action })) {
+        const sd = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'shutdown.exe');
+        require('child_process').spawn(sd, action === 'restart' ? ['/r', '/t', '5'] : ['/s', '/t', '5'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+      }
+    }, 800);
+    return { ok: true };
+  });
+  // After a NovaDesk restart: who may reconnect without Accept (read once, then gone).
+  let resume = null;
+  try {
+    const f = path.join(app.getPath('userData'), 'resume.json');
+    resume = JSON.parse(fs.readFileSync(f, 'utf8'));
+    fs.rmSync(f, { force: true });
+    if (!(resume?.until > Date.now())) resume = null;
+  } catch { resume = null; }
+  ipcMain.handle('resume:take', (_e, peer) => {
+    const ok = !!resume && resume.peer === String(peer) && resume.until > Date.now();
+    if (ok) resume = null; // single use
+    return ok;
+  });
+
   ipcMain.on('session:active', (e, on) => {
     if (on) busySessions.add(e.sender.id); else busySessions.delete(e.sender.id);
     updateBoost();

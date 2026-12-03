@@ -202,6 +202,10 @@ function connectServer() {
       queryPresence();
     } else if (m.type === 'presence') {
       presence = m.online || {};
+      if (TAB && waitingFor) {
+        if (!presence[waitingFor.id]) waitingFor.seenOffline = true;
+        else if (waitingFor.seenOffline) resumeAfterRestart(); // gone and back = restarted
+      }
       renderSessions();
     } else if (m.type === 'error' && m.error === 'bad-tab') {
       window.nova.closeTab(null, 'Could not open the session. Try again.');
@@ -236,6 +240,7 @@ async function onSignal(from, d) {
       fast: Array.isArray(d.caps) && d.caps.includes('fast') && FastVideo.supported(),
       perm: { input: true, clipboard: true } }; // always full access
     S.timer = setTimeout(() => { if (S?.stage === 'auth') endSession(); }, 90000);
+    S.resume = window.nova.takeResume(String(from).split('#')[0]);
     return signal(from, { kind: 'challenge', nonce: S.nonce });
   }
   if (!S || S.peer !== from) return;
@@ -249,6 +254,7 @@ async function onSignal(from, d) {
         signal(from, { kind: 'auth-fail', reason: 'wrong-password' });
         return endSession(null, false);
       }
+      if (await S.resume) return startHosting(); // same technician, right after the restart they started
       S.stage = 'ask';
       signal(from, { kind: 'waiting' });
       return askUser();
@@ -1279,6 +1285,78 @@ function renderOnline() {
   }));
 }
 
+// ---------------------------------------------------------------- tools menu + restart (viewer)
+const TOOL_NAMES = {
+  taskmgr: 'Task Manager', services: 'Services', devmgmt: 'Device Manager', diskmgmt: 'Disk Management', eventvwr: 'Event Viewer',
+  regedit: 'Registry Editor', msconfig: 'System Configuration', control: 'Control Panel', appwiz: 'Programs and Features',
+  powercfg: 'Power Options', resmon: 'Resource Monitor', msinfo: 'System Information', powershell: 'PowerShell', cmd: 'Command Prompt',
+};
+const TOOL_ICONS = {
+  taskmgr: 'activity', services: 'services', devmgmt: 'cpu', diskmgmt: 'disk', eventvwr: 'alert', regedit: 'folder', msconfig: 'settings',
+  control: 'settings', appwiz: 'files', powercfg: 'power', resmon: 'activity', msinfo: 'monitor', powershell: 'terminal', cmd: 'terminal',
+};
+function initTools() {
+  const menu = $('toolsMenu');
+  const grid = $('toolsGrid');
+  grid.replaceChildren(...Object.keys(TOOL_NAMES).map((k) => {
+    const b = document.createElement('button');
+    b.className = 'tool-item';
+    b.innerHTML = icon(TOOL_ICONS[k]) + `<span>${esc(TOOL_NAMES[k])}</span>`;
+    b.onclick = () => { if (S?.role === 'viewer') sendCtl({ t: 'tool', what: k }); closeTools(); };
+    return b;
+  }));
+  const closeTools = () => { menu.classList.add('hidden'); $('tbTools').classList.remove('on'); $('stage').focus(); };
+  $('tbTools').onclick = (e) => { e.stopPropagation(); const show = menu.classList.contains('hidden'); menu.classList.toggle('hidden', !show); $('tbTools').classList.toggle('on', show); resetConfirm(); };
+  document.addEventListener('click', (e) => { if (!menu.contains(e.target) && e.target !== $('tbTools')) closeTools(); });
+  // Restart / shut down need a second click, so a slip of the mouse doesn't reboot someone's PC
+  let armed = null, armTimer = null;
+  const resetConfirm = () => { armed = null; clearTimeout(armTimer); for (const id of ['pwrRestart', 'pwrShutdown']) $(id).classList.remove('armed'); $('pwrRestart').querySelector('span').textContent = 'Restart'; $('pwrShutdown').querySelector('span').textContent = 'Shut down'; };
+  const arm = (id, action, label) => {
+    if (armed !== action) {
+      resetConfirm();
+      armed = action;
+      $(id).classList.add('armed');
+      $(id).querySelector('span').textContent = label;
+      armTimer = setTimeout(resetConfirm, 4000);
+      return;
+    }
+    resetConfirm();
+    closeTools();
+    if (!S || S.role !== 'viewer') return;
+    if (action === 'restart') S.expectRestart = true;
+    sendCtl({ t: 'power', action });
+  };
+  $('pwrRestart').onclick = (e) => { e.stopPropagation(); arm('pwrRestart', 'restart', 'Click again to restart'); };
+  $('pwrShutdown').onclick = (e) => { e.stopPropagation(); arm('pwrShutdown', 'shutdown', 'Click again to shut down'); };
+}
+
+// The other PC is restarting: keep this tab, wait for it to come back online, then reconnect.
+let waitingFor = null;
+function waitForRestart(id, name) {
+  waitingFor = { id: String(id).split('#')[0], name, since: Date.now() };
+  $('viewerOverlay').classList.remove('hidden');
+  $('pwBox').classList.add('hidden');
+  $('connectingBox').classList.remove('hidden');
+  $('pwUnattended').classList.add('hidden');
+  setViewerMsg(`${name || 'The other PC'} is restarting… NovaDesk reconnects when it's back.`);
+  $('stats').textContent = 'restarting';
+  window.nova.updateTab({ state: 'connecting' });
+  const tick = () => {
+    if (!waitingFor) return;
+    const mins = (Date.now() - waitingFor.since) / 60000;
+    if (mins > 10) { const n = waitingFor.name; waitingFor = null; window.nova.closeTab(null, `${n || 'The other PC'} didn't come back within 10 minutes. Is someone logged in?`); return; }
+    if (ws?.readyState === 1) ws.send(JSON.stringify({ type: 'presence', ids: [waitingFor.id] }));
+    setTimeout(tick, 3000);
+  };
+  setTimeout(tick, 3000);
+}
+function resumeAfterRestart() {
+  const id = waitingFor.id;
+  waitingFor = null;
+  $('pwUnattended').classList.remove('hidden');
+  setTimeout(() => connectTo(id), 4000); // let NovaDesk finish starting on the other side
+}
+
 // ---------------------------------------------------------------- control channel
 function sendCtl(obj) { if (S?.ctl?.readyState === 'open') S.ctl.send(JSON.stringify(obj)); }
 function onCtl(raw) {
@@ -1298,6 +1376,18 @@ function onCtl(raw) {
   else if (m.t === 'enc' && S?.role === 'viewer') S.remoteEnc = { gpu: !!m.gpu, impl: String(m.impl || '').slice(0, 60), limit: String(m.limit || 'none').slice(0, 20), encMs: Number.isFinite(m.encMs) ? m.encMs : null };
   else if (m.t === 'chat' && S && typeof m.text === 'string') addChat(m.text.slice(0, 2000), false);
   else if (m.t === 'cursor' && S?.role === 'viewer' && CURSORS.has(m.v)) $('stage').style.cursor = m.v;
+  // Remote-support tools and restart (host runs them; viewer gets the result)
+  else if (m.t === 'tool' && S?.role === 'host') {
+    window.nova.runTool(String(m.what)).then((r) => sendCtl({ t: 'tool-ok', what: m.what, ...r }));
+  } else if (m.t === 'tool-ok' && S?.role === 'viewer') {
+    const name = TOOL_NAMES[m.what] || m.what;
+    toast(m.ok ? `Opened ${name}${m.admin ? ' as admin' : ''} on ${S.peerName || 'the other PC'}` : `Couldn't open ${name}`, m.ok ? 'ok' : 'bad');
+  } else if (m.t === 'power' && S?.role === 'host') {
+    window.nova.power(String(m.action), m.action === 'restart' ? String(S.peer).split('#')[0] : null).then((r) => sendCtl({ t: 'power-ok', action: m.action, ...r }));
+  } else if (m.t === 'power-ok' && S?.role === 'viewer') {
+    if (!m.ok) { S.expectRestart = false; toast("The other PC couldn't " + (m.action === 'restart' ? 'restart' : 'shut down'), 'bad'); }
+    else toast(m.action === 'restart' ? 'Restarting. NovaDesk reconnects when it\'s back.' : 'Shutting down the other PC', 'ok');
+  }
   // The other side asks us to auto-delete files it sent, if the session drops (set when it connects).
   else if (m.t === 'autowipe' && S) S.autoWipe = Math.min(Math.max(0, Number(m.seconds) || 0), 3600);
   // ...or to wipe them right now.
@@ -1430,6 +1520,7 @@ function endSession(message, notifyPeer = true) {
     if (s.autoWipe > 0) window.nova.files.wipe(s.autoWipe).then((r) => { if (r.deleted) console.log('[files] auto-wiped', r.deleted, 'received item(s)'); });
   }
   window.nova.files.clearLog();
+  if (TAB && s.role === 'viewer' && s.expectRestart) { waitForRestart(s.peer, s.peerName); return; }
   if (TAB) { window.nova.closeTab(null, message || ''); return; }
   $('video').srcObject = null;
   $('askDlg').classList.add('hidden');
@@ -1671,6 +1762,7 @@ async function init() {
   });
 
   initChat();
+  initTools();
   initViewerInput();
   initDropAndPick();
   connectServer();
