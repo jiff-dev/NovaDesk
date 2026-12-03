@@ -37,7 +37,6 @@
         </div>
         <div class="pw-box">
           <div class="tiny muted"><i data-icon="shield"></i> Someone connecting asks you first — you Accept or Deny.</div>
-          <div id="unattendedNote" class="tiny muted hidden"><i data-icon="lock"></i> Unattended password is set (Settings).</div>
         </div>
         <div id="inputNote" class="tiny warn hidden">This PC can be viewed but not controlled.</div>
       </section>
@@ -139,11 +138,7 @@
 
         <div class="panel">
           <h3>Security</h3>
-          <div class="field">
-            <label for="setPerm">Unattended access password</label>
-            <input id="setPerm" type="password" autocomplete="new-password" placeholder="Not set">
-            <span class="hint">Always works, so you can get into this PC when nobody is there to accept. At least 8 characters. Leave empty to turn off.</span>
-          </div>
+          <p class="hint"><i data-icon="shield"></i> Nobody gets in without you clicking Accept.</p>
           <p class="hint"><i data-icon="shield"></i> Remote control always pauses while someone at this PC uses the mouse.</p>
         </div>
 
@@ -255,7 +250,6 @@
             <div class="ring"><i data-icon="monitor"></i></div>
             <div id="viewerMsg">Connecting…</div>
             <div class="connecting-actions">
-              <button id="pwUnattended" class="btn ghost sm">Use password</button>
               <button id="cancelBtn" class="btn ghost sm">Cancel</button>
             </div>
           </div>

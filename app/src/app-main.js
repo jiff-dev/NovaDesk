@@ -142,20 +142,41 @@ function activateTab(id) {
   sendTabs();
   updateKeyboardCapture();
 }
+// One session tab is kept ready in the background (page loaded, already on the ID server),
+// so opening a session shows up instantly instead of after a few seconds.
+let spare = null;
+const newView = () => {
+  const view = new WebContentsView({
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false },
+  });
+  view.setBackgroundColor('#0d0f14');
+  return view;
+};
+function makeSpare() {
+  if (spare || !win || win.isDestroyed()) return;
+  spare = newView();
+  spare.webContents.loadFile(path.join(__dirname, 'renderer', 'index.html'), { query: { tab: 'spare' } });
+  spare.webContents.on('render-process-gone', () => { spare = null; setTimeout(makeSpare, 2000); });
+}
 function openTab(peer) {
   peer = String(peer).replace(/\D/g, '');
   if (!/^\d{9}$/.test(peer)) return;
   for (const [id, t] of tabs) if (t.peer === peer) return activateTab(id);
   const id = 't' + (++tabSeq);
-  const view = new WebContentsView({
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false },
-  });
-  view.setBackgroundColor('#0d0f14');
+  let view;
+  if (spare && !spare.webContents.isLoading()) {
+    view = spare;
+    spare = null;
+    view.webContents.send('tabs:assign', peer);
+  } else {
+    view = newView();
+    view.webContents.loadFile(path.join(__dirname, 'renderer', 'index.html'), { query: { tab: id, peer } });
+  }
   win.contentView.addChildView(view);
   tabs.set(id, { view, peer, title: peer.replace(/(\d{3})(?=\d)/g, '$1 '), state: 'connecting', fullscreen: false });
-  view.webContents.loadFile(path.join(__dirname, 'renderer', 'index.html'), { query: { tab: id, peer } });
   view.webContents.on('render-process-gone', () => closeTab(id, 'The session tab crashed.'));
   activateTab(id);
+  setTimeout(makeSpare, 1500); // get the next one ready
 }
 function closeTab(id, message) {
   const t = tabs.get(id);
@@ -398,6 +419,7 @@ app.whenReady().then(() => {
 
   createWindow();
   createTray();
+  win.webContents.once('did-finish-load', () => setTimeout(makeSpare, 2000));
   setupUpdater();
   if (process.platform === 'win32') input.startHelper();
   // Don't start with Windows (and remove the startup entry older versions added).

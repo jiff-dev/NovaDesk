@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld('nova', {
   onTabs: (cb) => ipcRenderer.on('tabs:list', (_e, v) => cb(v)),
   onTabFullscreen: (cb) => ipcRenderer.on('tabs:fullscreen', (_e, v) => cb(v)),
   onTabEnd: (cb) => ipcRenderer.on('tabs:end', () => cb()),
+  onTabAssign: (cb) => ipcRenderer.on('tabs:assign', (_e, peer) => cb(peer)),
   keyboardCapture: (on) => ipcRenderer.send('kbd:capture', on),
   sessionActive: (on) => ipcRenderer.send('session:active', on),
   runTool: (what) => ipcRenderer.invoke('tools:run', what),

@@ -6,7 +6,7 @@ const fmtId = (id) => String(id || '').split('#')[0].replace(/\D/g, '').replace(
 // Tab mode: this page runs one remote session inside a tab (see app-main.js openTab).
 const PARAMS = new URLSearchParams(location.search);
 const TAB = PARAMS.get('tab');
-const TAB_PEER = PARAMS.get('peer');
+let TAB_PEER = PARAMS.get('peer'); // empty for the pre-loaded spare tab until it's assigned
 const cleanId = (s) => String(s || '').replace(/\D/g, '');
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 const randHex = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
@@ -192,7 +192,7 @@ function connectServer() {
     if (m.type === 'registered') {
       if (TAB) {
         myId = m.id.split('#')[0];
-        if (!S && !tabStarted) { tabStarted = true; connectTo(TAB_PEER); }
+        if (TAB_PEER && !S && !tabStarted) { tabStarted = true; connectTo(TAB_PEER); }
         return;
       }
       myId = m.id;
@@ -247,14 +247,9 @@ async function onSignal(from, d) {
 
   if (S.role === 'host') {
     if (d.kind === 'auth' && S.stage === 'auth') {
-      if (Date.now() < failed.until) { signal(from, { kind: 'auth-fail', reason: 'locked' }); return endSession(null, false); }
-      if (d.mac) {
-        if (cfg.permanentPassword && (await hmac(cfg.permanentPassword, S.nonce)) === d.mac) return startHosting();
-        if (++failed.count >= 5) { failed.until = Date.now() + 60000; failed.count = 0; }
-        signal(from, { kind: 'auth-fail', reason: 'wrong-password' });
-        return endSession(null, false);
-      }
-      if (await S.resume) return startHosting(); // same technician, right after the restart they started
+      // No passwords: the only ways in are the technician returning right after a restart they
+      // started (one-time pass), or the person at this PC clicking Accept.
+      if (await S.resume) return startHosting();
       S.stage = 'ask';
       signal(from, { kind: 'waiting' });
       return askUser();
@@ -268,7 +263,7 @@ async function onSignal(from, d) {
 
   if (S.role === 'viewer') {
     if (d.kind === 'busy') return endSession('That desk is already in a session.');
-    if (d.kind === 'challenge') { clearTimeout(S.timer); S.nonce = d.nonce; return S.password != null ? sendAuth(S.password) : (S.usePassword ? showPasswordPrompt() : sendAuth(null)); }
+    if (d.kind === 'challenge') { clearTimeout(S.timer); S.nonce = d.nonce; return sendAuth(null); } // no passwords: just ask to be let in
     if (d.kind === 'waiting') return setViewerMsg('Waiting for the remote user to accept…');
     if (d.kind === 'auth-fail') {
       if (d.reason === 'wrong-password') {
@@ -1337,7 +1332,6 @@ function waitForRestart(id, name) {
   $('viewerOverlay').classList.remove('hidden');
   $('pwBox').classList.add('hidden');
   $('connectingBox').classList.remove('hidden');
-  $('pwUnattended').classList.add('hidden');
   setViewerMsg(`${name || 'The other PC'} is restarting… NovaDesk reconnects when it's back.`);
   $('stats').textContent = 'restarting';
   window.nova.updateTab({ state: 'connecting' });
@@ -1353,7 +1347,6 @@ function waitForRestart(id, name) {
 function resumeAfterRestart() {
   const id = waitingFor.id;
   waitingFor = null;
-  $('pwUnattended').classList.remove('hidden');
   setTimeout(() => connectTo(id), 4000); // let NovaDesk finish starting on the other side
 }
 
@@ -1560,7 +1553,6 @@ async function fillSettings() {
   $('setAutoWipeMin').value = String(store.get('autoWipeSec', 120));
   $('setServer').value = cfg.serverUrl;
   $('setIce').value = JSON.stringify(cfg.iceServers, null, 2);
-  $('setPerm').value = cfg.permanentPassword || '';
   $('settingsMsg').textContent = '';
   const displays = await window.nova.listDisplays();
   $('setMonitor').replaceChildren(...displays.map((d) => Object.assign(document.createElement('option'), { value: d.id, textContent: d.label })));
@@ -1573,12 +1565,10 @@ async function saveSettings() {
   catch { return ($('settingsMsg').textContent = 'STUN/TURN list must be a JSON array.'); }
   const url = $('setServer').value.trim();
   if (!/^wss?:\/\/.+/.test(url)) return ($('settingsMsg').textContent = 'ID server must start with ws:// or wss://');
-  const perm = $('setPerm').value;
-  if (perm && perm.length < 8) return ($('settingsMsg').textContent = 'Unattended password needs at least 8 characters.');
   const serverChanged = url !== cfg.serverUrl;
   cfg = await window.nova.setConfig({
     alias: $('setAlias').value.trim().slice(0, 40), serverUrl: url, iceServers: ice,
-    permanentPassword: perm || null,
+    permanentPassword: null, // passwords are gone: Accept is the only way in
   });
   store.set('engine', $('setEngine').value === 'classic' ? 'classic' : 'fast');
   store.set('autoWipe', $('setAutoWipe').checked);
@@ -1592,7 +1582,6 @@ async function saveSettings() {
 }
 function renderDesk() {
   $('deskName').textContent = cfg.alias || '';
-  $('unattendedNote').classList.toggle('hidden', !cfg.permanentPassword);
 }
 
 // ---------------------------------------------------------------- updates
@@ -1658,6 +1647,23 @@ async function init() {
   if (mon && !TAB) window.nova.selectDisplay(mon);
   if (TAB) {
     document.body.classList.add('tab-mode');
+    // Show "Connecting…" right away, before the page has even reached the ID server
+    const showConnecting = (peer) => {
+      $('tbName').textContent = 'Remote desk';
+      $('tbId').textContent = fmtId(peer);
+      $('stats').textContent = 'connecting';
+      $('pwBox').classList.add('hidden');
+      $('connectingBox').classList.remove('hidden');
+      $('viewerOverlay').classList.remove('hidden');
+      setViewerMsg('Connecting to ' + fmtId(peer) + '…');
+      showView('viewer');
+    };
+    if (TAB_PEER) showConnecting(TAB_PEER);
+    window.nova.onTabAssign((peer) => {
+      TAB_PEER = String(peer);
+      showConnecting(TAB_PEER);
+      if (myId && !S && !tabStarted) { tabStarted = true; connectTo(TAB_PEER); }
+    });
     window.nova.onTabFullscreen((on) => document.body.classList.toggle('fullscreen', on));
     window.nova.onTabEnd(() => { if (S) endSession(); else window.nova.closeTab(null, ''); });
   } else {
@@ -1700,7 +1706,6 @@ async function init() {
   });
   $('pwAsk').onclick = () => { if (S?.role === 'viewer') { S.password = null; sendAuth(null); } };
   $('pwCancel').onclick = () => { if (S?.role === 'viewer') { const id = S.peer; endSession(null, false); connectTo(id); } };
-  $('pwUnattended').onclick = () => { if (S?.role === 'viewer') { const id = S.peer; endSession(null, false); connectTo(id, { usePassword: true }); } };
   $('cancelBtn').onclick = () => endSession();
 
   // viewer toolbar
