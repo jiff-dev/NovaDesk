@@ -430,6 +430,20 @@ async function pickCodecs(width, height) {
   return [...caps].sort((a, b) => rank(a) - rank(b));
 }
 
+// Viewer: say once per session when the other PC has no GPU video encoder.
+function warnCpuEncode(gpu, capped) {
+  if (gpu || !S || S.cpuWarned) return;
+  S.cpuWarned = true;
+  toast(`${S.peerName || 'The other PC'} is encoding on its CPU: no GPU video encoder found (graphics driver missing or being installed?). Expect lower fps${capped ? '; Ultra is limited to 60 fps' : ''}.`, 'bad');
+}
+// Fast mode: the encoder was (re)configured. Without a GPU encoder, Ultra is capped at 60 fps:
+// capture at 60 too, and tell the viewer once why it isn't 120.
+function onEncoderConfig(sess, st) {
+  if (S !== sess) return;
+  if (st.cpuCapped) sess.videoTrack?.applyConstraints({ frameRate: { ideal: 60, max: 60 } }).catch(() => {});
+  sendCtl({ t: 'encinfo', gpu: st.gpu, codec: st.codec, capped: st.cpuCapped });
+}
+
 // Fast mode on a PC without a usable GPU encoder: capture a bit smaller when the CPU can't keep up.
 async function scaleCapture(sess, k) {
   const track = sess.videoTrack;
@@ -467,7 +481,7 @@ async function startHosting() {
     const vch = pc.createDataChannel('video', { ordered: true });
     vch.binaryType = 'arraybuffer';
     const sess = S;
-    vch.onopen = () => { if (S === sess) sess.fastVideo = FastVideo.startSender(sess.videoTrack, vch, { quality: sess.quality || DEFAULT_QUALITY, onScale: (k) => scaleCapture(sess, k) }); };
+    vch.onopen = () => { if (S === sess) sess.fastVideo = FastVideo.startSender(sess.videoTrack, vch, { quality: sess.quality || DEFAULT_QUALITY, onScale: (k) => scaleCapture(sess, k), onConfig: (st) => onEncoderConfig(sess, st) }); };
     S.videoChannel = vch;
   } else {
     const vt = pc.addTransceiver(vtrack, { direction: 'sendonly', streams: [stream] });
@@ -1054,7 +1068,7 @@ async function switchMonitor(id) {
     if (sess.fast) {
       sess.fastVideo?.stop();
       sess.videoTrack = nt;
-      sess.fastVideo = FastVideo.startSender(nt, sess.videoChannel, { quality: sess.quality || DEFAULT_QUALITY, onScale: (k) => scaleCapture(sess, k) });
+      sess.fastVideo = FastVideo.startSender(nt, sess.videoChannel, { quality: sess.quality || DEFAULT_QUALITY, onScale: (k) => scaleCapture(sess, k), onConfig: (st) => onEncoderConfig(sess, st) });
     } else {
       await sess.videoSender.replaceTrack(nt);
       sess.videoTrack = nt;
@@ -1370,9 +1384,13 @@ function onCtl(raw) {
   else if (m.t === 'kf' && S?.role === 'host') S.fastVideo?.forceKey();
   else if (m.t === 'sound' && S?.role === 'host') { if (S.audioSender?.track) S.audioSender.track.enabled = !!m.v; }
   else if (m.t === 'monitors' && S?.role === 'viewer') renderMonitors(m.list, m.current);
-  else if (m.t === 'enc' && S?.role === 'viewer') S.remoteEnc = { gpu: !!m.gpu, impl: String(m.impl || '').slice(0, 60), limit: String(m.limit || 'none').slice(0, 20), encMs: Number.isFinite(m.encMs) ? m.encMs : null };
+  else if (m.t === 'enc' && S?.role === 'viewer') {
+    S.remoteEnc = { gpu: !!m.gpu, impl: String(m.impl || '').slice(0, 60), limit: String(m.limit || 'none').slice(0, 20), encMs: Number.isFinite(m.encMs) ? m.encMs : null };
+    warnCpuEncode(!!m.gpu, !!m.capped);
+  }
   else if (m.t === 'chat' && S && typeof m.text === 'string') addChat(m.text.slice(0, 2000), false);
   else if (m.t === 'cursor' && S?.role === 'viewer' && CURSORS.has(m.v)) $('stage').style.cursor = m.v;
+  else if (m.t === 'encinfo' && S?.role === 'viewer') warnCpuEncode(!!m.gpu, !!m.capped);
   // Remote-support tools and restart (host runs them; viewer gets the result)
   else if (m.t === 'tool' && S?.role === 'host') {
     window.nova.runTool(String(m.what)).then((r) => sendCtl({ t: 'tool-ok', what: m.what, ...r }));
@@ -1447,7 +1465,7 @@ function startStats() {
       const f = sess.fastVideo.stats;
       fps = f.frames; bytes = (sess.fastBytes = (sess.fastBytes || 0) + f.sentBytes); w = f.width; h = f.height;
       codec = f.codec.startsWith('avc') ? 'H264' : f.codec.startsWith('vp09') ? 'VP9' : f.codec.toUpperCase();
-      enc = { gpu: f.gpu, impl: `NovaDesk Fast · ${f.codec}${f.scale < 1 ? ` · ${Math.round(f.scale * 100)}% size (CPU busy)` : ''}`, encMs: Math.round(f.encMs), limit: f.droppedNet > 2 ? 'bandwidth' : f.droppedEnc > 2 ? 'cpu' : 'none' };
+      enc = { capped: !!f.cpuCapped, gpu: f.gpu, impl: `NovaDesk Fast · ${f.codec}${f.scale < 1 ? ` · ${Math.round(f.scale * 100)}% size (CPU busy)` : ''}`, encMs: Math.round(f.encMs), limit: f.droppedNet > 2 ? 'bandwidth' : f.droppedEnc > 2 ? 'cpu' : 'none' };
       f.frames = 0; f.sentBytes = 0; f.droppedNet = 0; f.droppedEnc = 0;
     }
     if (sess.fastRx) {

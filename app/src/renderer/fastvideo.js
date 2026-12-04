@@ -103,8 +103,19 @@ const FastVideo = (() => {
 
     async function configure(w, h) {
       const p = PRESETS[st.quality] || PRESETS.smooth;
-      const bitrate = bitrateFor(w, h, p.fps, p.bpp);
-      const pick = await pickEncoder(w, h, p.fps, bitrate);
+      let fps = p.fps;
+      let bitrate = bitrateFor(w, h, fps, p.bpp);
+      let pick = await pickEncoder(w, h, fps, bitrate);
+      // No GPU encoder (e.g. graphics driver missing or being reinstalled): 120 fps on the CPU only
+      // makes things worse, so cap at 60.
+      st.cpuCapped = false;
+      if (pick && !pick.gpu && fps > 60) {
+        fps = 60;
+        bitrate = bitrateFor(w, h, fps, p.bpp);
+        pick = await pickEncoder(w, h, fps, bitrate);
+        st.cpuCapped = true;
+      }
+      st.fps = fps;
       if (!pick) throw new Error('no video encoder');
       try { encoder?.close(); } catch {}
       encoder = new VideoEncoder({
@@ -121,7 +132,7 @@ const FastVideo = (() => {
       encoder.configure(pick.config);
       Object.assign(st, { gpu: pick.gpu, codec: pick.config.codec, width: w, height: h, forceKey: true });
       // ~3 frames of data may wait in the channel; beyond that we skip frames instead of adding delay
-      maxBuffered = Math.max(512 * 1024, Math.round((bitrate / 8 / p.fps) * 3));
+      maxBuffered = Math.max(512 * 1024, Math.round((bitrate / 8 / fps) * 3));
       if (channel.readyState === 'open') channel.send(JSON.stringify({ t: 'cfg', codec: pick.config.codec, w, h }));
       onConfig?.(st);
     }
@@ -208,7 +219,8 @@ const FastVideo = (() => {
           const t0 = started.get(frame.timestamp);
           if (t0 != null) { st.decMs = st.decMs * 0.8 + (performance.now() - t0) * 0.2; started.delete(frame.timestamp); }
           const w = frame.displayWidth, h = frame.displayHeight;
-          if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; st.width = w; st.height = h; onResize?.(w, h); }
+          st.width = w; st.height = h; // always (the canvas may already have this size from before)
+          if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; onResize?.(w, h); }
           ctx.drawImage(frame, 0, 0); // shown at the next screen refresh, no queue
           frame.close();
           st.frames++;
