@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=1280">
   <title>NovaDesk · Free Remote Desktop for Windows (AnyDesk alternative)</title>
-  <meta name="description" content="NovaDesk is a free, fast remote desktop app for Windows 10 and 11. Control any PC from anywhere at up to 120 fps, drag and drop files, copy and paste between PCs. No account needed.">
+  <meta name="description" content="NovaDesk is a free, fast remote support and remote desktop app for Windows 10 and 11, built for PC techs and IT support. Control any PC at up to 120 fps, drag and drop files, copy and paste between PCs. No account needed.">
   <meta property="og:title" content="NovaDesk · Fast remote desktop">
   <meta property="og:description" content="Control any Windows PC from anywhere. Smooth 60–120 fps, file drag and drop, encrypted.">
   <link rel="canonical" href="https://novadesk.download/">
@@ -25,7 +25,7 @@
     "name": "NovaDesk",
     "operatingSystem": "Windows 10, Windows 11",
     "applicationCategory": "UtilitiesApplication",
-    "description": "Free, fast remote desktop for Windows. Control any PC at up to 120 fps, drag and drop files, copy and paste between PCs, chat, multiple monitors.",
+    "description": "Free, fast remote support and remote desktop for Windows, built for PC techs and IT teams. Control any PC at up to 120 fps, drag and drop files, copy and paste between PCs, chat, multiple monitors.",
     "url": "https://novadesk.download/",
     "downloadUrl": "https://novadesk.download/download",
     "image": "https://novadesk.download/assets/icon-512.png",
@@ -261,7 +261,7 @@
     <div class="wrap">
       <span class="pill"><span class="live"></span><span id="livePill"><b id="liveNum">–</b> desks online right now</span><span class="muted" id="verPill"></span></span>
       <h1><span id="h1a">Your PC, from</span><br><span class="rot" id="rot"><span>anywhere.</span></span></h1>
-      <p class="lead">Fast, smooth remote desktop for Windows. See and control another PC at up to 120 fps, drag files across, and paste them like they were local. No account, no passwords.</p>
+      <p class="lead">Remote support for Windows, built for PC techs, tweakers and IT teams. Fix a client's PC at up to 120 fps, open admin tools in one click, and move files like they were local. No account, no passwords.</p>
       <div class="cta">
         <span class="halo"><a class="btn primary big mag burst" href="/download" id="dlMain">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
@@ -307,7 +307,7 @@
       <div class="sec-head reveal">
         <div class="eyebrow scramble">Features</div>
         <h2>Everything you need to <em>reach a PC.</em></h2>
-        <p>Built for people who fix PCs for a living: low delay, smooth video, admin tools, and files that just move.</p>
+        <p>Built for techs, tweakers and support teams who fix PCs for a living: low delay, smooth video, admin tools, and files that just move.</p>
       </div>
       <div class="grid">
         <div class="card reveal"><div class="ico"><svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></div><h3>Smooth 60–120 fps</h3><p>GPU video encoding, no buffering and a separate fast lane for the mouse. It feels like sitting at the PC.</p></div>
@@ -436,7 +436,7 @@
   <div class="wrap">
     <div class="final reveal">
       <h2>Ready when <em>you</em> are.</h2>
-      <p>Install on both PCs and connect in under a minute.</p>
+      <p>Install on your PC and your client's. Start helping in under a minute.</p>
       <span class="halo"><a class="btn primary big mag burst" href="/download">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
         Download for Windows
@@ -538,7 +538,7 @@
 
     const h1a = $('h1a');
     h1a.innerHTML = [...h1a.textContent].map((c, i) => c === ' ' ? ' ' : `<span class="ch" style="--i:${i}">${c}</span>`).join('');
-    const words = ['anywhere.', 'your couch.', 'school.', 'work.', 'another country.', 'the other room.'];
+    const words = ['anywhere.', 'the help desk.', 'the office.', 'your workshop.', 'another country.', 'the server room.'];
     let wi = 0;
     if (!calm) setInterval(() => {
       wi = (wi + 1) % words.length;
