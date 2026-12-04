@@ -1302,7 +1302,11 @@ function initTools() {
   }));
   const closeTools = () => { menu.classList.add('hidden'); $('tbTools').classList.remove('on'); $('stage').focus(); };
   $('tbTools').onclick = (e) => { e.stopPropagation(); const show = menu.classList.contains('hidden'); menu.classList.toggle('hidden', !show); $('tbTools').classList.toggle('on', show); resetConfirm(); };
-  document.addEventListener('click', (e) => { if (!menu.contains(e.target) && e.target !== $('tbTools')) closeTools(); });
+  // Only when the Tools menu is actually open; otherwise clicks elsewhere (e.g. the quality list) are left alone
+  document.addEventListener('click', (e) => {
+    if (menu.classList.contains('hidden')) return;
+    if (!menu.contains(e.target) && !$('tbTools').contains(e.target)) closeTools();
+  });
   // Restart / shut down need a second click, so a slip of the mouse doesn't reboot someone's PC
   let armed = null, armTimer = null;
   const resetConfirm = () => { armed = null; clearTimeout(armTimer); for (const id of ['pwrRestart', 'pwrShutdown']) $(id).classList.remove('armed'); $('pwrRestart').querySelector('span').textContent = 'Restart'; $('pwrShutdown').querySelector('span').textContent = 'Shut down'; };
