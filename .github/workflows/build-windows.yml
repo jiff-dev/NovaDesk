@@ -55,13 +55,6 @@ jobs:
       - name: Build installer and portable exe
         run: npx electron-builder --win nsis portable --x64 --publish never
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: NovaDesk-windows
-          path: |
-            app/dist/*.exe
-            app/dist/latest.yml
-
       # The release is what installed copies update from (through the ID server's /update feed).
       - name: Publish release
         uses: softprops/action-gh-release@v2
