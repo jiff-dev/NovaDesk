@@ -242,6 +242,8 @@ const httpServer = http.createServer((req, res) => {
   if (req.method === 'GET' || req.method === 'HEAD') {
     if (p === '/stats') return serveStats(url, res);
     if (p === '/health') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end(`NovaDesk ID server OK - ${online.size} online\n`); }
+    // Public live number for the website (just a count, nothing else)
+    if (p === '/api/live') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); return res.end(JSON.stringify({ online: [...online.keys()].filter((k) => !k.includes('#')).length })); }
     if (p === '/api/latest') return latestInfo(res).catch(() => { res.writeHead(503, { 'content-type': 'application/json' }); res.end('{}'); });
     if (p === '/' && serveStatic('index.html', res, req)) return;
     if ((p === '/robots.txt' || p === '/sitemap.xml') && serveStatic(p.slice(1), res, req)) return;
