@@ -1,0 +1,199 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: Inter; src: url(inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: JB; src: url(jetbrains-mono-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: #05060b; color: #eef0f6; font-family: Inter, sans-serif; -webkit-font-smoothing: antialiased; }
+.abs { position: absolute; }
+#sky { position: absolute; inset: 0; }
+.blob { position: absolute; border-radius: 50%; filter: blur(120px); mix-blend-mode: screen; }
+.scene { position: absolute; inset: 0; opacity: 0; }
+.grad { background: linear-gradient(110deg, #7aa2ff, #b37bff 45%, #f07bff 60%, #7aa2ff); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+#s1 { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+#logo { width: 260px; height: 260px; filter: drop-shadow(0 20px 60px rgba(106, 76, 255, .8)); }
+#ring { position: absolute; left: 50%; top: 50%; width: 300px; height: 300px; margin: -230px 0 0 -150px; border-radius: 50%; border: 3px solid rgba(160, 150, 255, .9); }
+#name { font-size: 130px; font-weight: 850; letter-spacing: -.045em; margin-top: 34px; display: flex; }
+#name span { display: inline-block; }
+#tag1 { font-size: 40px; color: #a7aecb; font-weight: 600; margin-top: 8px; letter-spacing: -.01em; }
+
+#s2 { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.l1 { font-size: 118px; font-weight: 850; letter-spacing: -.05em; line-height: 1.05; }
+.l1 span { display: inline-block; margin: 0 .12em; }
+.l2 { font-size: 136px; font-weight: 850; letter-spacing: -.05em; line-height: 1.1; margin-top: 18px; }
+
+#cap { position: absolute; left: 0; right: 0; top: 64px; text-align: center; font-size: 66px; font-weight: 850; letter-spacing: -.04em; }
+#cap .n { display: inline-flex; width: 78px; height: 78px; border-radius: 22px; align-items: center; justify-content: center; margin-right: 22px; vertical-align: 6px; font-size: 44px; background: linear-gradient(135deg, #5b8cff, #8a63ff); box-shadow: 0 10px 40px rgba(106, 76, 255, .6); color: #fff; }
+#cap > div { position: absolute; left: 0; right: 0; }
+#stage { position: absolute; left: 340px; top: 220px; width: 1240px; height: 799px; perspective: 2400px; }
+#frame { position: absolute; inset: 0; border-radius: 22px; padding: 7px; background: linear-gradient(180deg, rgba(255, 255, 255, .2), rgba(255, 255, 255, .03)); box-shadow: 0 60px 160px rgba(0, 0, 0, .8), 0 0 160px rgba(106, 76, 255, .35); transform-style: preserve-3d; }
+#screen { position: relative; width: 100%; height: 100%; border-radius: 16px; overflow: hidden; background: #000; }
+#screen img { position: absolute; left: 0; top: 0; width: 100%; }
+#typed { position: absolute; left: 25%; top: 1.6%; height: 3.4%; width: 17.4%; display: flex; align-items: center; padding-left: .4%; background: #12151d; font: 600 17px JB, monospace; letter-spacing: .05em; border-radius: 6px; opacity: 0; }
+#caret { width: 2px; height: 19px; margin-left: 2px; background: #9fb8ff; }
+#cursor { position: absolute; left: 0; top: 0; width: 34px; height: 34px; z-index: 5; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, .7)); }
+.rip { position: absolute; width: 70px; height: 70px; margin: -35px 0 0 -35px; border-radius: 50%; border: 3px solid rgba(130, 170, 255, .95); z-index: 4; opacity: 0; }
+#hl { position: absolute; border-radius: 10px; background: rgba(110, 130, 255, .2); box-shadow: inset 0 0 0 2px rgba(130, 160, 255, .7); opacity: 0; }
+.toast { position: absolute; display: flex; align-items: center; gap: 16px; padding: 18px 26px; border-radius: 18px; background: rgba(16, 19, 27, .92); border: 1px solid rgba(255, 255, 255, .12); box-shadow: 0 24px 60px rgba(0, 0, 0, .6); font-size: 26px; font-weight: 700; white-space: nowrap; opacity: 0; z-index: 6; }
+.toast i { width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 24px; }
+.toast small { display: block; font-size: 18px; color: #9aa1b8; font-weight: 500; }
+.pill { position: absolute; padding: 18px 26px; border-radius: 18px; font-size: 27px; font-weight: 750; background: rgba(16, 19, 27, .9); border: 1px solid rgba(124, 110, 255, .45); box-shadow: 0 20px 50px rgba(0, 0, 0, .5), 0 0 40px rgba(106, 76, 255, .25); opacity: 0; white-space: nowrap; }
+.pill b { display: block; font-size: 40px; letter-spacing: -.03em; }
+.pill span { color: #9aa1b8; font-size: 20px; font-weight: 600; }
+
+#s6 { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+#logo2 { width: 150px; height: 150px; filter: drop-shadow(0 16px 50px rgba(106, 76, 255, .8)); }
+#end1 { font-size: 112px; font-weight: 850; letter-spacing: -.05em; line-height: 1.04; margin-top: 30px; }
+#chips { display: flex; gap: 18px; margin-top: 40px; }
+#chips span { padding: 14px 26px; border-radius: 99px; border: 1px solid #2e3547; background: rgba(255, 255, 255, .05); font-size: 28px; font-weight: 700; }
+#url { position: relative; margin-top: 54px; padding: 30px 60px; border-radius: 26px; font-size: 52px; font-weight: 850; letter-spacing: -.02em; background: linear-gradient(135deg, #5b8cff, #8a63ff); box-shadow: 0 20px 70px rgba(91, 140, 255, .6), inset 0 1px 0 rgba(255, 255, 255, .3); overflow: hidden; }
+#shine { position: absolute; inset: 0; background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, .5) 48%, transparent 66%); }
+#free { margin-top: 26px; font-size: 26px; color: #9aa1b8; font-weight: 600; }
+</style></head>
+<body>
+<canvas id="sky" width="1920" height="1080"></canvas>
+<div class="blob" id="b1" style="width:900px;height:640px;background:#3b5bff;left:200px;top:-200px"></div>
+<div class="blob" id="b2" style="width:800px;height:600px;background:#7a3dff;left:900px;top:-150px"></div>
+<div class="blob" id="b3" style="width:600px;height:500px;background:#c13bff;left:1300px;top:500px;opacity:.6"></div>
+
+<div class="scene" id="s1">
+  <div id="ring"></div>
+  <img id="logo" src="icon.svg">
+  <div id="name"></div>
+  <div id="tag1">Remote support for PC techs</div>
+</div>
+
+<div class="scene" id="s2">
+  <div class="l1" id="l1"></div>
+  <div class="l2 grad" id="l2">Fix it from your desk.</div>
+</div>
+
+<div class="scene" id="s3">
+  <div id="cap">
+    <div id="c1"><span class="n">1</span>Type their ID</div>
+    <div id="c2"><span class="n">2</span>They click Accept</div>
+    <div id="c3"><span class="n">3</span>Fix it with <span class="grad">admin tools</span></div>
+  </div>
+  <div id="stage"><div id="frame"><div id="screen">
+    <img id="i1" src="app-home.png">
+    <img id="i2" src="app-incoming.png" style="opacity:0">
+    <img id="i3" src="app-tools.png" style="opacity:0">
+    <div id="hl"></div>
+    <div id="typed"><span id="tt"></span><span id="caret"></span></div>
+    <div class="rip" id="rip"></div>
+    <svg id="cursor" viewBox="0 0 24 24"><path d="M4 2l15 9.5-6.6 1.2 4 7.6-3 1.6-4-7.6L4 19z" fill="#fff" stroke="#0b0d14" stroke-width="1.4" stroke-linejoin="round"/></svg>
+  </div></div>
+    <div class="toast" id="tA" style="right:-60px;top:120px"><i style="background:rgba(91,140,255,.22)">⚡</i><div>Connecting to Client-PC<small>peer-to-peer · encrypted</small></div></div>
+    <div class="toast" id="tB" style="right:-60px;top:330px"><i style="background:rgba(50,213,131,.2)">✓</i><div>Connected<small>60 fps · 11 ms</small></div></div>
+    <div class="toast" id="tC" style="right:-60px;top:560px"><i style="background:rgba(255,180,60,.2)">↻</i><div>Restarting Client-PC<small>you'll be reconnected automatically</small></div></div>
+  </div>
+  <div class="pill" id="p1" style="left:40px;top:300px"><b class="grad">120 fps</b><span>GPU encoded</span></div>
+  <div class="pill" id="p2" style="left:40px;top:500px"><b class="grad">Ctrl+C / V</b><span>files, both ways</span></div>
+  <div class="pill" id="p3" style="left:40px;top:700px"><b class="grad">Win+R</b><span>every shortcut works</span></div>
+</div>
+
+<div class="scene" id="s6">
+  <img id="logo2" src="icon.svg">
+  <div id="end1">Remote support,<br><span class="grad" id="endg">built for PC techs.</span></div>
+  <div id="chips"><span>✓ Free</span><span>✓ No passwords</span><span>✓ Encrypted P2P</span><span>✓ Windows 10 &amp; 11</span></div>
+  <div id="url"><div id="shine"></div>novadesk.download</div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const cl = (v) => Math.max(0, Math.min(1, v));
+const seg = (t, a, b) => cl((t - a) / (b - a));
+const eo = (k) => 1 - Math.pow(1 - k, 3);
+const eio = (k) => (k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+const back = (k) => { const c = 1.7; return 1 + (c + 1) * Math.pow(k - 1, 3) + c * Math.pow(k - 1, 2); };
+const win = (t, a, b, f = .35) => Math.min(eo(seg(t, a, a + f)), 1 - eio(seg(t, b - f, b)));
+const set = (el, o, tr, extra) => { el.style.opacity = o; if (tr !== undefined) el.style.transform = tr; if (extra) Object.assign(el.style, extra); };
+
+const sky = $('sky'), g = sky.getContext('2d');
+let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+const stars = Array.from({ length: 420 }, () => ({ x: rnd() * 1920, y: rnd() * 1080, r: rnd() * 1.6 + .3, p: rnd() * 6.28, s: .5 + rnd() * 2, z: .2 + rnd() }));
+
+const name = 'NovaDesk';
+$('name').innerHTML = [...name].map((c) => `<span>${c}</span>`).join('');
+const w1 = ["Client's", 'PC', 'acting', 'up?'];
+$('l1').innerHTML = w1.map((w) => `<span>${w}</span>`).join('');
+const ID = '482 913 705';
+
+const cpath = [
+  [6.4, .55, .55], [7.3, .55, .45], [7.8, .33, .032], [9.2, .33, .032], [9.7, .462, .032], [10.8, .462, .032],
+  [11.2, .5, .7], [12.2, .622, .585], [13.2, .622, .585],
+  [13.9, .6, .4], [14.5, .37, .14], [15.3, .37, .14], [15.9, .425, .53], [17.4, .425, .53],
+];
+const clicks = [7.85, 9.75, 12.3, 16.0];
+const cursorAt = (t) => {
+  if (t <= cpath[0][0]) return cpath[0].slice(1);
+  for (let i = 0; i < cpath.length - 1; i++) {
+    const [ta, xa, ya] = cpath[i], [tb, xb, yb] = cpath[i + 1];
+    if (t <= tb) { const k = eio(seg(t, ta, tb)); return [xa + (xb - xa) * k, ya + (yb - ya) * k]; }
+  }
+  return cpath[cpath.length - 1].slice(1);
+};
+
+window.seek = (t) => {
+  g.clearRect(0, 0, 1920, 1080);
+  for (const s of stars) {
+    const x = (s.x - t * 14 * s.z + 1920) % 1920;
+    g.globalAlpha = .3 + .7 * Math.abs(Math.sin(s.p + t * s.s));
+    g.fillStyle = '#dfe6ff'; g.beginPath(); g.arc(x, s.y, s.r, 0, 6.283); g.fill();
+  }
+  g.globalAlpha = 1;
+  $('b1').style.transform = `translate(${Math.sin(t * .4) * 120}px, ${Math.cos(t * .3) * 80}px)`;
+  $('b2').style.transform = `translate(${Math.cos(t * .35) * 140}px, ${Math.sin(t * .45) * 90}px)`;
+  $('b3').style.transform = `translate(${Math.sin(t * .5) * 100}px, ${Math.cos(t * .4) * 120}px)`;
+  document.querySelectorAll('.grad').forEach((el) => (el.style.backgroundPosition = `${-t * 40}% 0`));
+
+  const s1 = win(t, 0, 3.1, .3);
+  set($('s1'), s1, `scale(${1 + seg(t, 2.7, 3.1) * .25})`, { filter: `blur(${seg(t, 2.7, 3.1) * 14}px)` });
+  const lk = seg(t, .15, .95);
+  set($('logo'), cl(lk * 3), `scale(${.2 + .8 * back(lk)}) rotate(${(1 - eo(lk)) * -140}deg)`);
+  const rk = seg(t, .7, 1.6);
+  set($('ring'), (1 - rk) * (rk > 0 ? 1 : 0), `scale(${.6 + rk * 2.2})`);
+  [...$('name').children].forEach((c, i) => { const k = seg(t, .8 + i * .06, 1.3 + i * .06); set(c, k, `translateY(${(1 - back(k)) * 60}px)`, { filter: `blur(${(1 - k) * 10}px)` }); });
+  const tk = seg(t, 1.5, 2.1); set($('tag1'), tk, `translateY(${(1 - eo(tk)) * 20}px)`);
+
+  set($('s2'), win(t, 3.0, 6.6, .3), `scale(${1 + seg(t, 3, 6.6) * .06})`);
+  [...$('l1').children].forEach((c, i) => { const k = seg(t, 3.15 + i * .16, 3.55 + i * .16); set(c, k, `translateY(${(1 - back(k)) * 80}px) rotate(${(1 - k) * 8}deg)`, { filter: `blur(${(1 - k) * 12}px)` }); });
+  const l2k = seg(t, 4.4, 5.0);
+  set($('l2'), l2k, `scale(${.7 + .3 * back(l2k)})`, { filter: `blur(${(1 - l2k) * 16}px)` });
+
+  set($('s3'), win(t, 6.4, 17.6, .35));
+  const fk = seg(t, 6.4, 7.3), fo = seg(t, 17.1, 17.6);
+  $('frame').style.transform = `translateY(${(1 - eo(fk)) * 300 + eio(fo) * -60}px) rotateX(${(1 - eo(fk)) * 30 + Math.sin(t * .7) * 1.5}deg) rotateY(${Math.sin(t * .5) * 2.5}deg) scale(${1 - fo * .08})`;
+  const caps = [[6.6, 10.9], [10.9, 13.7], [13.7, 17.6]];
+  ['c1', 'c2', 'c3'].forEach((id, i) => { const [a, b] = caps[i]; const o = win(t, a, b, .3); set($(id), o, `translateY(${(1 - eo(seg(t, a, a + .4))) * 40 - eio(seg(t, b - .3, b)) * 30}px)`); });
+  set($('i2'), seg(t, 10.8, 11.2));
+  set($('i3'), seg(t, 13.6, 14.0));
+  const typedOn = t > 7.9 && t < 10.9;
+  $('typed').style.opacity = typedOn ? 1 : 0;
+  $('tt').textContent = ID.slice(0, Math.floor(seg(t, 8.0, 9.1) * ID.length + .0001));
+  $('caret').style.opacity = Math.floor(t * 2) % 2 ? 0 : 1;
+  const [cx, cy] = cursorAt(t), W = 1226, H = 785;
+  $('cursor').style.transform = `translate(${cx * W}px, ${cy * H}px) scale(${clicks.some((c) => t > c && t < c + .15) ? .85 : 1})`;
+  const rip = $('rip'); let ro = 0, rs = 1, rc = null;
+  for (const c of clicks) if (t >= c && t < c + .7) { const k = seg(t, c, c + .7); ro = 1 - k; rs = .3 + k * 1.4; rc = c; }
+  if (rc !== null) { const [x, y] = cursorAt(rc); rip.style.left = x * W + 5 + 'px'; rip.style.top = y * H + 5 + 'px'; }
+  set(rip, ro, `scale(${rs})`);
+  const hk = win(t, 14.4, 15.5, .2);
+  set($('hl'), hk, undefined, { left: '32.5%', top: '12.5%', width: '17%', height: '5.4%' });
+  if (t > 15.6) { const h = win(t, 15.7, 17.2, .2); set($('hl'), h, undefined, { left: '32.7%', top: '50.6%', width: '17.3%', height: '4.9%', background: 'rgba(255,180,60,.18)', boxShadow: 'inset 0 0 0 2px rgba(255,190,80,.8)' }); }
+  else Object.assign($('hl').style, { background: '', boxShadow: '' });
+  const toast = (id, a, b) => { const k = seg(t, a, a + .45); set($(id), win(t, a, b, .35), `translateX(${(1 - back(k)) * 120}px) scale(${.85 + .15 * back(k)})`); };
+  toast('tA', 9.85, 10.9); toast('tB', 12.45, 13.8); toast('tC', 16.1, 17.6);
+  ['p1', 'p2', 'p3'].forEach((id, i) => { const a = 14.0 + i * .45, k = seg(t, a, a + .5); set($(id), win(t, a, 17.4, .4), `translateX(${(1 - back(k)) * -140}px) rotate(${(1 - k) * -6}deg)`); });
+
+  set($('s6'), seg(t, 17.6, 18.0));
+  const ek = seg(t, 17.7, 18.4); set($('logo2'), ek, `scale(${.3 + .7 * back(ek)}) rotate(${(1 - eo(ek)) * 120}deg)`);
+  const e1 = seg(t, 18.0, 18.6); set($('end1'), e1, `translateY(${(1 - eo(e1)) * 60}px)`, { filter: `blur(${(1 - e1) * 12}px)` });
+  [...$('chips').children].forEach((c, i) => { const k = seg(t, 18.7 + i * .12, 19.1 + i * .12); set(c, k, `translateY(${(1 - back(k)) * 30}px)`); });
+  const uk = seg(t, 19.3, 19.8); set($('url'), uk, `scale(${.6 + .4 * back(uk)})`);
+  $('url').style.boxShadow = `0 20px ${70 + Math.sin(t * 4) * 25}px rgba(91,140,255,${.5 + Math.sin(t * 4) * .15}), inset 0 1px 0 rgba(255,255,255,.3)`;
+  $('shine').style.transform = `translateX(${-120 + ((t - 19.8) % 1.8 / 1.8) * 240}%)`;
+};
+seek(0);
+</script>
+</body></html>
