@@ -422,3 +422,22 @@ i[data-icon] svg.ph, i[data-icon] svg.brand-ic { fill: currentColor; stroke: non
 .tool-item.power.armed { background: rgba(245, 184, 61, .15); border-color: var(--warn); }
 .tool-item.power.danger.armed { background: rgba(255, 90, 110, .15); border-color: var(--bad); }
 .tools-note { font-size: 11.5px; margin: 10px 4px 0; }
+
+/* ---------------------------------------------------------------- Christmas theme (Dec 1 – Jan 6, see xmas.js) */
+html.xmas .titlebar { position: relative; }
+html.xmas .brand { position: relative; }
+.xm-hat { position: absolute; left: -7px; top: -9px; width: 22px; height: 19px; pointer-events: none; transform-origin: 70% 90%; animation: xmHat 3.2s ease-in-out infinite; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .5)); }
+@keyframes xmHat { 50% { rotate: -10deg; } }
+.xm-lights { position: absolute; left: 0; right: 0; bottom: -13px; height: 20px; pointer-events: none; z-index: 30; overflow: visible; }
+.xm-lights svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.xm-bulb { position: absolute; width: 7px; height: 10px; margin-left: -3.5px; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background: var(--c); box-shadow: 0 0 7px 1px var(--c), 0 0 14px 2px var(--c); transform-origin: 50% -3px; animation: xmTwk var(--d, 1.6s) ease-in-out infinite alternate; animation-delay: var(--dl, 0s); }
+.xm-bulb::before { content: ""; position: absolute; left: 1.5px; top: -3px; width: 4px; height: 4px; border-radius: 1px; background: #3a4052; }
+@keyframes xmTwk { 0% { opacity: 1; rotate: -8deg; } 100% { opacity: .35; box-shadow: 0 0 3px 1px var(--c); rotate: 8deg; } }
+#xmSnow { position: fixed; z-index: 5; pointer-events: none; }
+.xm-banner { display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; padding: 6px 13px; border-radius: 99px; font-size: 12.5px; font-weight: 600; color: #ffe1e6; border: 1px solid rgba(255, 70, 100, .35); background: linear-gradient(90deg, rgba(255, 45, 85, .14), rgba(24, 184, 112, .14)); }
+.xm-banner b { color: #fff; }
+.xm-banner .xm-tree { display: inline-block; animation: xmJig 1.4s ease-in-out infinite; }
+@keyframes xmJig { 25% { rotate: -12deg; } 75% { rotate: 12deg; } }
+.xm-cap { position: absolute; left: 8px; right: 8px; top: -1px; height: 10px; z-index: 3; pointer-events: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 14' preserveAspectRatio='none'%3E%3Cpath d='M0 0h200v4c-6 0-8 7-14 7s-7-5-13-5-9 8-16 8-8-6-14-6-6 4-12 4-9-7-16-7-6 9-13 9-8-6-14-6-7 5-13 5-8-8-15-8-7 6-13 6-8-4-14-4-7 7-14 7S5 4 0 4z' fill='%23f4f7ff'/%3E%3C/svg%3E") top / 100% 100% no-repeat; filter: drop-shadow(0 1px 2px rgba(150, 170, 255, .35)); }
+html.xmas .desk, html.xmas .about-card, html.xmas .help-link { position: relative; }
+@media (prefers-reduced-motion: reduce) { .xm-hat, .xm-bulb, .xm-banner .xm-tree { animation: none; } #xmSnow { display: none; } }
