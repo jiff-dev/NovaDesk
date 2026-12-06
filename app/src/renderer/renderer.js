@@ -98,6 +98,7 @@ const store = {
 
 // ---------------------------------------------------------------- state
 let cfg = null;
+let APP_VERSION = '';
 let myId = null;
 let ws = null;
 let wsRetry = 0;
@@ -183,7 +184,7 @@ function connectServer() {
   ws = sock;
   sock.onopen = () => {
     wsRetry = 0;
-    const reg = { type: 'register', id: cfg.id || null, key: cfg.deviceKey };
+    const reg = { type: 'register', id: cfg.id || null, key: cfg.deviceKey, v: APP_VERSION };
     if (TAB) reg.tab = TAB + randHex(3);
     sock.send(JSON.stringify(reg));
   };
@@ -1660,6 +1661,7 @@ async function init() {
   paintIcons();
   cfg = await window.nova.getConfig();
   const version = await window.nova.version();
+  APP_VERSION = version;
   $('version').textContent = 'NovaDesk ' + version;
   $('aboutVersion').textContent = 'NovaDesk ' + version;
   $('inputNote').classList.toggle('hidden', await window.nova.inputSupported());

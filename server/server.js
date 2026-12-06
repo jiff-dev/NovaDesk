@@ -17,18 +17,36 @@ const MAX_MSG = 64 * 1024;
 let owners = {}; // id -> sha256(deviceKey)
 // ---- usage stats (for the private /stats page): first/last seen per device + daily session counts
 const META_FILE = path.join(path.dirname(DB_FILE), 'stats.json');
-let meta = { devices: {}, sessions: {} }; // devices: id -> {f: firstSeen, l: lastSeen}; sessions: 'YYYY-MM-DD' -> count
-try { meta = { devices: {}, sessions: {}, ...JSON.parse(fs.readFileSync(META_FILE, 'utf8')) }; } catch { /* first run */ }
+// devices: id -> {f: firstSeen, l: lastSeen, v: app version}; sessions: 'YYYY-MM-DD' -> count
+// downloads: 'YYYY-MM-DD' -> {i: installer clicks, p: portable clicks, u: unique visitors who downloaded}
+let meta = { devices: {}, sessions: {}, downloads: {} };
+try { meta = { devices: {}, sessions: {}, downloads: {}, ...JSON.parse(fs.readFileSync(META_FILE, 'utf8')) }; } catch { /* first run */ }
 let metaTimer = null;
 const saveMeta = () => {
   if (metaTimer) return;
   metaTimer = setTimeout(() => { metaTimer = null; fs.writeFile(META_FILE, JSON.stringify(meta), () => {}); }, 5000);
 };
 const day = (t = Date.now()) => new Date(t).toISOString().slice(0, 10);
-function seen(id) {
+function seen(id, version) {
   const now = Date.now();
   const d = meta.devices[id] || (meta.devices[id] = { f: now, l: now });
   d.l = now;
+  if (typeof version === 'string' && /^\d+\.\d+\.\d+$/.test(version)) d.v = version;
+  saveMeta();
+}
+// Website downloads, counted here (GitHub's own counter also includes auto-updates).
+// Link-preview bots (Discord, WhatsApp...) are not counted. Unique = one per visitor per day (salted IP hash, kept in memory only).
+const BOT_UA = /bot|crawl|spider|preview|facebookexternalhit|discord|slack|whatsapp|telegram|curl|wget|python|headless/i;
+const DL_SALT = crypto.randomBytes(16).toString('hex');
+let dlSeen = { day: '', set: new Set() };
+function countDownload(kind, req) {
+  if (BOT_UA.test(String(req.headers['user-agent'] || ''))) return;
+  const today = day();
+  const rec = meta.downloads[today] || (meta.downloads[today] = { i: 0, p: 0, u: 0 });
+  rec[kind === 'portable' ? 'p' : 'i']++;
+  if (dlSeen.day !== today) dlSeen = { day: today, set: new Set() };
+  const who = sha(DL_SALT + clientIp(req));
+  if (!dlSeen.set.has(who)) { dlSeen.set.add(who); rec.u++; }
   saveMeta();
 }
 try { owners = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); } catch { /* first run */ }
@@ -197,39 +215,124 @@ async function downloadCount() {
   } catch {}
   return dlCache.n;
 }
-async function serveStats(url, res) {
-  const a = Buffer.from(String(url.searchParams.get('key') || ''));
-  const b = Buffer.from(STATS_KEY);
-  if (!STATS_KEY || a.length !== b.length || !crypto.timingSafeEqual(a, b)) { res.writeHead(404, { 'content-type': 'text/plain' }); return res.end('Not found\n'); }
+const ADMIN_COOKIE = 'nd_admin';
+const adminToken = () => sha('novadesk-admin:' + STATS_KEY);
+const loginLimit = limiter(5 / 300, 5);
+function isAdmin(url, req) {
+  if (!STATS_KEY) return false;
+  const q = String(url.searchParams.get('key') || '');
+  if (q) {
+    const a = Buffer.from(q), b = Buffer.from(STATS_KEY);
+    if (a.length === b.length && crypto.timingSafeEqual(a, b)) return true;
+  }
+  const c = /(?:^|;\s*)nd_admin=([a-f0-9]{64})/.exec(String(req.headers.cookie || ''));
+  return !!c && crypto.timingSafeEqual(Buffer.from(c[1]), Buffer.from(adminToken()));
+}
+const ADMIN_CSS = `*{box-sizing:border-box}body{margin:0;background:#07080d;color:#eef0f5;font:15px/1.5 "Segoe UI",Inter,system-ui,sans-serif;padding:34px 38px 60px}
+a{color:#9fb8ff}h1{margin:0;font-size:26px;letter-spacing:-.02em;display:flex;align-items:center;gap:12px}h1 img{width:34px;height:34px}
+.top{display:flex;align-items:center;gap:16px;margin-bottom:6px}.top .sp{flex:1}.sub{color:#949bad;margin:0 0 26px;font-size:13.5px}
+h2{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#9fb8ff;margin:30px 0 12px;font-weight:700}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;max-width:1240px}
+.c{background:#11141c;border:1px solid #232838;border-radius:16px;padding:18px 20px}.c b{display:block;font-size:34px;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.c span{color:#949bad;font-size:13px}.c small{display:block;color:#6f7690;font-size:12px;margin-top:2px}
+.c.hl{background:linear-gradient(160deg,rgba(91,140,255,.16),rgba(138,99,255,.08));border-color:#3a4370}.c.hl b{background:linear-gradient(180deg,#fff,#b7c3ff);-webkit-background-clip:text;color:transparent}
+.c.ok b{color:#4be39a}.chart{max-width:1240px;margin-top:12px;background:#11141c;border:1px solid #232838;border-radius:16px;padding:18px 20px}
+.chart .t{display:flex;gap:18px;align-items:center;color:#949bad;font-size:13px}.chart .t b{color:#eef0f5;font-size:14px}.k{display:inline-flex;align-items:center;gap:6px}.k i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.bars{display:flex;align-items:flex-end;gap:5px;height:150px;margin-top:22px}.col{flex:1;display:flex;flex-direction:column-reverse;height:100%;position:relative}
+.col em{position:absolute;top:-17px;left:-4px;right:-4px;text-align:center;font-style:normal;font-size:10.5px;color:#949bad}
+.s{border-radius:3px 3px 0 0;min-height:0}.s.a{background:linear-gradient(#7aa2ff,#5b8cff)}.s.b{background:#c07bff}.s.c2{background:linear-gradient(#4be39a,#1aa86a)}.s.d{background:linear-gradient(#ffc86b,#ff9a3d)}
+.days{display:flex;gap:5px;font-size:10px;color:#6f7690;margin-top:6px}.days span{flex:1;text-align:center}
+table{border-collapse:collapse;width:100%;max-width:620px;background:#11141c;border:1px solid #232838;border-radius:16px;overflow:hidden}
+td,th{padding:11px 18px;text-align:left;border-bottom:1px solid #1d2130;font-variant-numeric:tabular-nums}th{color:#949bad;font-weight:600;font-size:13px}
+.barcell{width:45%}.mini{height:8px;border-radius:4px;background:linear-gradient(90deg,#5b8cff,#8a63ff)}.tag{font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:rgba(75,227,154,.15);color:#4be39a;margin-left:8px}
+.login{max-width:360px;margin:12vh auto;background:#11141c;border:1px solid #232838;border-radius:20px;padding:30px}
+.login input{width:100%;padding:13px 14px;border-radius:12px;border:1px solid #2e3547;background:#07080d;color:#fff;font-size:15px;margin:14px 0}
+.login button,.btn{width:100%;padding:13px;border:0;border-radius:12px;background:linear-gradient(135deg,#5b8cff,#8a63ff);color:#fff;font-weight:700;font-size:15px;cursor:pointer}
+.btn{width:auto;padding:8px 16px;font-size:13px;text-decoration:none;background:#1b2030;border:1px solid #2e3547}.err{color:#ff6b7a;font-size:13px}`;
+function adminLogin(res, msg = '') {
+  res.writeHead(msg ? 401 : 200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'x-frame-options': 'DENY' });
+  res.end(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>NovaDesk admin</title><style>${ADMIN_CSS}</style></head><body>
+<form class="login" method="post" action="/admin"><h1><img src="/assets/icon.svg" alt="">Admin</h1><input type="password" name="key" placeholder="Admin key" autofocus autocomplete="current-password">
+${msg ? `<div class="err">${msg}</div>` : ''}<button>Log in</button></form></body></html>`);
+}
+async function adminPost(req, res) {
+  const ip = clientIp(req);
+  let body = '';
+  for await (const chunk of req) { body += chunk; if (body.length > 2000) return res.writeHead(413).end(); }
+  const key = new URLSearchParams(body).get('key') || '';
+  if (!loginLimit(ip)) return adminLogin(res, 'Too many tries. Wait a few minutes.');
+  const a = Buffer.from(key), b = Buffer.from(STATS_KEY);
+  if (!STATS_KEY || a.length !== b.length || !crypto.timingSafeEqual(a, b)) return adminLogin(res, 'Wrong key.');
+  res.writeHead(303, { location: '/admin', 'set-cookie': `${ADMIN_COOKIE}=${adminToken()}; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Strict`, 'cache-control': 'no-store' });
+  res.end();
+}
+async function serveStats(url, res, req) {
+  if (url.searchParams.get('logout') != null) {
+    res.writeHead(303, { location: '/admin', 'set-cookie': `${ADMIN_COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict` });
+    return res.end();
+  }
+  if (!isAdmin(url, req)) {
+    if (url.pathname === '/admin' && STATS_KEY) return adminLogin(res);
+    res.writeHead(404, { 'content-type': 'text/plain' }); return res.end('Not found\n');
+  }
   const now = Date.now(), H = 3600e3, D = 24 * H;
   const devs = Object.values(meta.devices);
   const active = (ms) => devs.filter((d) => now - d.l < ms).length;
   const fresh = (ms) => devs.filter((d) => now - d.f < ms).length;
-  const sess = (days) => { let n = 0; for (let i = 0; i < days; i++) n += meta.sessions[day(now - i * D)] || 0; return n; };
+  const sumDays = (obj, days, f) => { let n = 0; for (let i = 0; i < days; i++) { const v = obj[day(now - i * D)]; n += v ? f(v) : 0; } return n; };
+  const dlTotal = (v) => (v.i || 0) + (v.p || 0);
+  const sess = (days) => sumDays(meta.sessions, days, (v) => v);
+  const dl = (days) => sumDays(meta.downloads, days, dlTotal);
+  const dlDays = Object.keys(meta.downloads).sort();
+  const dlAll = Object.values(meta.downloads).reduce((a, v) => a + dlTotal(v), 0);
+  const instAll = Object.values(meta.downloads).reduce((a, v) => a + (v.i || 0), 0);
+  const portAll = Object.values(meta.downloads).reduce((a, v) => a + (v.p || 0), 0);
   const onlineNow = [...online.keys()].filter((k) => !k.includes('#')).length;
+  const gh = await downloadCount();
+  let latest = '';
+  try { latest = String((await latestRelease()).tag_name || '').replace(/^v/, ''); } catch {}
   const stats = {
-    'Online now': onlineNow,
-    'Devices ever': Object.keys(owners).length,
-    'Active today': active(D), 'Active this week': active(7 * D), 'Active this month': active(30 * D),
-    'New today': fresh(D), 'New this week': fresh(7 * D),
-    'Sessions today': sess(1), 'Sessions this week': sess(7), 'Sessions this month': sess(30),
-    'Downloads (incl. updates)': await downloadCount(),
+    downloadsToday: dl(1), downloadsWeek: dl(7), downloadsMonth: dl(30), downloadsAll: dlAll, uniqueToday: meta.downloads[day()]?.u || 0,
+    installer: instAll, portable: portAll, countingSince: dlDays[0] || day(),
+    onlineNow, devicesEver: Object.keys(owners).length, activeToday: active(D), activeWeek: active(7 * D), activeMonth: active(30 * D),
+    newToday: fresh(D), newWeek: fresh(7 * D), sessionsToday: sess(1), sessionsWeek: sess(7), sessionsMonth: sess(30), githubDownloadsInclUpdates: gh, latest,
   };
   if (url.searchParams.get('format') === 'json') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); return res.end(JSON.stringify(stats)); }
-  const last14 = [...Array(14)].map((_, i) => day(now - (13 - i) * D));
-  const maxS = Math.max(1, ...last14.map((d) => meta.sessions[d] || 0));
-  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="30"><title>NovaDesk stats</title>
-<style>body{margin:0;background:#0b0d12;color:#eef0f5;font:15px/1.5 "Segoe UI",system-ui,sans-serif;padding:32px}h1{margin:0 0 4px;font-size:24px}p{color:#949bad;margin:0 0 24px}
-.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;max-width:1000px}.c{background:#12151d;border:1px solid #252a37;border-radius:14px;padding:16px 18px}
-.c b{display:block;font-size:30px;font-weight:800;letter-spacing:-.02em}.c span{color:#949bad;font-size:13px}.c.hl b{color:#7aa2ff}
-.chart{max-width:1000px;margin-top:22px;background:#12151d;border:1px solid #252a37;border-radius:14px;padding:16px 18px}.bars{display:flex;align-items:flex-end;gap:6px;height:120px;margin-top:10px}
-.bar{flex:1;background:linear-gradient(#7aa2ff,#8a63ff);border-radius:4px 4px 0 0;min-height:2px;position:relative}.bar i{position:absolute;top:-18px;left:0;right:0;text-align:center;font-style:normal;font-size:11px;color:#949bad}
-.days{display:flex;gap:6px;font-size:10.5px;color:#949bad;margin-top:6px}.days span{flex:1;text-align:center}</style></head><body>
-<h1>NovaDesk stats</h1><p>Updated ${new Date().toUTCString()} · refreshes every 30 s</p>
-<div class="g">${Object.entries(stats).map(([k, v], i) => `<div class="c${i < 2 ? ' hl' : ''}"><b>${v ?? '–'}</b><span>${k}</span></div>`).join('')}</div>
-<div class="chart"><span style="color:#949bad">Sessions per day (last 14 days)</span><div class="bars">${last14.map((d) => `<div class="bar" style="height:${Math.round(((meta.sessions[d] || 0) / maxS) * 100)}%"><i>${meta.sessions[d] || 0}</i></div>`).join('')}</div>
-<div class="days">${last14.map((d) => `<span>${d.slice(5)}</span>`).join('')}</div></div></body></html>`;
-  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' });
+
+  const N = 30, days = [...Array(N)].map((_, i) => day(now - (N - 1 - i) * D));
+  const newPerDay = {};
+  for (const d of devs) { const k = day(d.f); newPerDay[k] = (newPerDay[k] || 0) + 1; }
+  const chart = (title, legend, series) => {
+    const tot = (d) => series.reduce((a, s) => a + (s.get(d) || 0), 0);
+    const max = Math.max(1, ...days.map(tot));
+    return `<div class="chart"><div class="t"><b>${title}</b>${legend}</div><div class="bars">${days.map((d) => `<div class="col">${series.map((s) => `<div class="s ${s.cls}" style="height:${((s.get(d) || 0) / max) * 100}%"></div>`).join('')}${tot(d) ? `<em style="bottom:${(tot(d) / max) * 100}%;top:auto;margin-bottom:3px">${tot(d)}</em>` : ''}</div>`).join('')}</div>
+<div class="days">${days.map((d, i) => `<span>${i % 3 === 0 ? d.slice(5) : ''}</span>`).join('')}</div></div>`;
+  };
+  const vers = {};
+  for (const d of devs) if (now - d.l < 7 * D) { const v = d.v || 'older'; vers[v] = (vers[v] || 0) + 1; }
+  const vlist = Object.entries(vers).sort((a, b) => (b[0] === 'older' ? -1 : a[0] === 'older' ? 1 : b[0].localeCompare(a[0], undefined, { numeric: true })));
+  const vmax = Math.max(1, ...Object.values(vers));
+  const card = (v, label, sub = '', cls = '') => `<div class="c ${cls}"><b>${v ?? '–'}</b><span>${label}</span>${sub ? `<small>${sub}</small>` : ''}</div>`;
+  const pct = stats.downloadsAll ? Math.round((stats.newWeek && stats.downloadsWeek ? Math.min(100, (stats.newWeek / stats.downloadsWeek) * 100) : 0)) : 0;
+  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta http-equiv="refresh" content="30"><title>NovaDesk admin</title><style>${ADMIN_CSS}</style></head><body>
+<div class="top"><h1><img src="/assets/icon.svg" alt="">NovaDesk admin</h1><div class="sp"></div><a class="btn" href="/admin?format=json">JSON</a><a class="btn" href="/admin?logout">Log out</a></div>
+<p class="sub">Updated ${new Date().toUTCString()} · refreshes every 30 s${latest ? ` · latest version <b>${latest}</b>` : ''}</p>
+<h2>Downloads</h2><div class="g">
+${card(stats.downloadsToday, 'Downloads today', `${stats.uniqueToday} unique people`, 'hl')}${card(stats.downloadsWeek, 'This week', '', 'hl')}${card(stats.downloadsMonth, 'This month', '', 'hl')}${card(stats.downloadsAll, 'All time', `counting since ${stats.countingSince}`, 'hl')}
+${card(stats.installer, 'Installer', 'all time')}${card(stats.portable, 'Portable', 'all time')}${card(gh, 'GitHub total', 'includes auto-updates')}
+</div>
+${chart('Downloads per day', '<span class="k"><i style="background:#5b8cff"></i>Installer</span><span class="k"><i style="background:#c07bff"></i>Portable</span>', [{ cls: 'a', get: (d) => meta.downloads[d]?.i }, { cls: 'b', get: (d) => meta.downloads[d]?.p }])}
+<h2>Users</h2><div class="g">
+${card(onlineNow, 'Online right now', '', 'ok')}${card(stats.devicesEver, 'Installed & opened', 'all PCs ever')}${card(stats.newToday, 'New PCs today')}${card(stats.newWeek, 'New PCs this week', pct ? `${pct}% of this week's downloads` : '')}
+${card(stats.activeToday, 'Active today')}${card(stats.activeWeek, 'Active this week')}${card(stats.activeMonth, 'Active this month')}
+</div>
+${chart('New PCs per day', '', [{ cls: 'c2', get: (d) => newPerDay[d] }])}
+<h2>Sessions</h2><div class="g">${card(stats.sessionsToday, 'Sessions today')}${card(stats.sessionsWeek, 'This week')}${card(stats.sessionsMonth, 'This month')}</div>
+${chart('Sessions per day', '', [{ cls: 'd', get: (d) => meta.sessions[d] }])}
+<h2>Versions in use (active this week)</h2>
+<table><tr><th>Version</th><th>PCs</th><th></th></tr>${vlist.map(([v, n]) => `<tr><td>${v === 'older' ? 'Older (before version reporting)' : v}${v === latest ? '<span class="tag">latest</span>' : ''}</td><td>${n}</td><td class="barcell"><div class="mini" style="width:${(n / vmax) * 100}%"></div></td></tr>`).join('') || '<tr><td colspan="3">No data yet</td></tr>'}</table>
+</body></html>`;
+  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'x-frame-options': 'DENY' });
   res.end(html);
 }
 
@@ -239,8 +342,9 @@ const httpServer = http.createServer((req, res) => {
   if (!LIMITS.httpPerIp(clientIp(req))) { res.writeHead(429, { 'content-type': 'text/plain', 'retry-after': '10' }); return res.end('Too many requests\n'); }
   const url = new URL(req.url, 'http://x');
   const p = url.pathname;
+  if (req.method === 'POST' && p === '/admin') return adminPost(req, res).catch(() => { if (!res.headersSent) res.writeHead(400); res.end(); });
   if (req.method === 'GET' || req.method === 'HEAD') {
-    if (p === '/stats') return serveStats(url, res);
+    if (p === '/stats' || p === '/admin') return serveStats(url, res, req);
     if (p === '/health') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end(`NovaDesk ID server OK - ${online.size} online\n`); }
     // Public live number for the website (just a count, nothing else)
     if (p === '/api/live') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); return res.end(JSON.stringify({ online: [...online.keys()].filter((k) => !k.includes('#')).length })); }
@@ -250,8 +354,8 @@ const httpServer = http.createServer((req, res) => {
     if (p.startsWith('/assets/') && serveStatic(p.slice(1), res, req)) return;
   }
   let m;
-  if (p === '/download') m = [null, 'download'];
-  else if (p === '/download/portable') m = [null, 'portable'];
+  if (p === '/download') { m = [null, 'download']; if (req.method === 'GET') countDownload('installer', req); }
+  else if (p === '/download/portable') { m = [null, 'portable']; if (req.method === 'GET') countDownload('portable', req); }
   else m = /^\/update\/([\w.\-]+)$/.exec(p);
   if (m && req.method === 'GET') {
     return serveUpdate(m[1], res).catch((e) => {
@@ -310,7 +414,7 @@ wss.on('connection', (ws, req) => {
       const old = online.get(id);
       if (old && old !== ws) { send(old, { type: 'error', error: 'replaced' }); old.close(); }
       owners[id] = sha(key);
-      seen(id);
+      seen(id, msg.v);
       saveOwners();
       ws.id = id;
       online.set(id, ws);
