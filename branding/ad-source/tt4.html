@@ -1,0 +1,189 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: Inter; src: url(inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: JB; src: url(jetbrains-mono-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #05060b; color: #eef0f6; font-family: Inter, sans-serif; -webkit-font-smoothing: antialiased; }
+#world { position: absolute; inset: 0; }
+#redbg { position: absolute; left: 0; right: 0; top: 0; height: 50%; background: radial-gradient(700px 500px at 50% 60%, rgba(255, 40, 70, .35), transparent 70%), #0d0507; }
+#bluebg { position: absolute; left: 0; right: 0; bottom: 0; height: 50%; background: radial-gradient(700px 500px at 50% 40%, rgba(91, 110, 255, .4), transparent 70%), #05071a; }
+#slash { position: absolute; left: -100px; right: -100px; top: 50%; height: 14px; margin-top: -7px; background: linear-gradient(90deg, #ff3b4e, #fff, #5b8cff); box-shadow: 0 0 40px #fff; transform: rotate(-6deg); }
+.scene { position: absolute; inset: 0; opacity: 0; }
+.grad { background: linear-gradient(110deg, #7aa2ff, #b37bff 45%, #f07bff 60%, #7aa2ff); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; }
+#flash { position: absolute; inset: 0; background: #fff; opacity: 0; z-index: 50; }
+#vig { position: absolute; inset: 0; z-index: 40; background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.6)); }
+.tk { display: inline; padding: 6px 22px; line-height: 1.5; border-radius: 18px; background: #fff; color: #0b0c10; font-weight: 850; }
+
+#h { z-index: 5; }
+#ho { position: absolute; left: 0; right: 0; top: 330px; text-align: center; font-size: 140px; font-weight: 900; letter-spacing: -.05em; color: #ff4d5e; }
+#ho s { text-decoration-thickness: 14px; text-decoration-color: #fff; }
+#hn { position: absolute; left: 0; right: 0; top: 1280px; text-align: center; font-size: 150px; font-weight: 900; letter-spacing: -.05em; }
+#hv { position: absolute; left: 50%; top: 50%; width: 300px; height: 300px; margin: -150px; border-radius: 50%; background: #fff; color: #05060b; display: flex; align-items: center; justify-content: center; font-size: 140px; font-weight: 900; letter-spacing: -.06em; box-shadow: 0 0 120px rgba(255,255,255,.6); }
+#hq { position: absolute; left: 0; right: 0; top: 160px; text-align: center; font-size: 52px; }
+
+#round { position: absolute; left: 0; right: 0; top: 120px; text-align: center; z-index: 8; font-size: 50px; }
+#round .tk { background: #ffd36b; }
+.panel { position: absolute; left: 50px; width: 980px; height: 520px; border-radius: 36px; padding: 40px 50px; box-sizing: border-box; overflow: hidden; }
+#pt { top: 250px; background: linear-gradient(160deg, rgba(60, 12, 20, .92), rgba(30, 8, 12, .92)); border: 3px solid rgba(255, 70, 95, .6); box-shadow: 0 30px 80px rgba(0,0,0,.6), 0 0 80px rgba(255, 40, 70, .2); }
+#pb { top: 1000px; background: linear-gradient(160deg, rgba(20, 26, 70, .92), rgba(10, 12, 34, .92)); border: 3px solid rgba(110, 130, 255, .7); box-shadow: 0 30px 80px rgba(0,0,0,.6), 0 0 100px rgba(91, 110, 255, .35); }
+.lab { display: inline-flex; align-items: center; gap: 12px; font: 800 28px JB, monospace; letter-spacing: .14em; padding: 8px 18px; border-radius: 12px; }
+#pt .lab { background: rgba(255, 70, 95, .18); color: #ff8a96; }
+#pb .lab { background: rgba(110, 130, 255, .22); color: #b9c6ff; }
+#pb .lab img { width: 34px; height: 34px; }
+.row { display: flex; align-items: center; gap: 34px; margin-top: 30px; }
+.emo { font-size: 150px; line-height: 1; flex: none; width: 170px; text-align: center; }
+.txt { font-size: 56px; font-weight: 850; letter-spacing: -.03em; line-height: 1.08; }
+.stat { margin-top: 26px; font: 900 76px JB, monospace; letter-spacing: -.03em; }
+#pt .stat { color: #ff5a6a; }
+#pb .stat { color: #4be39a; text-shadow: 0 0 40px rgba(75, 227, 154, .45); }
+.stamp { position: absolute; right: 50px; bottom: 40px; width: 190px; height: 190px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 130px; font-weight: 900; opacity: 0; }
+#xs { border: 12px solid #ff3b4e; color: #ff3b4e; }
+#cs { border: 12px solid #4be39a; color: #4be39a; }
+#score { position: absolute; left: 50%; top: 820px; width: 620px; height: 130px; margin-left: -310px; border-radius: 70px; background: #0b0d14; border: 3px solid #2e3547; display: flex; align-items: center; justify-content: center; gap: 30px; font: 900 72px JB, monospace; z-index: 6; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+#score small { font: 800 26px Inter; letter-spacing: .1em; color: #9aa1b8; }
+#so { color: #ff5a6a; } #sn { color: #4be39a; }
+
+#fin { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; z-index: 9; background: radial-gradient(700px 500px at 50% 45%, rgba(91,140,255,.35), rgba(5,6,11,.9) 70%); }
+#f1 { font: 900 230px JB, monospace; letter-spacing: -.04em; }
+#f1 .o { color: #ff5a6a; } #f1 .n { color: #4be39a; text-shadow: 0 0 60px rgba(75,227,154,.6); }
+#f2 { font-size: 110px; font-weight: 900; letter-spacing: -.045em; margin-top: 10px; }
+#f3 { font-size: 44px; font-weight: 700; color: #c7cce0; margin-top: 20px; }
+
+#g { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; z-index: 10; background: #05060b; }
+#gbg { position: absolute; inset: 0; background: radial-gradient(800px 600px at 30% 20%, rgba(59,91,255,.45), transparent 70%), radial-gradient(700px 600px at 80% 80%, rgba(193,59,255,.35), transparent 70%); }
+#g > *:not(#gbg) { position: relative; }
+#logo { width: 230px; height: 230px; filter: drop-shadow(0 20px 70px rgba(106,76,255,.9)); }
+#g1 { font-size: 96px; font-weight: 900; letter-spacing: -.045em; line-height: 1.05; margin-top: 40px; }
+#chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; margin-top: 46px; max-width: 900px; }
+#chips span { padding: 16px 28px; border-radius: 99px; border: 1px solid #343c52; background: rgba(255,255,255,.06); font-size: 34px; font-weight: 750; }
+#url { position: relative; margin-top: 56px; padding: 34px 64px; border-radius: 30px; font-size: 64px; font-weight: 900; background: linear-gradient(135deg, #5b8cff, #8a63ff); overflow: hidden; }
+#shine { position: absolute; inset: 0; background: linear-gradient(110deg, transparent 30%, rgba(255,255,255,.5) 48%, transparent 66%); }
+#gs { margin-top: 30px; font-size: 36px; font-weight: 700; color: #9aa1b8; }
+</style></head>
+<body>
+<div id="world">
+<div id="redbg"></div><div id="bluebg"></div><div id="slash"></div>
+
+<div class="scene" id="h">
+  <div id="hq"><span class="tk">fixing a client's PC:</span></div>
+  <div id="ho"><s>THE OLD WAY</s></div>
+  <div id="hv">VS</div>
+  <div id="hn" class="grad">NOVADESK</div>
+</div>
+
+<div class="scene" id="battle">
+  <div id="round"><span class="tk" id="rt"></span></div>
+  <div class="panel" id="pt">
+    <span class="lab">✗ THE OLD WAY</span>
+    <div class="row"><div class="emo" id="oe"></div><div><div class="txt" id="ot"></div><div class="stat" id="os"></div></div></div>
+    <div class="stamp" id="xs">✗</div>
+  </div>
+  <div id="score"><small>OLD</small><span id="so">0</span><span>:</span><span id="sn">0</span><small>NOVA</small></div>
+  <div class="panel" id="pb">
+    <span class="lab"><img src="icon.svg" alt="">NOVADESK</span>
+    <div class="row"><div class="emo" id="ne"></div><div><div class="txt" id="nt"></div><div class="stat" id="ns"></div></div></div>
+    <div class="stamp" id="cs">✓</div>
+  </div>
+</div>
+
+<div class="scene" id="fin">
+  <div id="f1"><span class="o">0</span>:<span class="n">5</span></div>
+  <div id="f2" class="grad">flawless.</div>
+  <div id="f3">NovaDesk wins every round 🏆</div>
+</div>
+
+<div class="scene" id="g">
+  <div id="gbg"></div>
+  <img id="logo" src="icon.svg">
+  <div id="g1">stop doing it<br><span class="grad">the old way.</span></div>
+  <div id="chips"><span>✓ Free</span><span>✓ No passwords</span><span>✓ 120 fps</span><span>✓ Admin tools</span></div>
+  <div id="url"><div id="shine"></div>novadesk.download</div>
+  <div id="gs">🔍 search it · link in bio</div>
+</div>
+</div>
+<div id="vig"></div>
+<div id="flash"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const cl = (v) => Math.max(0, Math.min(1, v));
+const seg = (t, a, b) => cl((t - a) / (b - a));
+const eo = (k) => 1 - Math.pow(1 - k, 3);
+const eio = (k) => (k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+const back = (k) => { const c = 2.2; return 1 + (c + 1) * Math.pow(k - 1, 3) + c * Math.pow(k - 1, 2); };
+const win = (t, a, b, f = .2) => Math.min(eo(seg(t, a, a + f)), 1 - eio(seg(t, b - f, b)));
+const set = (el, o, tr, extra) => { el.style.opacity = o; if (tr !== undefined) el.style.transform = tr; if (extra) Object.assign(el.style, extra); };
+
+const R0 = 1.6, RL = 2.6;
+const rounds = [
+  ['ROUND 1 · GETTING THERE', '🚗', 'drive to their house', '1h 20min', '⚡', 'type their ID', '3 seconds'],
+  ['ROUND 2 · LOGGING IN', '📞', 'read a password out loud… twice', '"was it a 6??"', '✅', 'they click Accept', '1 click'],
+  ['ROUND 3 · SHORTCUTS', '🤬', '"press the Windows key… no, the OTHER one"', 'pain', '⌨️', 'Win+R just works', 'every hotkey'],
+  ['ROUND 4 · RESTART', '☎️', '"call me back when it\'s on"', '+15 min', '🔁', 'reconnects by itself', '0 calls'],
+  ['ROUND 5 · PRICE', '⛽', 'gas money + your whole evening', '€€€', '💸', 'free. no account.', '€0'],
+];
+const STAMP_X = .95, IN_B = 1.15, STAMP_C = 1.85;
+const hits = [0, R0];
+rounds.forEach((_, i) => { const s = R0 + i * RL; hits.push(s, s + STAMP_X, s + STAMP_C); });
+const FIN = R0 + 5 * RL, END = FIN + 1.5;
+hits.push(FIN, END);
+let cur = -1;
+
+window.seek = (t) => {
+  let shake = 0;
+  for (const c of hits) if (t >= c && t < c + .22) shake = Math.max(shake, (1 - (t - c) / .22) * 16);
+  $('world').style.transform = shake ? `translate(${Math.sin(t * 190) * shake}px, ${Math.cos(t * 170) * shake}px)` : '';
+  let fl = 0; for (const c of [R0, FIN, END]) if (t >= c && t < c + .16) fl = Math.max(fl, (1 - (t - c) / .16) * .6);
+  $('flash').style.opacity = fl;
+  document.querySelectorAll('.grad').forEach((el) => (el.style.backgroundPosition = `${-t * 50}% 0`));
+  $('slash').style.transform = `rotate(${-6 + Math.sin(t * 2) * 1.5}deg) scaleY(${1 + Math.abs(Math.sin(t * 8)) * .4})`;
+  $('redbg').style.filter = `brightness(${1 + Math.max(0, Math.sin(t * Math.PI * 2 * 140 / 60)) * .15})`;
+
+  set($('h'), win(t, 0, R0, .1));
+  const ok = seg(t, .05, .35), nk = seg(t, .45, .75), vk = seg(t, .3, .55);
+  set($('hq'), seg(t, 0, .2));
+  set($('ho'), ok, `translateX(${(1 - eo(ok)) * -700}px) rotate(${(1 - ok) * -8}deg)`);
+  set($('hn'), nk, `translateX(${(1 - eo(nk)) * 700}px) rotate(${(1 - nk) * 8}deg)`);
+  set($('hv'), vk, `scale(${.2 + .8 * back(vk) + Math.sin(t * 20) * .02 * (t > .6)}) rotate(${(1 - vk) * 180}deg)`);
+
+  set($('battle'), win(t, R0, FIN + .15, .1));
+  const i = Math.max(0, Math.min(4, Math.floor((t - R0) / RL)));
+  const rs = R0 + i * RL, rt = t - rs;
+  if (i !== cur) {
+    const r = rounds[i];
+    $('rt').textContent = r[0]; $('oe').textContent = r[1]; $('ot').textContent = r[2]; $('os').textContent = r[3];
+    $('ne').textContent = r[4]; $('nt').textContent = r[5]; $('ns').textContent = r[6];
+    cur = i;
+  }
+  const rk = seg(rt, 0, .2); set($('round'), 1, `scale(${1.6 - .6 * eo(rk)})`);
+  const tk = seg(rt, .05, .35), out = seg(rt, RL - .2, RL);
+  set($('pt'), tk * (1 - (i < 4 ? out : 0)), `translateX(${(1 - eo(tk)) * -1100 + (i < 4 ? eio(out) * -200 : 0)}px) rotate(${(1 - tk) * -4}deg)`);
+  const bk = seg(rt, IN_B, IN_B + .3);
+  set($('pb'), bk * (1 - (i < 4 ? out : 0)), `translateX(${(1 - eo(bk)) * 1100 + (i < 4 ? eio(out) * 200 : 0)}px) rotate(${(1 - bk) * 4}deg)`);
+  const xk = seg(rt, STAMP_X, STAMP_X + .18);
+  set($('xs'), xk, `scale(${2.4 - 1.4 * eo(xk)}) rotate(-14deg)`);
+  $('pt').style.filter = rt > STAMP_X ? 'grayscale(.6) brightness(.75)' : '';
+  const ck = seg(rt, STAMP_C, STAMP_C + .18);
+  set($('cs'), ck, `scale(${2.4 - 1.4 * eo(ck)}) rotate(-14deg)`);
+  const sc = Math.min(5, rounds.filter((_, j) => t >= R0 + j * RL + STAMP_C).length);
+  $('sn').textContent = sc;
+  const pk = rounds.some((_, j) => { const s = R0 + j * RL + STAMP_C; return t > s && t < s + .3; });
+  $('score').style.transform = pk ? 'scale(1.12)' : '';
+  $('sn').style.textShadow = pk ? '0 0 40px #4be39a' : '';
+
+  set($('fin'), win(t, FIN, END + .1, .12));
+  const f1 = seg(t, FIN, FIN + .3); set($('f1'), f1, `scale(${2 - eo(f1)})`);
+  const f2 = seg(t, FIN + .35, FIN + .6); set($('f2'), f2, `scale(${.6 + .4 * back(f2)})`);
+  set($('f3'), seg(t, FIN + .7, FIN + .9));
+
+  set($('g'), seg(t, END, END + .2));
+  const lk = seg(t, END, END + .5); set($('logo'), lk, `scale(${.2 + .8 * back(lk)}) rotate(${(1 - eo(lk)) * -180}deg)`);
+  const gk = seg(t, END + .2, END + .55); set($('g1'), gk, `translateY(${(1 - eo(gk)) * 60}px)`, { filter: `blur(${(1 - gk) * 12}px)` });
+  [...$('chips').children].forEach((c, j) => { const k = seg(t, END + .6 + j * .1, END + .9 + j * .1); set(c, k, `translateY(${(1 - back(k)) * 40}px)`); });
+  const uk = seg(t, END + 1.1, END + 1.5); set($('url'), uk, `scale(${(.5 + .5 * back(uk)) * (1 + Math.sin(t * 6) * .025 * (t > END + 1.5))})`);
+  $('url').style.boxShadow = `0 20px ${80 + Math.sin(t * 6) * 30}px rgba(91,140,255,${.55 + Math.sin(t * 6) * .15}), inset 0 1px 0 rgba(255,255,255,.3)`;
+  $('shine').style.transform = `translateX(${-120 + (((t - END - 1.5) % 1.4 + 1.4) % 1.4 / 1.4) * 240}%)`;
+  set($('gs'), seg(t, END + 1.6, END + 1.9));
+};
+</script>
+</body></html>
