@@ -83,21 +83,35 @@ const FastVideo = (() => {
     let maxBuffered = 1 << 20;
     channel.bufferedAmountLowThreshold = 256 * 1024;
 
-    const send = (buf, key) => {
+    const header = (msg, id, i, parts, key) => {
+      const dv = new DataView(msg.buffer, msg.byteOffset);
+      dv.setUint32(0, id);
+      dv.setUint16(4, i);
+      dv.setUint16(6, parts);
+      msg[8] = key ? 1 : 0;
+    };
+    // Encoded frames go straight into the outgoing message (no extra copy for normal frames)
+    const send = (chunk, key) => {
       const id = st.frameId++ >>> 0;
-      const parts = Math.max(1, Math.ceil(buf.length / PART));
-      for (let i = 0; i < parts; i++) {
-        const body = buf.subarray(i * PART, (i + 1) * PART);
-        const msg = new Uint8Array(HEADER + body.length);
-        const dv = new DataView(msg.buffer);
-        dv.setUint32(0, id);
-        dv.setUint16(4, i);
-        dv.setUint16(6, parts);
-        msg[8] = key ? 1 : 0;
-        msg.set(body, HEADER);
+      const len = chunk.byteLength;
+      const parts = Math.max(1, Math.ceil(len / PART));
+      if (parts === 1) {
+        const msg = new Uint8Array(HEADER + len);
+        chunk.copyTo(msg.subarray(HEADER));
+        header(msg, id, 0, 1, key);
         if (channel.readyState === 'open') channel.send(msg);
+      } else {
+        const buf = new Uint8Array(len);
+        chunk.copyTo(buf);
+        for (let i = 0; i < parts; i++) {
+          const body = buf.subarray(i * PART, (i + 1) * PART);
+          const msg = new Uint8Array(HEADER + body.length);
+          header(msg, id, i, parts, key);
+          msg.set(body, HEADER);
+          if (channel.readyState === 'open') channel.send(msg);
+        }
       }
-      st.sentBytes += buf.length;
+      st.sentBytes += len;
       st.frames++;
     };
 
@@ -120,12 +134,10 @@ const FastVideo = (() => {
       try { encoder?.close(); } catch {}
       encoder = new VideoEncoder({
         output: (chunk) => {
-          const buf = new Uint8Array(chunk.byteLength);
-          chunk.copyTo(buf);
           const t0 = pending.get(chunk.timestamp);
           if (t0 != null) { st.encMs = st.encMs * 0.8 + (performance.now() - t0) * 0.2; pending.delete(chunk.timestamp); }
           if (pending.size > 50) pending.clear();
-          send(buf, chunk.type === 'key');
+          send(chunk, chunk.type === 'key');
         },
         error: (e) => { console.warn('encoder error', e); st.reconfig = true; },
       });
@@ -279,10 +291,11 @@ const FastVideo = (() => {
       const id = dv.getUint32(0), part = dv.getUint16(4), parts = dv.getUint16(6), key = d[8] === 1;
       const body = d.subarray(HEADER);
       if (parts === 1) return decode(body, key);
-      if (!assembling || assembling.id !== id) assembling = { id, parts, key, chunks: [], size: 0 };
+      if (!assembling || assembling.id !== id) assembling = { id, parts, key, chunks: new Array(parts), size: 0, got: 0 };
+      if (part >= parts || assembling.chunks[part]) return;
       assembling.chunks[part] = body;
       assembling.size += body.length;
-      if (assembling.chunks.filter(Boolean).length === parts) {
+      if (++assembling.got === parts) {
         const buf = new Uint8Array(assembling.size);
         let off = 0;
         for (const c of assembling.chunks) { buf.set(c, off); off += c.length; }

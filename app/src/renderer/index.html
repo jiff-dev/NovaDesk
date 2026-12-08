@@ -331,6 +331,22 @@
     </form>
   </div>
 
+  <!-- ===== What's new (after an update) ===== -->
+  <div id="newsDlg" class="modal hidden">
+    <div class="dialog news">
+      <div class="news-head">
+        <div class="avatar"><i data-icon="check"></i></div>
+        <div>
+          <div class="eyebrow">What's new</div>
+          <h2>NovaDesk just got better</h2>
+          <div id="newsVer" class="muted tiny"></div>
+        </div>
+      </div>
+      <ul id="newsList" class="news-list"></ul>
+      <div class="actions"><button id="newsOk" class="btn primary">Got it</button></div>
+    </div>
+  </div>
+
   <div id="xfer" class="xfer hidden">
     <div class="xfer-head"><i data-icon="files"></i><b id="xferTitle"></b></div>
     <div class="progress"><div id="xferBar"></div></div>
@@ -341,5 +357,6 @@
   <script src="fastvideo.js"></script>
   <script src="renderer.js"></script>
   <script src="xmas.js"></script>
+  <script src="whatsnew.js"></script>
 </body>
 </html>

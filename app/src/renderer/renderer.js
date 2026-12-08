@@ -108,8 +108,11 @@ let presence = {}; // desk id -> online?
 const failed = { count: 0, until: 0 };
 
 // ---------------------------------------------------------------- recent sessions
-const sessions = () => store.get('sessions', []);
-function saveSessions(list) { store.set('sessions', list.slice(0, 24)); renderSessions(); }
+// Kept in memory: the list holds thumbnails, so re-reading it from storage every time is slow.
+let sessCache = null;
+const sessions = () => (sessCache ??= store.get('sessions', [])).slice();
+window.addEventListener('storage', (e) => { if (e.key === 'sessions' || e.key === null) sessCache = null; });
+function saveSessions(list) { sessCache = list.slice(0, 24); store.set('sessions', sessCache); renderSessions(); }
 function upsertSession(id, patch) {
   const list = sessions();
   const i = list.findIndex((x) => x.id === id);
@@ -648,9 +651,18 @@ function snapshot(w = 400, type = 'image/jpeg', q = 0.72) {
 
 // ---- input capture (viewer)
 function sendInput(ev) { if (S?.input?.readyState === 'open') S.input.send(JSON.stringify(ev)); }
+// The video's position is read at most once per screen frame, not on every mouse event.
+let rectCache = null;
+function screenRect(v) {
+  if (rectCache?.el === v) return rectCache.r;
+  rectCache = { el: v, r: v.getBoundingClientRect() };
+  requestAnimationFrame(() => (rectCache = null));
+  return rectCache.r;
+}
+window.addEventListener('resize', () => (rectCache = null));
 function videoPoint(e) {
   const v = screenEl();
-  const r = v.getBoundingClientRect();
+  const r = screenRect(v);
   const [vw, vh] = screenSize(v);
   if (!vw || !vh) return null;
   const scale = Math.min(r.width / vw, r.height / vh);
