@@ -111,4 +111,6 @@ for n, d in [(65, 0), (69, .08), (72, .16), (76, .24)]:
 
 out = music * .8 + sfx
 master(out[:int(DUR * SR)], '/tmp/claude-0/ad/day.wav', fade_out=.7)
+from scipy.io import wavfile
+wavfile.write('/tmp/claude-0/ad/day_sfx.wav', SR, sfx[:int(DUR * SR)].astype(np.float32))
 print('ok', DUR)
