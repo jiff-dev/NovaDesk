@@ -131,9 +131,10 @@ const passwords = { get: (id) => store.get('pw', {})[id], set(id, pw) { const m 
 function sessionCard(s) {
   const el = document.createElement('div');
   el.className = 'card';
+  el.style.setProperty('--hue', String(hueOf(s.id)));
   const title = s.alias || s.name || fmtId(s.id);
   el.innerHTML = `
-    <div class="thumb">${s.thumb ? `<img src="${esc(s.thumb)}" alt="">` : icon('monitor')}
+    <div class="thumb">${s.thumb ? `<img src="${esc(s.thumb)}" alt="" decoding="async" loading="lazy">` : `<div class="thumb-ph"><span>${esc(initials(s.alias || s.name, s.id))}</span></div>`}
       <div class="go"><span>${icon('arrow')} Connect</span></div></div>
     ${s.fav ? `<div class="fav-badge">${icon('star')}</div>` : ''}
     <div class="card-body">
@@ -153,9 +154,22 @@ function sessionCard(s) {
   });
   return el;
 }
-function renderSessions() {
+const HUES = [212, 232, 258, 284, 318, 340, 188, 166, 24, 200];
+const hueOf = (id) => { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return HUES[h % HUES.length]; };
+// Rebuilding the cards (with their screenshots) is the slowest thing on the home screen,
+// so it only happens when something on them actually changed.
+let sessDrawn = '';
+function renderSessions(force) {
+  if (TAB) return;
   const list = sessions();
-  $('recentGrid').replaceChildren(...list.map(sessionCard));
+  const q = ($('recentSearch')?.value || '').trim().toLowerCase();
+  const key = JSON.stringify([q, Math.floor(Date.now() / 60000), list.map((s) => [s.id, s.last, s.fav, s.alias, s.name, s.thumb?.length, presence[s.id]])]);
+  if (!force && key === sessDrawn) return;
+  sessDrawn = key;
+  const shown = q ? list.filter((s) => [s.alias, s.name, s.id, fmtId(s.id)].some((v) => v && String(v).toLowerCase().includes(q.replace(/\s+/g, q.match(/^\d[\d\s]*$/) ? '' : ' ')))) : list;
+  $('recentGrid').replaceChildren(...shown.map(sessionCard));
+  $('recentNoMatch').classList.toggle('hidden', !q || shown.length > 0);
+  $('recentSearchBox').classList.toggle('hidden', list.length < 2);
   $('recentEmpty').classList.toggle('hidden', list.length > 0);
   $('recentCount').textContent = list.length ? String(list.length) : '';
   const favs = list.filter((s) => s.fav);
@@ -1159,7 +1173,7 @@ function renderTabs(info) {
 
 // ---------------------------------------------------------------- online status (recent sessions)
 function queryPresence() {
-  if (TAB || ws?.readyState !== 1 || !myId) return;
+  if (TAB || document.hidden || ws?.readyState !== 1 || !myId) return;
   const ids = sessions().map((x) => x.id);
   if (ids.length) ws.send(JSON.stringify({ type: 'presence', ids }));
 }
@@ -1571,7 +1585,12 @@ function showView(name) {
 function showSessionTab(text) { $('sessionTabText').textContent = text; $('sessionTab').classList.remove('hidden'); }
 function hideSessionTab() { $('sessionTab').classList.add('hidden'); }
 function showPage(name) {
-  for (const p of ['home', 'favorites', 'history', 'transfers', 'settings']) $('page-' + p).classList.toggle('hidden', p !== name);
+  for (const p of ['home', 'favorites', 'history', 'transfers', 'settings']) {
+    const el = $('page-' + p);
+    const was = el.classList.contains('hidden');
+    el.classList.toggle('hidden', p !== name);
+    if (p === name && was) { el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter'); }
+  }
   if (name === 'history') renderHistory();
   if (name === 'transfers') renderTransfers();
   document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.page === name));
@@ -1726,7 +1745,10 @@ async function init() {
   document.querySelectorAll('.nav-item').forEach((b) => (b.onclick = () => showPage(b.dataset.page)));
 
   // address bar
-  $('addr').addEventListener('input', (e) => { e.target.value = fmtId(cleanId(e.target.value).slice(0, 9)); });
+  const addrState = () => $('addrForm').classList.toggle('ready', cleanId($('addr').value).length === 9);
+  $('addr').addEventListener('input', (e) => { e.target.value = fmtId(cleanId(e.target.value).slice(0, 9)); addrState(); });
+  // Pasting a full ID connects straight away
+  $('addr').addEventListener('paste', () => setTimeout(() => { addrState(); if (cleanId($('addr').value).length === 9 && !S) connectTo($('addr').value); }, 0));
   $('addrForm').addEventListener('submit', (e) => { e.preventDefault(); connectTo($('addr').value); });
 
   // password prompt
@@ -1800,7 +1822,21 @@ async function init() {
 
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !$('renameDlg').classList.contains('hidden')) $('renameDlg').classList.add('hidden');
+    if (TAB || S?.connected) return;
+    const typing = ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName);
+    // Ctrl+L / Ctrl+K: jump to the ID bar. "/" : search recent sessions. Ctrl+1..5: pages
+    if ((e.ctrlKey || e.metaKey) && ['l', 'k'].includes(e.key.toLowerCase())) { e.preventDefault(); $('addr').focus(); $('addr').select(); }
+    else if (e.key === '/' && !typing && !$('recentSearchBox').classList.contains('hidden')) { e.preventDefault(); showPage('home'); $('recentSearch').focus(); }
+    else if ((e.ctrlKey || e.metaKey) && /^[1-5]$/.test(e.key)) { e.preventDefault(); showPage(['home', 'favorites', 'history', 'transfers', 'settings'][+e.key - 1]); }
+    else if (e.key === 'Escape' && document.activeElement === $('recentSearch')) { $('recentSearch').value = ''; renderSessions(); $('recentSearch').blur(); }
   });
+  $('recentSearch').addEventListener('input', () => renderSessions());
+  $('recentSearch').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    const first = $('recentGrid').querySelector('.card');
+    if (first) first.click();
+  });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !TAB) queryPresence(); });
 
   initChat();
   initTools();

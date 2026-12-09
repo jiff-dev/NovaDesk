@@ -12,7 +12,7 @@
     <div class="brand"><img class="logo" src="../assets/icon.png" alt="">NovaDesk</div>
     <form id="addrForm" class="address" autocomplete="off">
       <i data-icon="monitor"></i>
-      <input id="addr" inputmode="numeric" placeholder="Enter remote desk ID" spellcheck="false">
+      <input id="addr" inputmode="numeric" placeholder="Enter remote desk ID" spellcheck="false" title="Ctrl+L">
       <button type="submit" id="connectBtn" class="btn primary sm">Connect <i data-icon="arrow"></i></button>
     </form>
     <div id="tabStrip" class="tab-strip hidden"></div>
@@ -77,8 +77,11 @@
             <p class="muted">Type the other PC's ID in the bar at the top. To let someone into this PC, give them your ID, then click Accept when they connect.</p>
           </div>
         </div>
-        <div class="section-head"><h2>Recent sessions</h2><span id="recentCount" class="muted tiny"></span></div>
+        <div class="section-head"><h2>Recent sessions</h2><span id="recentCount" class="muted tiny"></span>
+          <label id="recentSearchBox" class="search hidden"><i data-icon="search"></i><input id="recentSearch" placeholder="Search name or ID" spellcheck="false" autocomplete="off"><kbd>/</kbd></label>
+        </div>
         <div id="recentGrid" class="grid"></div>
+        <div id="recentNoMatch" class="empty slim hidden"><p>No desk matches that</p><span class="muted tiny">Try part of the name or the ID.</span></div>
         <div id="recentEmpty" class="empty hidden">
           <i data-icon="monitor"></i>
           <p>No sessions yet</p>

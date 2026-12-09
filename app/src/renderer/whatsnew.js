@@ -2,9 +2,10 @@
 // "What's new" popup: shown once in the main window after the app updated itself.
 (() => {
   const NOTES = [
-    { icon: 'activity', title: 'Faster sessions', text: 'Fast mode sends each video frame with one less copy, and the remote screen puts its pieces back together quicker. Less CPU, smoother picture.' },
-    { icon: 'mouse', title: 'Snappier mouse', text: 'Mouse moves no longer measure the screen on every event, so the pointer keeps up better with high-rate gaming mice.' },
-    { icon: 'clock', title: 'Quicker home screen', text: 'Your recent and favorite desks stay in memory instead of being re-read from disk every time you open a page.' },
+    { icon: 'search', title: 'Search your desks', text: 'Find a PC in your recent list by name or ID. Press / to search and Enter to connect to the first match.' },
+    { icon: 'monitor', title: 'Fresh look for the home screen', text: 'Desks without a preview get their own colored badge, the Connect button lights up once an ID is complete, and pasting a full ID connects right away.' },
+    { icon: 'activity', title: 'Lighter in the background', text: 'The home screen no longer redraws every 10 seconds, online checks pause while NovaDesk is minimized, and the app starts faster from the second launch.' },
+    { icon: 'clock', title: 'Shortcuts', text: 'Ctrl+L jumps to the ID bar and Ctrl+1 to Ctrl+5 switch pages.' },
     { icon: 'star', title: 'Christmas theme', text: 'Snow, lights and a Santa hat until January 6. It pauses during sessions and can be turned off in Settings > Appearance.' },
   ];
   if (new URLSearchParams(location.search).has('tab')) return;

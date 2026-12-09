@@ -83,6 +83,8 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       backgroundThrottling: false, // keep streaming when minimized
+      spellcheck: false, // skip loading spell-check dictionaries at startup
+      v8CacheOptions: 'bypassHeatCheck', // cache compiled scripts right away so the next start is faster
     },
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
@@ -147,7 +149,7 @@ function activateTab(id) {
 let spare = null;
 const newView = () => {
   const view = new WebContentsView({
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false, v8CacheOptions: 'bypassHeatCheck' },
   });
   view.setBackgroundColor('#0d0f14');
   return view;
