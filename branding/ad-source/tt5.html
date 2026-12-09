@@ -1,0 +1,243 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: Inter; src: url(inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: JB; src: url(jetbrains-mono-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #05060b; color: #eef0f6; font-family: Inter, sans-serif; -webkit-font-smoothing: antialiased; }
+#sky { position: absolute; inset: 0; }
+#sun { position: absolute; width: 900px; height: 900px; border-radius: 50%; margin-left: -450px; margin-top: -450px; filter: blur(10px); opacity: .7; }
+#grid { position: absolute; inset: 0; background-image: linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px); background-size: 60px 60px; }
+#vig { position: absolute; inset: 0; z-index: 40; pointer-events: none; background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.55)); }
+#flash { position: absolute; inset: 0; background: #fff; opacity: 0; z-index: 50; }
+.scene { position: absolute; inset: 0; }
+.tk { display: inline; padding: 6px 22px; line-height: 1.55; border-radius: 18px; background: #fff; color: #0b0c10; font-weight: 850; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.grad { background: linear-gradient(110deg, #7aa2ff, #b37bff 45%, #f07bff 60%, #7aa2ff); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+#hook { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; z-index: 20; background: #05060b; }
+#hk1 { font: 800 44px JB, monospace; letter-spacing: .2em; color: #9aa6c6; }
+#hk2 { font-size: 150px; font-weight: 900; letter-spacing: -.055em; line-height: .98; margin-top: 30px; }
+#hk3 { font-size: 64px; font-weight: 850; letter-spacing: -.03em; margin-top: 40px; }
+
+#clockbox { position: absolute; left: 0; right: 0; top: 110px; text-align: center; z-index: 6; }
+#clab { font: 800 30px JB, monospace; letter-spacing: .22em; color: rgba(255,255,255,.7); }
+#clock { font: 900 210px JB, monospace; letter-spacing: -.05em; line-height: 1; margin-top: 8px; text-shadow: 0 10px 60px rgba(0,0,0,.45); }
+#clock small { font-size: 70px; letter-spacing: 0; margin-left: 14px; color: rgba(255,255,255,.75); }
+#bar { position: absolute; left: 90px; right: 90px; top: 400px; height: 12px; border-radius: 6px; background: rgba(255,255,255,.14); z-index: 6; overflow: hidden; }
+#barfill { height: 100%; width: 0; border-radius: 6px; background: linear-gradient(90deg, #ffd36b, #ff8a5b, #b37bff, #5b8cff); }
+
+#hud { position: absolute; left: 60px; right: 60px; top: 448px; display: flex; gap: 18px; z-index: 6; }
+.chip { flex: 1; padding: 20px 0; border-radius: 26px; background: rgba(8,10,18,.72); border: 2px solid rgba(255,255,255,.12); text-align: center; backdrop-filter: blur(8px); }
+.chip b { display: block; font: 900 64px JB, monospace; letter-spacing: -.04em; line-height: 1.05; }
+.chip span { font: 800 23px Inter; letter-spacing: .12em; color: #a9b1c9; text-transform: uppercase; }
+#cClosed b { color: #4be39a; }
+#cKm b { color: #7aa2ff; }
+#cCoffee b { color: #ffd36b; }
+.chip.bump { border-color: #4be39a; box-shadow: 0 0 50px rgba(75,227,154,.45); }
+
+.card { position: absolute; left: 60px; width: 960px; top: 680px; border-radius: 40px; background: linear-gradient(170deg, #161b29, #0e121c); border: 2px solid #2c3449; box-shadow: 0 40px 100px rgba(0,0,0,.6); padding: 40px 46px 44px; box-sizing: border-box; z-index: 7; }
+.thead { display: flex; align-items: center; gap: 24px; }
+.ava { width: 116px; height: 116px; border-radius: 34px; display: flex; align-items: center; justify-content: center; font-size: 74px; flex: none; }
+.who b { display: block; font-size: 46px; font-weight: 850; letter-spacing: -.02em; }
+.who span { font: 700 28px JB, monospace; color: #8f98b2; }
+.prio { margin-left: auto; align-self: flex-start; font: 900 24px JB, monospace; letter-spacing: .12em; padding: 10px 18px; border-radius: 12px; }
+.bubble { margin-top: 32px; padding: 30px 36px; border-radius: 10px 34px 34px 34px; background: #222a3d; font-size: 54px; font-weight: 780; letter-spacing: -.02em; line-height: 1.16; min-height: 126px; }
+.caret { display: inline-block; width: 5px; height: 54px; background: #fff; vertical-align: -6px; margin-left: 4px; }
+.sess { margin-top: 30px; display: flex; align-items: center; gap: 22px; padding: 22px 26px; border-radius: 26px; background: rgba(91,140,255,.1); border: 2px solid rgba(91,140,255,.35); }
+.sess img { width: 66px; height: 66px; }
+.sess .st { flex: 1; }
+.sess .st b { font-size: 34px; font-weight: 800; }
+.sess .st i { font-style: normal; font: 700 26px JB, monospace; color: #9fb4ff; margin-left: 10px; }
+.prog { margin-top: 12px; height: 14px; border-radius: 7px; background: rgba(255,255,255,.1); overflow: hidden; }
+.prog div { height: 100%; width: 0; background: linear-gradient(90deg, #5b8cff, #8a63ff, #4be39a); border-radius: 7px; }
+.fixline { margin-top: 26px; font-size: 44px; font-weight: 850; color: #4be39a; letter-spacing: -.02em; }
+.stamp { position: absolute; right: 40px; top: 30px; padding: 16px 30px; border: 10px solid #4be39a; color: #4be39a; border-radius: 26px; font: 900 76px JB, monospace; letter-spacing: -.02em; background: rgba(5,30,20,.85); box-shadow: 0 0 60px rgba(75,227,154,.5); }
+
+#cap { position: absolute; left: 60px; right: 60px; top: 1420px; text-align: center; font-size: 62px; z-index: 8; }
+
+#stats { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; z-index: 15; background: radial-gradient(800px 700px at 50% 40%, rgba(60,30,110,.55), rgba(5,6,11,.94) 70%); }
+#s0 { font: 800 40px JB, monospace; letter-spacing: .22em; color: #ffd36b; }
+#s1 { font-size: 120px; font-weight: 900; letter-spacing: -.05em; margin-top: 20px; }
+.srow { display: flex; align-items: center; justify-content: space-between; width: 860px; margin-top: 26px; padding: 30px 44px; box-sizing: border-box; border-radius: 30px; background: rgba(255,255,255,.06); border: 2px solid rgba(255,255,255,.12); font-size: 50px; font-weight: 800; }
+.srow b { font: 900 70px JB, monospace; }
+#s5 { font-size: 64px; font-weight: 900; margin-top: 50px; letter-spacing: -.03em; }
+
+#end { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; z-index: 18; background: #05060b; }
+#ebg { position: absolute; inset: 0; background: radial-gradient(800px 600px at 30% 20%, rgba(59,91,255,.45), transparent 70%), radial-gradient(700px 600px at 80% 80%, rgba(193,59,255,.35), transparent 70%); }
+#end > *:not(#ebg) { position: relative; }
+#logo { width: 230px; height: 230px; filter: drop-shadow(0 20px 70px rgba(106,76,255,.9)); }
+#e1 { font-size: 100px; font-weight: 900; letter-spacing: -.045em; line-height: 1.04; margin-top: 40px; }
+#chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; margin-top: 46px; max-width: 920px; }
+#chips span { padding: 16px 28px; border-radius: 99px; border: 1px solid #343c52; background: rgba(255,255,255,.06); font-size: 34px; font-weight: 750; }
+#url { position: relative; margin-top: 56px; padding: 34px 64px; border-radius: 30px; font-size: 64px; font-weight: 900; background: linear-gradient(135deg, #5b8cff, #8a63ff); overflow: hidden; }
+#shine { position: absolute; inset: 0; background: linear-gradient(110deg, transparent 30%, rgba(255,255,255,.5) 48%, transparent 66%); }
+</style></head>
+<body>
+<div id="sky"><div id="sun"></div></div>
+<div id="grid"></div>
+
+<div id="clockbox"><div id="clab">A DAY IN THE LIFE OF AN IT TECH</div><div id="clock">09:00</div></div>
+<div id="bar"><div id="barfill"></div></div>
+<div id="hud">
+  <div class="chip" id="cClosed"><b id="vClosed">0</b><span>Tickets closed</span></div>
+  <div class="chip" id="cKm"><b id="vKm">0</b><span>Km driven</span></div>
+  <div class="chip" id="cCoffee"><b id="vCoffee">HOT</b><span>☕ Coffee</span></div>
+</div>
+<div id="cards"></div>
+<div id="cap"></div>
+
+<div id="stats" class="scene">
+  <div id="s0">17:00 · END OF SHIFT</div>
+  <div id="s1">Shift report</div>
+  <div class="srow" id="r1"><span>🎫 Tickets closed</span><b style="color:#4be39a">6</b></div>
+  <div class="srow" id="r2"><span>🚗 Km driven</span><b style="color:#7aa2ff">0</b></div>
+  <div class="srow" id="r3"><span>⏱️ Avg. fix time</span><b style="color:#b37bff">2 min</b></div>
+  <div class="srow" id="r4"><span>☕ Coffee</span><b style="color:#ffd36b">still hot</b></div>
+  <div id="s5"><span class="tk">Not one desk visit.</span></div>
+</div>
+
+<div id="hook" class="scene">
+  <div id="hk1">POV · YOU'RE THE IT GUY</div>
+  <div id="hk2">8 hours.<br>6 tickets.<br><span class="grad" id="hkg">0 desk visits.</span></div>
+  <div id="hk3">here's how 👇</div>
+</div>
+
+<div id="end" class="scene">
+  <div id="ebg"></div>
+  <img id="logo" src="icon.svg">
+  <div id="e1">Fix any PC<br><span class="grad" id="eg">from your chair.</span></div>
+  <div id="chips"><span>⚡ Fast mode</span><span>🖥️ All monitors</span><span>📁 File transfer</span><span>🔒 Accept to connect</span><span>💸 100% free</span></div>
+  <div id="url">novadesk.download<div id="shine"></div></div>
+</div>
+<div id="flash"></div>
+<div id="vig"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const lin = (t, a, b) => clamp((t - a) / (b - a));
+const eo = (x) => 1 - Math.pow(1 - x, 3);
+const eio = (x) => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const back = (x) => { const c = 1.7; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+const mix = (a, b, k) => a + (b - a) * k;
+
+const T0 = 2.2, TL = 2.4;
+const TICKETS = [
+  { at: 9 * 60 + 12, emo: '🖨️', bg: '#3b2a12', name: 'Karen · Accounting', id: '615 258 066', prio: 'P3', pc: '#ffd36b', msg: 'The printer is printing in Chinese??', fix: '✓ Driver reinstalled', mins: '2 min', cap: 'No walking to the 3rd floor.' },
+  { at: 10 * 60 + 41, emo: '🐢', bg: '#14302a', name: 'Mike · Sales', id: '903 114 628', prio: 'P3', pc: '#ffd36b', msg: 'My PC is sooooo slow 😩', fix: '✓ Closed 47 Chrome tabs', mins: '1 min', cap: 'See exactly what they see.' },
+  { at: 11 * 60 + 56, emo: '🦠', bg: '#3a1420', name: 'Linda · HR', id: '317 560 249', prio: 'P1', pc: '#ff5a6a', msg: 'I clicked a link… is that bad?', fix: '✓ Scanned & cleaned', mins: '4 min', cap: 'Every monitor, full control.' },
+  { at: 13 * 60 + 33, emo: '🔑', bg: '#1d2140', name: 'Tom · Warehouse', id: '442 019 387', prio: 'P2', pc: '#ff9a5b', msg: 'Forgot my password. Again.', fix: '✓ Fixed while he watched', mins: '1 min', cap: 'They click Accept. You\'re in.' },
+  { at: 15 * 60 + 8, emo: '📊', bg: '#12303a', name: 'Steve · Finance', id: '780 335 112', prio: 'P1', pc: '#ff5a6a', msg: 'Excel froze. Meeting in 5 min!!', fix: '✓ File recovered', mins: '3 min', cap: 'Drag & drop the file back.' },
+  { at: 16 * 60 + 58, emo: '✈️', bg: '#2c1a40', name: 'The CEO · Airport', id: '120 884 501', prio: 'VIP', pc: '#b37bff', msg: 'No internet and my flight is in 20 min', fix: '✓ Fixed from 2,000 km away', mins: '2 min', cap: 'Works from anywhere.' },
+];
+const cards = TICKETS.map((k, i) => {
+  const el = document.createElement('div');
+  el.className = 'card';
+  el.innerHTML = `<div class="thead"><div class="ava" style="background:${k.bg}">${k.emo}</div><div class="who"><b>${k.name}</b><span>Ticket #${2041 + i} · ${fmt(k.at)}</span></div><div class="prio" style="background:${k.pc}22;color:${k.pc}">${k.prio}</div></div>
+  <div class="bubble"><span class="tx"></span><span class="caret"></span></div>
+  <div class="sess"><img src="icon.svg"><div class="st"><b class="sl">Connecting…</b><i>${k.id}</i><div class="prog"><div></div></div></div></div>
+  <div class="fixline"></div>
+  <div class="stamp">FIXED</div>`;
+  $('cards').append(el);
+  return el;
+});
+function fmt(m) { m = Math.round(m); return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); }
+
+function skyAt(min) {
+  const k = clamp((min - 540) / 480);
+  const stops = [
+    [0, [255, 196, 120], [40, 60, 120], [12, 16, 34]],
+    [.45, [255, 245, 200], [40, 110, 200], [12, 26, 58]],
+    [.8, [255, 140, 70], [130, 60, 120], [28, 14, 40]],
+    [1, [255, 90, 60], [60, 30, 90], [10, 8, 24]],
+  ];
+  let a = stops[0], b = stops[stops.length - 1];
+  for (let i = 0; i < stops.length - 1; i++) if (k >= stops[i][0] && k <= stops[i + 1][0]) { a = stops[i]; b = stops[i + 1]; break; }
+  const f = b[0] === a[0] ? 0 : (k - a[0]) / (b[0] - a[0]);
+  const c = (j) => a[j].map((v, n) => Math.round(mix(v, b[j][n], f)));
+  return { k, sun: c(1), top: c(2), bot: c(3) };
+}
+
+window.seek = function (t) {
+  const hookIn = 1 - lin(t, T0 - .35, T0);
+  $('hook').style.opacity = hookIn;
+  $('hook').style.transform = `scale(${1 + (1 - hookIn) * .08})`;
+  ['hk1', 'hk2', 'hk3'].forEach((id, i) => { const p = eo(lin(t, .1 + i * .35, .5 + i * .35)); $(id).style.opacity = p; $(id).style.transform = `translateY(${(1 - p) * 60}px)`; });
+  $('hkg').style.backgroundPosition = `${(t * 60) % 220}% 0`;
+
+  const kf = [[0, 540]];
+  TICKETS.forEach((k, i) => { const s = T0 + i * TL; kf.push([s, k.at - 4], [s + 1.9, k.at + (i === 5 ? 2 : 3)]); });
+  kf.push([T0 + 6 * TL, 1020]);
+  let min = 540;
+  for (let i = 0; i < kf.length - 1; i++) if (t >= kf[i][0] && t <= kf[i + 1][0]) { min = mix(kf[i][1], kf[i + 1][1], eio(lin(t, kf[i][0], kf[i + 1][0]))); break; }
+  if (t > kf[kf.length - 1][0]) min = 1020;
+  const h = Math.floor(min / 60), m = Math.floor(min % 60);
+  $('clock').textContent = String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+  const sky = skyAt(min);
+  $('sky').style.background = `linear-gradient(180deg, rgb(${sky.top}) 0%, rgb(${sky.bot}) 70%)`;
+  $('sun').style.background = `radial-gradient(circle, rgba(${sky.sun},.55) 0%, rgba(${sky.sun},.18) 35%, transparent 65%)`;
+  const ang = Math.PI * (1 - sky.k);
+  $('sun').style.left = `${540 + Math.cos(ang) * 520}px`;
+  $('sun').style.top = `${1500 - Math.sin(ang) * 1050}px`;
+  $('barfill').style.width = (sky.k * 100) + '%';
+
+  let closed = 0;
+  let capText = '', capOp = 0;
+  cards.forEach((el, i) => {
+    const k = TICKETS[i], s = T0 + i * TL, u = t - s;
+    if (u < -0.1 || u > TL + .1) { el.style.display = 'none'; return; }
+    el.style.display = 'block';
+    const inP = back(lin(u, 0, .38));
+    const outP = eio(lin(u, 2.0, 2.4));
+    const x = (1 - inP) * 1100 - outP * 0;
+    const y = -outP * 520;
+    const sc = 1 - outP * .75;
+    el.style.transform = `translate(${x}px, ${y}px) scale(${sc}) rotate(${(1 - inP) * 6}deg)`;
+    el.style.opacity = 1 - lin(u, 2.2, 2.4);
+    const n = Math.floor(k.msg.length * lin(u, .3, .85));
+    el.querySelector('.tx').textContent = k.msg.slice(0, n);
+    el.querySelector('.caret').style.opacity = (u < .9 && Math.floor(u * 6) % 2 === 0) ? 1 : 0;
+    const pr = eo(lin(u, .9, 1.45));
+    el.querySelector('.prog div').style.width = (pr * 100) + '%';
+    const sess = el.querySelector('.sess');
+    sess.style.opacity = lin(u, .75, .9);
+    el.querySelector('.sl').textContent = pr < 1 ? 'Connecting…' : '⚡ Connected · 6 ms';
+    const fx = el.querySelector('.fixline');
+    fx.textContent = k.fix + ' · ' + k.mins;
+    fx.style.opacity = lin(u, 1.45, 1.6);
+    const st = el.querySelector('.stamp');
+    const sp = lin(u, 1.5, 1.68);
+    st.style.opacity = sp > 0 ? 1 : 0;
+    st.style.transform = `scale(${mix(2.6, 1, eo(sp))}) rotate(${mix(-25, -8, sp)}deg)`;
+    if (u > 0.2 && u < 2.3) { capText = k.cap; capOp = Math.min(lin(u, .2, .4), 1 - lin(u, 2.1, 2.3)); }
+  });
+  TICKETS.forEach((k, i) => { if (t >= T0 + i * TL + 2.25) closed++; });
+  $('vClosed').textContent = closed;
+  const bump = TICKETS.some((k, i) => { const d = t - (T0 + i * TL + 2.25); return d >= 0 && d < .35; });
+  $('cClosed').classList.toggle('bump', bump);
+  $('cClosed').style.transform = bump ? 'scale(1.08)' : 'scale(1)';
+  $('vCoffee').textContent = 'HOT';
+  $('cap').innerHTML = capText ? `<span class="tk">${capText}</span>` : '';
+  $('cap').style.opacity = capOp;
+  $('cap').style.transform = `translateY(${(1 - capOp) * 30}px)`;
+
+  const ST = T0 + 6 * TL, EN = ST + 3.3;
+  const sp = lin(t, ST - .1, ST + .25);
+  $('stats').style.opacity = sp * (1 - lin(t, EN - .3, EN));
+  $('stats').style.transform = `scale(${mix(.9, 1, eo(sp))})`;
+  ['s0', 's1', 'r1', 'r2', 'r3', 'r4', 's5'].forEach((id, i) => { const p = back(lin(t, ST + .1 + i * .22, ST + .45 + i * .22)); $(id).style.opacity = clamp(p); $(id).style.transform = `translateX(${(1 - p) * (i % 2 ? 300 : -300)}px)`; });
+
+  const ep = lin(t, EN - .3, EN);
+  $('end').style.opacity = ep;
+  $('logo').style.transform = `scale(${back(lin(t, EN - .1, EN + .4))}) rotate(${(1 - eo(lin(t, EN - .1, EN + .5))) * -30}deg)`;
+  ['e1', 'chips', 'url'].forEach((id, i) => { const p = eo(lin(t, EN + .25 + i * .3, EN + .7 + i * .3)); $(id).style.opacity = p; $(id).style.transform = `translateY(${(1 - p) * 50}px)`; });
+  $('eg').style.backgroundPosition = `${(t * 60) % 220}% 0`;
+  $('shine').style.transform = `translateX(${((t - EN) % 1.6) / 1.6 * 240 - 120}%)`;
+  $('url').style.transform += ` scale(${1 + Math.max(0, Math.sin((t - EN) * 5)) * .03 * lin(t, EN + 1, EN + 1.3)})`;
+
+  const fl = Math.max(0, 1 - Math.abs(t - T0) / .12) * .5 + Math.max(0, 1 - Math.abs(t - EN) / .12) * .6;
+  $('flash').style.opacity = fl;
+};
+window.DUR = T0 + 6 * TL + 3.3 + 4.2;
+seek(0);
+</script>
+</body></html>
