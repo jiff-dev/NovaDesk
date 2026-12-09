@@ -495,11 +495,15 @@ function setupUpdater() {
   updater.on('error', (e) => sendUpdate({ state: 'error', error: String(e?.message || e).split('\n')[0] }));
   win.webContents.once('did-finish-load', () => sendUpdate(lastUpdateState));
   checkForUpdates();
-  setInterval(checkForUpdates, 30 * 60 * 1000);
+  setInterval(checkForUpdates, 10 * 60 * 1000);
+  // Also look when the user comes back to the window, so a new version shows up within minutes
+  win.on('focus', () => { if (Date.now() - lastCheck > 3 * 60 * 1000) checkForUpdates(); });
 }
+let lastCheck = 0;
 function checkForUpdates() {
   if (!updater) return lastUpdateState;
   if (lastUpdateState.state === 'downloading' || lastUpdateState.state === 'ready') return lastUpdateState;
+  lastCheck = Date.now();
   updater.checkForUpdates().catch(() => {});
   return lastUpdateState;
 }

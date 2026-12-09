@@ -1647,7 +1647,8 @@ function renderUpdate(st) {
     case 'checking': text = 'Checking for updates…'; break;
     case 'latest': text = '✓ Up to date'; break;
     case 'downloading':
-      box.innerHTML = `Downloading ${esc(st.version || 'update')}… ${st.percent || 0}%<div class="progress"><div style="width:${st.percent || 0}%"></div></div>`;
+      box.innerHTML = `Downloading ${esc(st.version || 'update')}… ${st.percent || 0}%<div class="progress"><div></div></div>`;
+      box.querySelector('.progress div').style.width = (st.percent || 0) + '%'; // set in JS: the page's security rules block inline styles
       $('aboutUpdate').textContent = `Downloading version ${st.version || ''}`;
       return;
     case 'ready':
