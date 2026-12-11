@@ -6,6 +6,15 @@
 (function (root) {
   const CHANGELOG = [
     {
+      version: '0.2.69',
+      date: '2026-12-11',
+      title: 'No more frozen picture',
+      items: [
+        { icon: 'activity', title: 'Frozen picture fixed', text: 'Sometimes the picture of the other PC froze and stayed frozen until you reconnected. Usually the graphics driver got stuck. NovaDesk now spots this and gets the picture moving again within about 2 seconds. If it keeps happening on a PC, NovaDesk switches that PC to its processor for video, which never gets stuck.' },
+        { icon: 'download', title: 'Smooth while copying files', text: 'Big file copies no longer hold the picture back.' },
+      ],
+    },
+    {
       version: '0.2.68',
       date: '2026-12-11',
       title: 'Your language, your keyboard',

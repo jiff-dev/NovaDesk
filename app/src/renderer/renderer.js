@@ -834,7 +834,7 @@ const ctrlHeld = () => S?.pressed?.has('kControlLeft') || S?.pressed?.has('kCont
 
 function setupFileChannel(ch) {
   ch.binaryType = 'arraybuffer';
-  ch.bufferedAmountLowThreshold = 1 << 20;
+  ch.bufferedAmountLowThreshold = 512 << 10;
   const sess = S;
   sess.files = ch;
   sess.sendChain = Promise.resolve();
@@ -844,8 +844,10 @@ function setupFileChannel(ch) {
   ch.onopen = () => startFileClipWatch(sess);
 }
 
+// Files share the connection with the picture: keep only a little queued, so a big copy
+// can't hold the picture back (it froze during transfers).
 function waitForRoom(ch) {
-  if (ch.bufferedAmount < 8 << 20) return Promise.resolve();
+  if (ch.bufferedAmount < 2 << 20) return Promise.resolve();
   return new Promise((r) => ch.addEventListener('bufferedamountlow', r, { once: true }));
 }
 
@@ -1542,7 +1544,7 @@ function startStats() {
       const f = sess.fastRx.stats;
       fps = f.frames; bytes = (sess.fastBytes = (sess.fastBytes || 0) + f.bytes); w = f.width; h = f.height;
       codec = f.codec.startsWith('avc') ? 'H264' : f.codec.startsWith('vp09') ? 'VP9' : f.codec.toUpperCase();
-      sess.recv = { bufMs: 0, decMs: Math.round(f.decMs), dropped: 0, freezes: f.errors };
+      sess.recv = { bufMs: 0, decMs: Math.round(f.decMs), dropped: 0, freezes: f.errors + f.stalls };
       f.frames = 0; f.bytes = 0;
     }
     const now = performance.now();

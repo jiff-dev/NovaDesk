@@ -30,7 +30,7 @@ const FastVideo = (() => {
   }
 
   // GPU first (H.264 High, Main, then VP9), else VP8 which is quick in software.
-  async function pickEncoder(width, height, framerate, bitrate) {
+  async function pickEncoder(width, height, framerate, bitrate, softwareOnly) {
     const base = { width, height, framerate, bitrate, latencyMode: 'realtime', bitrateMode: 'variable' };
     const candidates = [
       { codec: 'avc1.640034', hardwareAcceleration: 'prefer-hardware', avc: { format: 'annexb' }, gpu: true },
@@ -39,6 +39,7 @@ const FastVideo = (() => {
       { codec: 'vp8', hardwareAcceleration: 'prefer-software', gpu: false },
     ];
     for (const { gpu, ...c } of candidates) {
+      if (softwareOnly && gpu) continue;
       try {
         const r = await VideoEncoder.isConfigSupported({ ...base, ...c });
         if (r.supported) return { config: r.config, gpu };
@@ -54,7 +55,17 @@ const FastVideo = (() => {
       encMs: 0, gpu: false, codec: '', width: 0, height: 0,
       // per-second counters (read and reset by stats)
       sentBytes: 0, frames: 0, droppedNet: 0, droppedEnc: 0,
-      scale: 1,
+      scale: 1, stalls: 0, softwareOnly: false,
+    };
+    // A graphics driver can get stuck: the encoder stops giving frames back, without any error,
+    // and the picture freezes for good. Spot that, start a fresh encoder, and after it happens
+    // twice (or it keeps erroring) switch to the CPU encoder, which doesn't get stuck.
+    let busySince = 0, errorsInARow = 0; // busySince: when frames started waiting on a busy encoder
+    const stuck = () => {
+      st.stalls++;
+      if (st.gpu && st.stalls >= 2) st.softwareOnly = true;
+      console.warn('fast video: encoder stuck, restarting', st.stalls, st.softwareOnly ? '(cpu)' : '');
+      st.reconfig = true;
     };
     // CPU encoder falling behind -> capture smaller (75%, then 50%); back up when it's easy again.
     let behindSecs = 0, easySecs = 0, secFrames = 0, secDropped = 0;
@@ -119,14 +130,14 @@ const FastVideo = (() => {
       const p = PRESETS[st.quality] || PRESETS.smooth;
       let fps = p.fps;
       let bitrate = bitrateFor(w, h, fps, p.bpp);
-      let pick = await pickEncoder(w, h, fps, bitrate);
+      let pick = await pickEncoder(w, h, fps, bitrate, st.softwareOnly);
       // No GPU encoder (e.g. graphics driver missing or being reinstalled): 120 fps on the CPU only
       // makes things worse, so cap at 60.
       st.cpuCapped = false;
       if (pick && !pick.gpu && fps > 60) {
         fps = 60;
         bitrate = bitrateFor(w, h, fps, p.bpp);
-        pick = await pickEncoder(w, h, fps, bitrate);
+        pick = await pickEncoder(w, h, fps, bitrate, st.softwareOnly);
         st.cpuCapped = true;
       }
       st.fps = fps;
@@ -137,12 +148,19 @@ const FastVideo = (() => {
           const t0 = pending.get(chunk.timestamp);
           if (t0 != null) { st.encMs = st.encMs * 0.8 + (performance.now() - t0) * 0.2; pending.delete(chunk.timestamp); }
           if (pending.size > 50) pending.clear();
+          busySince = 0;
+          errorsInARow = 0;
           send(chunk, chunk.type === 'key');
         },
-        error: (e) => { console.warn('encoder error', e); st.reconfig = true; },
+        error: (e) => {
+          console.warn('encoder error', e);
+          if (++errorsInARow >= 3 && st.gpu) st.softwareOnly = true;
+          st.reconfig = true;
+        },
       });
       encoder.configure(pick.config);
       Object.assign(st, { gpu: pick.gpu, codec: pick.config.codec, width: w, height: h, forceKey: true });
+      busySince = 0;
       // ~3 frames of data may wait in the channel; beyond that we skip frames instead of adding delay
       maxBuffered = Math.max(512 * 1024, Math.round((bitrate / 8 / fps) * 3));
       if (channel.readyState === 'open') channel.send(JSON.stringify({ t: 'cfg', codec: pick.config.codec, w, h }));
@@ -165,7 +183,13 @@ const FastVideo = (() => {
           }
           // Behind? Skip this raw frame (safe: nothing references it), so delay never builds up.
           // Never queue frames behind a busy encoder: queued frames are pure delay.
-          if (encoder.encodeQueueSize > 0) { st.droppedEnc++; secDropped++; frame.close(); continue; }
+          if (encoder.encodeQueueSize > 0) {
+            st.droppedEnc++; secDropped++; frame.close();
+            const t = performance.now();
+            if (!busySince) busySince = t;
+            else if (t - busySince > 1500) { busySince = 0; stuck(); }
+            continue;
+          }
           if (channel.bufferedAmount > maxBuffered) { st.droppedNet++; frame.close(); continue; }
           const now = performance.now();
           // The channel is reliable, so keyframes are only needed on start, resize or when the viewer asks.
@@ -200,7 +224,7 @@ const FastVideo = (() => {
   function startReceiver(channel, canvas, { onFirstFrame, onResize, requestKey } = {}) {
     channel.binaryType = 'arraybuffer';
     const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
-    const st = { frames: 0, bytes: 0, decMs: 0, width: 0, height: 0, codec: '', errors: 0 };
+    const st = { frames: 0, bytes: 0, decMs: 0, width: 0, height: 0, codec: '', errors: 0, stalls: 0 };
     let decoder = null;
     let config = null;
     let waitKey = true;
@@ -216,14 +240,45 @@ const FastVideo = (() => {
     };
 
     let decoderConfig = null; // the config that's known to work on this PC
+    let softwareOnly = false, stopped = false;
     async function pickDecoder(c) {
-      for (const hardwareAcceleration of ['prefer-hardware', 'no-preference', 'prefer-software']) {
+      for (const hardwareAcceleration of softwareOnly ? ['prefer-software'] : ['prefer-hardware', 'no-preference', 'prefer-software']) {
         const cfgTry = { codec: c.codec, codedWidth: c.w, codedHeight: c.h, hardwareAcceleration, optimizeForLatency: true };
         try { if ((await VideoDecoder.isConfigSupported(cfgTry)).supported) return cfgTry; } catch {}
       }
       return null;
     }
     let errorsInARow = 0;
+    // Frames fed to the decoder since it last gave one back. A decoder may hold one frame, but
+    // several in a row with nothing back means the graphics driver got stuck (frozen picture).
+    let fedSinceOut = 0, lastOut = performance.now();
+    // Stuck or failing GPU decoder: use the CPU one from now on (slower, but it doesn't freeze).
+    function toSoftware() {
+      if (softwareOnly || !config) return false;
+      softwareOnly = true;
+      console.warn('fast video: switching to the CPU decoder');
+      const want = config;
+      pickDecoder(want).then((dc) => {
+        if (config !== want || !dc || stopped) return;
+        decoderConfig = dc;
+        st.gpuDecode = false;
+        errorsInARow = 0;
+        waitKey = true;
+        makeDecoder();
+        askKey();
+      });
+      return true;
+    }
+    const dog = setInterval(() => {
+      if (!decoder || decoder.state !== 'configured') return;
+      if (fedSinceOut >= 3 && performance.now() - lastOut > 1000) {
+        st.stalls++;
+        console.warn('fast video: decoder stuck, restarting', st.stalls);
+        fedSinceOut = 0;
+        waitKey = true;
+        if (!(st.stalls >= 2 && toSoftware())) { makeDecoder(); askKey(); }
+      }
+    }, 250);
     function makeDecoder() {
       try { decoder?.close(); } catch {}
       decoder = new VideoDecoder({
@@ -237,14 +292,19 @@ const FastVideo = (() => {
           frame.close();
           st.frames++;
           errorsInARow = 0;
+          fedSinceOut = 0;
+          lastOut = performance.now();
           if (first) { first = false; onFirstFrame?.(); }
         },
         error: (e) => {
           console.warn('decoder error', e);
           st.errors++;
           waitKey = true;
-          // back off if it keeps failing, so a bad state can't spin
-          if (++errorsInARow < 20) setTimeout(() => { makeDecoder(); askKey(); }, errorsInARow > 3 ? 500 : 0);
+          fedSinceOut = 0;
+          // Keeps failing on the GPU: use the CPU decoder. Otherwise retry, slower and slower, but
+          // never give up (giving up = a picture frozen until reconnecting).
+          if (++errorsInARow >= 4 && toSoftware()) return;
+          setTimeout(() => { if (!stopped) { makeDecoder(); askKey(); } }, Math.min(2000, errorsInARow > 3 ? 250 * errorsInARow : 0));
         },
       });
       if (decoderConfig) decoder.configure(decoderConfig);
@@ -258,6 +318,7 @@ const FastVideo = (() => {
       if (decoder.decodeQueueSize > 3 && !key) { waitKey = true; askKey(); return; }
       const t = (ts += 1000);
       started.set(t, performance.now());
+      fedSinceOut++;
       if (started.size > 50) started.clear();
       try {
         decoder.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp: t, data }));
@@ -273,7 +334,7 @@ const FastVideo = (() => {
           waitKey = true;
           const want = config;
           pickDecoder(want).then((dc) => {
-            if (config !== want) return;
+            if (config !== want || stopped) return;
             if (!dc) { console.warn('no decoder for', want.codec); return; }
             decoderConfig = dc;
             st.gpuDecode = dc.hardwareAcceleration === 'prefer-hardware';
@@ -306,7 +367,7 @@ const FastVideo = (() => {
 
     return {
       stats: st,
-      stop() { channel.onmessage = null; try { decoder?.close(); } catch {} },
+      stop() { stopped = true; clearInterval(dog); channel.onmessage = null; try { decoder?.close(); } catch {} },
     };
   }
 
