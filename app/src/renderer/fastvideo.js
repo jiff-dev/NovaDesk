@@ -49,14 +49,16 @@ const FastVideo = (() => {
   }
 
   // ---------------------------------------------------------------- host side
-  function startSender(track, channel, { quality = 'smooth', onConfig, onScale } = {}) {
+  function startSender(track, channel, { quality = 'smooth', onConfig, onScale, softwareOnly = false, maxBitrate = 0 } = {}) {
     const st = {
       stopped: false, quality, forceKey: true, lastKey: 0, frameId: 0, reconfig: false,
       encMs: 0, gpu: false, codec: '', width: 0, height: 0,
       // per-second counters (read and reset by stats)
       sentBytes: 0, frames: 0, droppedNet: 0, droppedEnc: 0,
-      scale: 1, stalls: 0, softwareOnly: false,
+      scale: 1, stalls: 0, softwareOnly,
     };
+    // Settings: upload limit (Mbps -> bits/s), 0 = no limit
+    const cap = (b) => (maxBitrate > 0 ? Math.min(b, maxBitrate) : b);
     // A graphics driver can get stuck: the encoder stops giving frames back, without any error,
     // and the picture freezes for good. Spot that, start a fresh encoder, and after it happens
     // twice (or it keeps erroring) switch to the CPU encoder, which doesn't get stuck.
@@ -129,14 +131,14 @@ const FastVideo = (() => {
     async function configure(w, h) {
       const p = PRESETS[st.quality] || PRESETS.smooth;
       let fps = p.fps;
-      let bitrate = bitrateFor(w, h, fps, p.bpp);
+      let bitrate = cap(bitrateFor(w, h, fps, p.bpp));
       let pick = await pickEncoder(w, h, fps, bitrate, st.softwareOnly);
       // No GPU encoder (e.g. graphics driver missing or being reinstalled): 120 fps on the CPU only
       // makes things worse, so cap at 60.
       st.cpuCapped = false;
       if (pick && !pick.gpu && fps > 60) {
         fps = 60;
-        bitrate = bitrateFor(w, h, fps, p.bpp);
+        bitrate = cap(bitrateFor(w, h, fps, p.bpp));
         pick = await pickEncoder(w, h, fps, bitrate, st.softwareOnly);
         st.cpuCapped = true;
       }
@@ -221,7 +223,7 @@ const FastVideo = (() => {
   }
 
   // ---------------------------------------------------------------- viewer side
-  function startReceiver(channel, canvas, { onFirstFrame, onResize, requestKey } = {}) {
+  function startReceiver(channel, canvas, { onFirstFrame, onResize, requestKey, softwareOnly: cpuOnly = false } = {}) {
     channel.binaryType = 'arraybuffer';
     const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
     const st = { frames: 0, bytes: 0, decMs: 0, width: 0, height: 0, codec: '', errors: 0, stalls: 0 };
@@ -240,7 +242,7 @@ const FastVideo = (() => {
     };
 
     let decoderConfig = null; // the config that's known to work on this PC
-    let softwareOnly = false, stopped = false;
+    let softwareOnly = cpuOnly, stopped = false;
     async function pickDecoder(c) {
       for (const hardwareAcceleration of softwareOnly ? ['prefer-software'] : ['prefer-hardware', 'no-preference', 'prefer-software']) {
         const cfgTry = { codec: c.codec, codedWidth: c.w, codedHeight: c.h, hardwareAcceleration, optimizeForLatency: true };

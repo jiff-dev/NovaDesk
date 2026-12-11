@@ -13,8 +13,9 @@
   const panel = document.createElement('div');
   panel.className = 'panel';
   panel.innerHTML = '<h3>Appearance</h3><label class="switch-row"><span><b>🎄 Christmas theme</b><span class="hint">Snow, lights and a Santa hat until January 6. Pauses during sessions.</span></span><input type="checkbox" id="setXmas" class="switch"></label>';
-  const firstPanel = document.querySelector('#page-settings .panel');
-  if (firstPanel) firstPanel.after(panel);
+  const look = document.getElementById('lookPanel');
+  if (look) look.append(...panel.querySelectorAll('.switch-row'));
+  else document.querySelector('#page-settings .panel')?.after(panel);
   const sw = $x('setXmas');
   sw.checked = enabled();
   sw.addEventListener('change', () => { store.set('xmas', sw.checked); sw.checked ? on() : off(); });

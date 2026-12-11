@@ -496,3 +496,17 @@ i[data-icon] svg.ic { fill: none; stroke: none; overflow: visible; }
 .btn.primary svg.ic .f-w, .go svg.ic .f-w, .btn.danger svg.ic .f-w, .tb-btn.end svg.ic .f-w, .net-warn svg.ic .f-w, .avatar svg.ic .f-w, .icon-btn:not(.on) > i[data-icon="star"] svg.ic .f-w { opacity: .45; }
 .btn.primary svg.ic .R, .go svg.ic .R, .btn.danger svg.ic .R, .tb-btn.end svg.ic .R, .net-warn svg.ic .R, .avatar svg.ic .R, .icon-btn:not(.on) > i[data-icon="star"] svg.ic .R { display: none; }
 .icon-btn:not(.on) > i[data-icon="star"] { opacity: .7; }
+
+/* settings: look & feel */
+.sidebar, .content > .page, .modal > .dialog, #toasts, #xfer { zoom: var(--ui-zoom, 1); }
+body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after { animation-duration: .001s !important; animation-iteration-count: 1 !important; transition-duration: .001s !important; }
+body.reduce-motion #xmSnow { display: none; }
+body.compact .card .thumb { aspect-ratio: 16 / 7.5; }
+body.compact #recentGrid, body.compact #favGrid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+body.compact .card-text { padding: 8px 10px; }
+body.compact .nav-item { padding-top: 6px; padding-bottom: 6px; }
+body.compact .panel { padding: 14px 16px; }
+body.hide-stats #stats { display: none; }
+.tb-btn.end.armed { box-shadow: 0 0 0 2px #fff inset; }
+.btn.armed { color: var(--bad); border-color: var(--bad); }
+.settings-actions #setResetAll { margin-right: auto; }

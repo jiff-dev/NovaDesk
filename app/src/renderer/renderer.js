@@ -96,6 +96,54 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
 
+// Settings with their defaults. Pages read them with setting('key'); the Settings page saves them
+// as you change them (data-set="key" fields).
+const SETTING_DEFAULTS = {
+  accent: 'blue', uiZoom: 100, compact: false, reduceMotion: false, showThumbs: true,
+  defQuality: 'smooth', startFullscreen: false, actualSize: false, sound: true, showStats: true, netWarn: true,
+  confirmEnd: false, shotFormat: 'png', chatSound: true, clipText: true, cpuDecode: false,
+  askTimeout: 30, askSound: true, askFocus: true, cpuEncode: false, uploadCap: 0,
+  saveThumbs: true, keepHistory: 0,
+};
+const setting = (k) => store.get(k, SETTING_DEFAULTS[k]);
+const ACCENTS = { blue: ['#5b8cff', '#8a63ff'], purple: ['#9a6bff', '#d05bff'], green: ['#22c58b', '#14a3a3'], orange: ['#ff8a3d', '#ff5f6d'], pink: ['#ff5fa2', '#b05bff'], teal: ['#1fc8b4', '#3f8cff'] };
+// Look & feel settings, applied to every NovaDesk window (they share storage).
+function applyLook() {
+  const [a1, a2] = ACCENTS[setting('accent')] || ACCENTS.blue;
+  const root = document.documentElement.style;
+  root.setProperty('--accent', a1);
+  root.setProperty('--accent-2', a2);
+  // Text size: the main window's pages only. Not the title bar (session tabs sit right under it
+  // at a fixed height) and not remote-screen tabs (they need exact pixel positions for the mouse).
+  if (!TAB) root.setProperty('--ui-zoom', String((Number(setting('uiZoom')) || 100) / 100));
+  document.body.classList.toggle('compact', !!setting('compact'));
+  document.body.classList.toggle('reduce-motion', !!setting('reduceMotion'));
+  document.body.classList.toggle('hide-stats', !setting('showStats'));
+}
+// A short, soft two-note chime (no sound files needed).
+let audioCtx = null;
+function chime(high = false) {
+  try {
+    audioCtx ||= new AudioContext();
+    const t0 = audioCtx.currentTime;
+    for (const [i, f] of (high ? [988, 1319] : [784, 1047]).entries()) {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0, t0 + i * 0.12); g.gain.linearRampToValueAtTime(0.12, t0 + i * 0.12 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.12 + 0.35);
+      o.connect(g).connect(audioCtx.destination); o.start(t0 + i * 0.12); o.stop(t0 + i * 0.12 + 0.4);
+    }
+  } catch {}
+}
+function pruneHistory() {
+  const days = Number(setting('keepHistory')) || 0;
+  if (!days) return;
+  const cut = Date.now() - days * 86400e3;
+  const h = store.get('history', []), keep = h.filter((x) => (x.end || x.start || 0) >= cut);
+  if (keep.length !== h.length) store.set('history', keep);
+  const tr = store.get('transfers', []), keepT = tr.filter((x) => (x.t || 0) >= cut);
+  if (keepT.length !== tr.length) store.set('transfers', keepT);
+}
+
 // ---------------------------------------------------------------- state
 let cfg = null;
 let APP_VERSION = '';
@@ -134,7 +182,7 @@ function sessionCard(s) {
   el.style.setProperty('--hue', String(hueOf(s.id)));
   const title = s.alias || s.name || fmtId(s.id);
   el.innerHTML = `
-    <div class="thumb">${s.thumb ? `<img src="${esc(s.thumb)}" alt="" decoding="async" loading="lazy">` : `<div class="thumb-ph"><span>${esc(initials(s.alias || s.name, s.id))}</span></div>`}
+    <div class="thumb">${s.thumb && setting('showThumbs') ? `<img src="${esc(s.thumb)}" alt="" decoding="async" loading="lazy">` : `<div class="thumb-ph"><span>${esc(initials(s.alias || s.name, s.id))}</span></div>`}
       <div class="go"><span>${icon('arrow')} Connect</span></div></div>
     ${s.fav ? `<div class="fav-badge">${icon('star')}</div>` : ''}
     <div class="card-body">
@@ -163,7 +211,7 @@ function renderSessions(force) {
   if (TAB) return;
   const list = sessions();
   const q = ($('recentSearch')?.value || '').trim().toLowerCase();
-  const key = JSON.stringify([q, Math.floor(Date.now() / 60000), list.map((s) => [s.id, s.last, s.fav, s.alias, s.name, s.thumb?.length, presence[s.id]])]);
+  const key = JSON.stringify([q, setting('showThumbs'), Math.floor(Date.now() / 60000), list.map((s) => [s.id, s.last, s.fav, s.alias, s.name, s.thumb?.length, presence[s.id]])]);
   if (!force && key === sessDrawn) return;
   sessDrawn = key;
   const shown = q ? list.filter((s) => [s.alias, s.name, s.id, fmtId(s.id)].some((v) => v && String(v).toLowerCase().includes(q.replace(/\s+/g, q.match(/^\d[\d\s]*$/) ? '' : ' ')))) : list;
@@ -256,7 +304,7 @@ async function onSignal(from, d) {
     window.nova.prepareInput();
     S = { role: 'host', peer: from, peerName: String(d.name || '').slice(0, 40), nonce: randHex(16), stage: 'auth', iceQueue: [],
       fast: Array.isArray(d.caps) && d.caps.includes('fast') && FastVideo.supported(),
-      perm: { input: true, clipboard: true } }; // always full access
+      perm: { input: true, clipboard: setting('clipText') } }; // always full control; copied text only if allowed in Settings
     S.timer = setTimeout(() => { if (S?.stage === 'auth') endSession(); }, 90000);
     S.resume = window.nova.takeResume(String(from).split('#')[0]);
     return signal(from, { kind: 'challenge', nonce: S.nonce });
@@ -325,9 +373,10 @@ function askUser() {
   $('askId').textContent = fmtId(S.peer);
   $('askAvatar').textContent = initials(S.peerName, S.peer);
   $('askDlg').classList.remove('hidden');
-  window.nova.attention();
+  if (setting('askFocus')) window.nova.attention();
+  if (setting('askSound')) chime(true);
   clearTimeout(S.timer);
-  let left = 30;
+  let left = Number(setting('askTimeout')) || 30;
   $('askCountdown').textContent = `(${left})`;
   S.askTick = setInterval(() => {
     left--;
@@ -388,7 +437,8 @@ async function applyQuality(name) {
   }
   const p = S.videoSender.getParameters();
   if (!p.encodings?.length) p.encodings = [{}];
-  p.encodings[0].maxBitrate = q.maxBitrate;
+  const capMbps = Number(setting('uploadCap')) || 0;
+  p.encodings[0].maxBitrate = capMbps ? Math.min(q.maxBitrate, capMbps * 1e6) : q.maxBitrate;
   p.encodings[0].maxFramerate = q.fps;
   p.encodings[0].scaleResolutionDownBy = 1; // never send a smaller picture than the real screen
   p.encodings[0].priority = 'high';
@@ -473,6 +523,12 @@ async function scaleCapture(sess, k) {
 }
 
 // ---------------------------------------------------------------- HOST
+function senderOptions(sess) {
+  return {
+    quality: sess.quality || DEFAULT_QUALITY, onScale: (k) => scaleCapture(sess, k), onConfig: (st) => onEncoderConfig(sess, st),
+    softwareOnly: !!setting('cpuEncode'), maxBitrate: (Number(setting('uploadCap')) || 0) * 1e6,
+  };
+}
 async function startHosting() {
   clearTimeout(S.timer);
   S.stage = 'live';
@@ -500,7 +556,7 @@ async function startHosting() {
     const vch = pc.createDataChannel('video', { ordered: true });
     vch.binaryType = 'arraybuffer';
     const sess = S;
-    vch.onopen = () => { if (S === sess) sess.fastVideo = FastVideo.startSender(sess.videoTrack, vch, { quality: sess.quality || DEFAULT_QUALITY, onScale: (k) => scaleCapture(sess, k), onConfig: (st) => onEncoderConfig(sess, st) }); };
+    vch.onopen = () => { if (S === sess) sess.fastVideo = FastVideo.startSender(sess.videoTrack, vch, senderOptions(sess)); };
     S.videoChannel = vch;
   } else {
     const vt = pc.addTransceiver(vtrack, { direction: 'sendonly', streams: [stream] });
@@ -616,12 +672,13 @@ async function viewerAnswer(sdp) {
       S.fastRx = FastVideo.startReceiver(e.channel, $('vcanvas'), {
         requestKey: () => { if (S === sess) sendCtl({ t: 'kf' }); },
         onResize: () => applyActualSize(),
+        softwareOnly: !!setting('cpuDecode'),
       });
     }
     if (e.channel.label === 'ctl') {
       S.ctl = e.channel;
       e.channel.onmessage = (m) => onCtl(m.data);
-      e.channel.onopen = () => { startClipboardSync(); sendCtl({ t: 'quality', v: $('quality').value }); sendCtl({ t: 'sound', v: soundOn() }); sendCtl({ t: 'autowipe', seconds: autoWipeSeconds() }); };
+      e.channel.onopen = () => { startClipboardSync(); if (!S.qualitySet) { S.qualitySet = true; $('quality').value = setting('defQuality'); } sendCtl({ t: 'quality', v: $('quality').value }); sendCtl({ t: 'sound', v: soundOn() }); sendCtl({ t: 'autowipe', seconds: autoWipeSeconds() }); };
     }
   };
   pc.addEventListener('connectionstatechange', () => {
@@ -636,6 +693,7 @@ async function viewerAnswer(sdp) {
       showSessionTab(known?.alias || S.peerName || fmtId(S.peer));
       upsertSession(S.peer, { name: S.peerName, last: Date.now() });
       $('stage').focus();
+      if (setting('startFullscreen') && !document.body.classList.contains('fullscreen')) toggleFullscreen();
       window.nova.keyboardCapture(true);
       if (window.nova.platform === 'win32' && !store.get('kbdHint', false)) {
         store.set('kbdHint', true);
@@ -1169,7 +1227,7 @@ async function switchMonitor(id) {
     if (sess.fast) {
       sess.fastVideo?.stop();
       sess.videoTrack = nt;
-      sess.fastVideo = FastVideo.startSender(nt, sess.videoChannel, { quality: sess.quality || DEFAULT_QUALITY, onScale: (k) => scaleCapture(sess, k), onConfig: (st) => onEncoderConfig(sess, st) });
+      sess.fastVideo = FastVideo.startSender(nt, sess.videoChannel, senderOptions(sess));
     } else {
       await sess.videoSender.replaceTrack(nt);
       sess.videoTrack = nt;
@@ -1277,6 +1335,7 @@ function addChat(text, mine) {
       $('chatBadge').classList.remove('hidden');
       toast('Message: ' + text.slice(0, 80));
     }
+    if (setting('chatSound')) chime();
     if (S?.role === 'host') window.nova.attention();
   }
 }
@@ -1321,6 +1380,7 @@ const fmtWhen = (t) => { const d = new Date(t); const today = new Date().toDateS
 function setBadge(id, n) { const el = $(id); if (!el) return; el.textContent = n > 99 ? '99+' : String(n); el.classList.toggle('hidden', !n); }
 
 function logHistory(entry) {
+  pruneHistory();
   const list = store.get('history', []);
   list.unshift(entry);
   store.set('history', list.slice(0, 300));
@@ -1476,7 +1536,7 @@ function sendCtl(obj) { if (S?.ctl?.readyState === 'open') S.ctl.send(JSON.strin
 function onCtl(raw) {
   let m; try { m = JSON.parse(raw); } catch { return; }
   if (m.t === 'clip' && typeof m.v === 'string' && S) {
-    if (S.role === 'host' && !S.perm.clipboard) return;
+    if (S.role === 'host' ? !S.perm.clipboard : !setting('clipText')) return;
     S.lastClip = m.v;
     window.nova.writeClipboard(m.v);
   } else if (m.t === 'paused' && S?.role === 'viewer') {
@@ -1522,7 +1582,7 @@ function startClipboardSync() {
   window.nova.readClipboard().then((t) => { sess.lastClip = t; });
   sess.clipTimer = setInterval(async () => {
     if (S !== sess) return clearInterval(sess.clipTimer);
-    if (sess.role === 'host' && !sess.perm.clipboard) return;
+    if (sess.role === 'host' ? !sess.perm.clipboard : !setting('clipText')) return;
     const t = await window.nova.readClipboard();
     if (t && t !== sess.lastClip && t.length < 200000) { sess.lastClip = t; sendCtl({ t: 'clip', v: t }); }
   }, 1000);
@@ -1608,6 +1668,7 @@ function startStats() {
 // ---------------------------------------------------------------- connection quality warning
 // Shown after ~3 bad seconds in a row, hidden again after ~8 good ones (so it doesn't flicker).
 function qualityCheck(sess, q) {
+  if (!setting('netWarn')) { $('netWarn').classList.add('hidden'); return; }
   const froze = q.freezes > (sess.qFreezes ?? q.freezes);
   sess.qFreezes = q.freezes;
   let reason = '', tip = '';
@@ -1635,7 +1696,7 @@ function endSession(message, notifyPeer = true) {
   if (s.role === 'viewer') {
     releaseRemote();
     if (s.connected) {
-      const thumb = snapshot(400);
+      const thumb = setting('saveThumbs') ? snapshot(400) : null;
       upsertSession(s.peer, { name: s.peerName, last: Date.now(), ...(thumb ? { thumb } : {}) });
     }
   }
@@ -1700,7 +1761,54 @@ function showPage(name) {
 
 
 // ---------------------------------------------------------------- settings
+// Fields with data-set="key" save the moment they change (no Save button needed).
+function readSettingField(el) {
+  if (el.type === 'checkbox') return el.checked;
+  const d = SETTING_DEFAULTS[el.dataset.set];
+  return typeof d === 'number' ? Number(el.value) : el.value;
+}
+function fillSettingFields() {
+  document.querySelectorAll('[data-set]').forEach((el) => {
+    const v = setting(el.dataset.set);
+    if (el.type === 'checkbox') el.checked = !!v; else el.value = String(v);
+  });
+}
+// Buttons that need a second click within 3 s (for things that can't be undone).
+function twoStep(btn, armedText, run) {
+  const label = btn.textContent;
+  btn.onclick = () => {
+    if (!btn.classList.contains('armed')) {
+      btn.classList.add('armed'); btn.textContent = armedText;
+      btn.armT = setTimeout(() => { btn.classList.remove('armed'); btn.textContent = label; }, 3000);
+      return;
+    }
+    clearTimeout(btn.armT); btn.classList.remove('armed'); btn.textContent = label;
+    run();
+  };
+}
+function bindSettings() {
+  document.querySelectorAll('[data-set]').forEach((el) => el.addEventListener('change', () => {
+    const k = el.dataset.set;
+    store.set(k, readSettingField(el));
+    applyLook();
+    if (k === 'showThumbs') renderSessions(true);
+    if (k === 'keepHistory') { pruneHistory(); renderHistory(); renderTransfers(); refreshBadges(); }
+    if (k === 'saveThumbs' && !el.checked) saveSessions(sessions().map(({ thumb, ...s }) => s));
+  }));
+  twoStep($('setResetAll'), 'Click again to reset', () => {
+    for (const k of Object.keys(SETTING_DEFAULTS)) { try { localStorage.removeItem(k); } catch {} }
+    applyLook(); fillSettingFields(); renderSessions(true);
+    toast('Settings reset to default', 'ok');
+  });
+  twoStep($('setClearData'), 'Click again to clear', () => {
+    store.set('history', []); store.set('transfers', []);
+    saveSessions(sessions().filter((s) => s.fav).map(({ thumb, ...s }) => s));
+    renderHistory(); renderTransfers(); refreshBadges();
+    toast('History cleared', 'ok');
+  });
+}
 async function fillSettings() {
+  fillSettingFields();
   $('setAlias').value = cfg.alias || '';
   $('setEngine').value = store.get('engine', 'fast');
   $('setKbd').value = store.get('kbdMode', 'layout');
@@ -1810,6 +1918,8 @@ function toggleFullscreen() {
 
 // ---------------------------------------------------------------- init
 async function init() {
+  applyLook();
+  window.addEventListener('storage', (e) => { if (e.key in SETTING_DEFAULTS) applyLook(); });
   paintIcons();
   cfg = await window.nova.getConfig();
   const version = await window.nova.version();
@@ -1850,6 +1960,8 @@ async function init() {
       if (e.key === 'history') { renderHistory(); refreshBadges(); }
       if (e.key === 'transfers') { renderTransfers(); refreshBadges(); }
     });
+    pruneHistory();
+    bindSettings();
     $('histClear').onclick = () => { store.set('history', []); renderHistory(); refreshBadges(); };
     $('xferClear').onclick = () => { store.set('transfers', []); renderTransfers(); refreshBadges(); };
     refreshBadges();
@@ -1888,7 +2000,17 @@ async function init() {
   $('cancelBtn').onclick = () => endSession();
 
   // viewer toolbar
-  $('tbEnd').onclick = () => endSession();
+  $('tbEnd').onclick = () => {
+    if (setting('confirmEnd') && !$('tbEnd').classList.contains('armed')) {
+      $('tbEnd').classList.add('armed');
+      toast('Click again to disconnect');
+      clearTimeout(S?.endArm);
+      if (S) S.endArm = setTimeout(() => $('tbEnd').classList.remove('armed'), 3000);
+      return;
+    }
+    $('tbEnd').classList.remove('armed');
+    endSession();
+  };
   $('quality').onchange = (e) => { sendCtl({ t: 'quality', v: e.target.value }); $('stage').focus(); };
   $('tbTask').onclick = () => tapCombo(['ControlLeft', 'ShiftLeft', 'Escape']);
   $('tbWin').onclick = () => tapCombo(['MetaLeft']);
@@ -1899,11 +2021,12 @@ async function init() {
   $('video').addEventListener('loadedmetadata', applyActualSize);
   $('tbMute').onclick = toggleSound;
   $('tbShot').onclick = () => {
-    const url = snapshot(0, 'image/png');
+    const jpg = setting('shotFormat') === 'jpg';
+    const url = snapshot(0, jpg ? 'image/jpeg' : 'image/png', 0.92);
     if (!url) return;
     const a = document.createElement('a');
     a.href = url;
-    a.download = `NovaDesk-${S?.peer || 'screen'}-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.png`;
+    a.download = `NovaDesk-${S?.peer || 'screen'}-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.${jpg ? 'jpg' : 'png'}`;
     a.click();
     toast('Screenshot saved to Downloads', 'ok');
   };

@@ -154,6 +154,77 @@
           </div>
         </div>
 
+        <div class="panel" id="lookPanel">
+          <h3>Look &amp; feel</h3>
+          <div class="field">
+            <label for="set_accent">Accent colour</label>
+            <select id="set_accent" data-set="accent"><option value="blue">Blue</option><option value="purple">Purple</option><option value="green">Green</option><option value="teal">Teal</option><option value="orange">Orange</option><option value="pink">Pink</option></select>
+          </div>
+          <div class="field">
+            <label for="set_uiZoom">Text and button size</label>
+            <select id="set_uiZoom" data-set="uiZoom"><option value="90">Small</option><option value="100">Normal</option><option value="110">Large</option><option value="125">Extra large</option></select>
+          </div>
+          <label class="switch-row"><span><b>Compact layout</b><span class="hint">Smaller cards and spacing, so more PCs fit on the screen.</span></span><input type="checkbox" class="switch" data-set="compact"></label>
+          <label class="switch-row"><span><b>Show screen previews on cards</b><span class="hint">A small picture of each PC's screen from your last session.</span></span><input type="checkbox" class="switch" data-set="showThumbs"></label>
+          <label class="switch-row"><span><b>Reduce animations</b><span class="hint">Turns off movement and fades.</span></span><input type="checkbox" class="switch" data-set="reduceMotion"></label>
+        </div>
+
+        <div class="panel">
+          <h3>Controlling another PC</h3>
+          <div class="field">
+            <label for="set_defQuality">Picture quality to start with</label>
+            <select id="set_defQuality" data-set="defQuality"><option value="smooth">Smooth · 60 fps</option><option value="ultra">Ultra · 120 fps</option><option value="balanced">Balanced</option><option value="sharp">Sharp text</option></select>
+            <span class="hint">You can still change it during a session from the toolbar.</span>
+          </div>
+          <label class="switch-row"><span><b>Open sessions in fullscreen</b><span class="hint">The remote screen fills your whole monitor as soon as it connects.</span></span><input type="checkbox" class="switch" data-set="startFullscreen"></label>
+          <label class="switch-row"><span><b>Open sessions at actual size (1:1)</b><span class="hint">Pixel-for-pixel: the sharpest text. Scroll when the other screen is bigger than yours.</span></span><input type="checkbox" class="switch" data-set="actualSize"></label>
+          <label class="switch-row"><span><b>Play the other PC's sound</b><span class="hint">You can still mute it during a session from the toolbar.</span></span><input type="checkbox" class="switch" data-set="sound"></label>
+          <label class="switch-row"><span><b>Share copied text between the two PCs</b><span class="hint">Copy on one PC, paste on the other.</span></span><input type="checkbox" class="switch" data-set="clipText"></label>
+          <label class="switch-row"><span><b>Show connection details in the toolbar</b><span class="hint">Resolution, fps, speed and ping.</span></span><input type="checkbox" class="switch" data-set="showStats"></label>
+          <label class="switch-row"><span><b>Warn me when the connection is slow</b><span class="hint">The amber warning in the toolbar.</span></span><input type="checkbox" class="switch" data-set="netWarn"></label>
+          <label class="switch-row"><span><b>Ask before disconnecting</b><span class="hint">Click Disconnect twice, so you don't end a session by accident.</span></span><input type="checkbox" class="switch" data-set="confirmEnd"></label>
+          <label class="switch-row"><span><b>Sound for new chat messages</b><span class="hint">A short beep when a message arrives during a session.</span></span><input type="checkbox" class="switch" data-set="chatSound"></label>
+          <div class="field">
+            <label for="set_shotFormat">Screenshot format</label>
+            <select id="set_shotFormat" data-set="shotFormat"><option value="png">PNG (sharpest)</option><option value="jpg">JPG (smaller files)</option></select>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>When someone connects to this PC</h3>
+          <div class="field">
+            <label for="set_askTimeout">Time to answer</label>
+            <select id="set_askTimeout" data-set="askTimeout"><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option></select>
+            <span class="hint">The request is dismissed if nobody answers in time.</span>
+          </div>
+          <label class="switch-row"><span><b>Play a sound</b><span class="hint">A soft chime when someone asks to connect.</span></span><input type="checkbox" class="switch" data-set="askSound"></label>
+          <label class="switch-row"><span><b>Bring NovaDesk to the front</b><span class="hint">Shows the request over other windows.</span></span><input type="checkbox" class="switch" data-set="askFocus"></label>
+        </div>
+
+        <div class="panel">
+          <h3>Performance</h3>
+          <div class="field">
+            <label for="set_uploadCap">Upload limit when sharing this screen</label>
+            <select id="set_uploadCap" data-set="uploadCap"><option value="0">No limit</option><option value="50">50 Mbps</option><option value="20">20 Mbps</option><option value="10">10 Mbps</option><option value="5">5 Mbps</option></select>
+            <span class="hint">Lower it if sharing slows down other things on your internet.</span>
+          </div>
+          <label class="switch-row"><span><b>Use the processor for sending video</b><span class="hint">Only if the picture keeps freezing: some graphics drivers have bugs. Uses more CPU.</span></span><input type="checkbox" class="switch" data-set="cpuEncode"></label>
+          <label class="switch-row"><span><b>Use the processor for showing video</b><span class="hint">Same, for the PC you control from. Uses more CPU.</span></span><input type="checkbox" class="switch" data-set="cpuDecode"></label>
+        </div>
+
+        <div class="panel">
+          <h3>History &amp; privacy</h3>
+          <div class="field">
+            <label for="set_keepHistory">Keep history for</label>
+            <select id="set_keepHistory" data-set="keepHistory"><option value="0">Forever</option><option value="90">90 days</option><option value="30">30 days</option><option value="7">7 days</option><option value="1">1 day</option></select>
+          </div>
+          <label class="switch-row"><span><b>Save screen previews</b><span class="hint">Keeps a small picture of the other PC's screen when a session ends. Turning this off deletes the saved ones.</span></span><input type="checkbox" class="switch" data-set="saveThumbs"></label>
+          <div class="about-row">
+            <div><b>Clear history</b><div class="hint">Deletes your history, transfers and recent sessions. Favorites stay.</div></div>
+            <button id="setClearData" class="btn ghost sm"><i data-icon="trash"></i> Clear history</button>
+          </div>
+        </div>
+
         <div class="panel">
           <h3>Security</h3>
           <p class="hint"><i data-icon="shield"></i> Nobody gets in without you clicking Accept.</p>
@@ -205,6 +276,7 @@
         </div>
 
         <div class="settings-actions">
+          <button id="setResetAll" class="btn ghost">Reset settings</button>
           <span id="settingsMsg" class="error"></span>
           <button id="settingsSave" class="btn primary">Save changes</button>
         </div>

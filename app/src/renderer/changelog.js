@@ -6,6 +6,18 @@
 (function (root) {
   const CHANGELOG = [
     {
+      version: '0.2.74',
+      date: '2026-12-11',
+      title: 'Lots of new settings',
+      items: [
+        { icon: 'settings', title: 'Make NovaDesk yours', text: 'Settings has many new options: accent colour, bigger or smaller text, a compact layout, fewer animations, and whether cards show screen previews.' },
+        { icon: 'monitor', title: 'Choose how sessions start', text: 'Pick the picture quality, fullscreen or actual size, sound, the connection details and slow-connection warning, a confirm step before disconnecting, chat sounds and the screenshot format.' },
+        { icon: 'shield', title: 'When someone connects', text: 'Choose how long you have to answer, whether a sound plays and whether NovaDesk jumps to the front. You can also limit how much upload a shared screen uses.' },
+        { icon: 'cpu', title: 'Fix for stubborn freezes', text: 'If the picture keeps freezing on one PC, you can have the processor handle video instead of the graphics card.' },
+        { icon: 'trash', title: 'History & privacy', text: 'Keep history forever or for 1 to 90 days, stop saving screen previews, clear history with one click, or reset every setting.' },
+      ],
+    },
+    {
       version: '0.2.73',
       date: '2026-12-11',
       title: 'Much faster file copies',
