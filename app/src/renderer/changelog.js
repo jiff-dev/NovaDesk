@@ -6,6 +6,14 @@
 (function (root) {
   const CHANGELOG = [
     {
+      version: '0.2.73',
+      date: '2026-12-11',
+      title: 'Much faster file copies',
+      items: [
+        { icon: 'upload', title: 'Files copy up to 4x faster', text: 'Dragging or pasting files to the other PC is much faster now, especially while the picture is busy. Fast internet finally gets used: files go in big blocks instead of tiny pieces, and reading, sending and saving all happen at the same time.' },
+      ],
+    },
+    {
       version: '0.2.71',
       date: '2026-12-11',
       title: 'A colourful new look',

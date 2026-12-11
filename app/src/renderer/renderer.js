@@ -824,7 +824,12 @@ function tapCombo(codes) {
 //   {t:'batch', id, purpose, count, total}  then per item {t:'dir', rel} | {t:'file', rel, size} + chunks + {t:'eof'}
 //   {t:'done', id}   receiver -> {t:'saved', id, purpose, where}  (and 'paste-ready' for pastes)
 // purpose: 'drop' (dragged onto the remote screen -> its Desktop), 'paste' (Ctrl+V), 'clip' (copied on the host)
-const CHUNK = 64 * 1024;
+// Files are read 1 MB at a time (the next read runs while the current one goes out) and sent as
+// 256 KB messages; the other side writes them to disk 1 MB at a time. Few round trips through the
+// page matter: during a session it is busy drawing the picture, and each trip had to wait its turn.
+const READ_SIZE = 1 << 20;
+const CHUNK = 256 * 1024;
+const WRITE_SIZE = 1 << 20;
 // Diagnostics for tests / bug reports: last transfer steps
 window.__nd = { log: [] };
 const ndLog = (m) => { window.__nd.log.push(m); if (window.__nd.log.length > 50) window.__nd.log.shift(); console.log('[files] ' + m); };
@@ -834,8 +839,11 @@ const ctrlHeld = () => S?.pressed?.has('kControlLeft') || S?.pressed?.has('kCont
 
 function setupFileChannel(ch) {
   ch.binaryType = 'arraybuffer';
-  ch.bufferedAmountLowThreshold = 512 << 10;
   const sess = S;
+  // The host also sends the picture: keep its file queue small so the picture stays smooth.
+  // The viewer sends files the other way, so it can keep much more in flight (faster on long lines).
+  sess.fileBuf = sess.role === 'host' ? 4 << 20 : 12 << 20;
+  ch.bufferedAmountLowThreshold = sess.fileBuf >> 2;
   sess.files = ch;
   sess.sendChain = Promise.resolve();
   sess.rxChain = Promise.resolve();
@@ -844,10 +852,10 @@ function setupFileChannel(ch) {
   ch.onopen = () => startFileClipWatch(sess);
 }
 
-// Files share the connection with the picture: keep only a little queued, so a big copy
-// can't hold the picture back (it froze during transfers).
+// Files share the connection with the picture: limit how much is queued, so a big copy
+// can't hold the picture back.
 function waitForRoom(ch) {
-  if (ch.bufferedAmount < 2 << 20) return Promise.resolve();
+  if (ch.bufferedAmount < (S?.fileBuf || 4 << 20)) return Promise.resolve();
   return new Promise((r) => ch.addEventListener('bufferedamountlow', r, { once: true }));
 }
 
@@ -869,21 +877,19 @@ function sendFiles(purpose, items) {
         ch.send(JSON.stringify({ t: 'file', rel: it.rel, size: it.size }));
         if (it.path) {
           const rid = await fx.openRead(it.path);
+          let next = fx.read(rid, READ_SIZE);
           try {
             for (;;) {
-              const buf = await fx.read(rid, CHUNK);
+              const buf = await next;
               if (!buf) break;
-              await waitForRoom(ch);
-              ch.send(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
-              x.add(buf.byteLength);
+              next = fx.read(rid, READ_SIZE); // read ahead while this block goes out
+              await sendBlock(ch, sess, buf, x);
             }
-          } finally { await fx.closeRead(rid); }
+          } finally { await next.catch(() => {}); await fx.closeRead(rid); }
         } else if (it.file) {
-          for (let off = 0; off < it.file.size; off += CHUNK) {
-            const buf = await it.file.slice(off, off + CHUNK).arrayBuffer();
-            await waitForRoom(ch);
-            ch.send(buf);
-            x.add(buf.byteLength);
+          for (let off = 0; off < it.file.size; off += READ_SIZE) {
+            const buf = new Uint8Array(await it.file.slice(off, off + READ_SIZE).arrayBuffer());
+            await sendBlock(ch, sess, buf, x);
           }
         }
         ch.send(JSON.stringify({ t: 'eof' }));
@@ -902,11 +908,36 @@ function sendFiles(purpose, items) {
   return p;
 }
 
+async function sendBlock(ch, sess, buf, x) {
+  for (let o = 0; o < buf.byteLength; o += CHUNK) {
+    if (S !== sess) throw new Error('session ended');
+    const part = buf.subarray(o, o + CHUNK);
+    await waitForRoom(ch);
+    ch.send(part);
+    x.add(part.byteLength);
+  }
+}
+// Received file data is collected and written 1 MB at a time.
+async function flushWrite(rx) {
+  if (!rx.pend?.length) return;
+  const parts = rx.pend, n = rx.pendN;
+  rx.pend = []; rx.pendN = 0;
+  let data;
+  if (parts.length === 1) data = parts[0];
+  else { data = new Uint8Array(n); let o = 0; for (const p of parts) { data.set(new Uint8Array(p), o); o += p.byteLength; } }
+  await fx.write(rx.writeId, data);
+}
+
 async function onFileMessage(sess, data) {
   if (S !== sess) return;
   const rx = sess.rx;
   if (typeof data !== 'string') {
-    if (rx?.writeId) { await fx.write(rx.writeId, data); rx.x.add(data.byteLength); }
+    if (rx?.writeId) {
+      (rx.pend ||= []).push(data);
+      rx.pendN = (rx.pendN || 0) + data.byteLength;
+      rx.x.add(data.byteLength);
+      if (rx.pendN >= WRITE_SIZE) await flushWrite(rx);
+    }
     return;
   }
   let m; try { m = JSON.parse(data); } catch { return; }
@@ -918,7 +949,7 @@ async function onFileMessage(sess, data) {
       return;
     case 'dir': if (rx) await fx.mkdir(rx.batch, m.rel); return;
     case 'file': if (rx) rx.writeId = await fx.openWrite(rx.batch, m.rel); return;
-    case 'eof': if (rx?.writeId) { await fx.closeWrite(rx.writeId); rx.writeId = null; } return;
+    case 'eof': if (rx?.writeId) { await flushWrite(rx); await fx.closeWrite(rx.writeId); rx.writeId = null; } return;
     case 'done': {
       if (!rx || rx.id !== m.id) return;
       sess.rx = null;
