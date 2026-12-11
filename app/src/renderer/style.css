@@ -487,3 +487,4 @@ html.xmas .desk, html.xmas .about-card, html.xmas .help-link { position: relativ
 .net-warn #netWarnText { overflow: hidden; text-overflow: ellipsis; }
 .net-warn i svg { fill: currentColor; }
 @keyframes netIn { from { opacity: 0; transform: translateY(-4px); } }
+.nav-item[data-page="favorites"] i { color: #ffd27a; }

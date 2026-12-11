@@ -6,6 +6,14 @@
 (function (root) {
   const CHANGELOG = [
     {
+      version: '0.2.70',
+      date: '2026-12-11',
+      title: 'New icons',
+      items: [
+        { icon: 'star', title: 'Fresh icons', text: 'Home, Favorites and Settings have new hand-picked icons, with a warm yellow star for your favorite PCs.' },
+      ],
+    },
+    {
       version: '0.2.69',
       date: '2026-12-11',
       title: 'No more frozen picture',
