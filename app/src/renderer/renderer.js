@@ -52,10 +52,10 @@ const ICONS = {
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
   files: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
 };
-// Phosphor duotone icons (icons.js); the old line icons stay as a fallback for anything not in the set.
+// NovaDesk's flat colour icons (icons.js); the old line icons stay as a fallback for anything not in the set.
 const svg = (name) => {
   if (name === 'discord') return `<svg class="brand-ic" viewBox="0 0 24 24"><path d="${DISCORD_PATH}"/></svg>`;
-  if (typeof ICON_SET !== 'undefined' && ICON_SET[name]) return `<svg class="ph" viewBox="0 0 256 256">${ICON_SET[name]}</svg>`;
+  if (typeof ICON_SET !== 'undefined' && ICON_SET[name]) return `<svg class="ic" viewBox="0 0 256 256">${ICON_SET[name]}<g class="R" clip-path="url(#icR)">${ICON_SET[name]}</g></svg>`;
   return `<svg viewBox="0 0 24 24">${ICONS[name] || ''}</svg>`;
 };
 const icon = (name) => `<i data-icon="${name}">${svg(name)}</i>`;

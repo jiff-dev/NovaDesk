@@ -6,6 +6,14 @@
 (function (root) {
   const CHANGELOG = [
     {
+      version: '0.2.71',
+      date: '2026-12-11',
+      title: 'A colourful new look',
+      items: [
+        { icon: 'star', title: 'All-new icons', text: 'Every icon in NovaDesk has been redrawn in full colour: the toolbar, the menus, the sidebar and the Tools list. Easier to find what you need at a glance.' },
+      ],
+    },
+    {
       version: '0.2.70',
       date: '2026-12-11',
       title: 'New icons',
