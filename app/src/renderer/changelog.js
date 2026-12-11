@@ -96,7 +96,7 @@
       date: '2026-12-05',
       title: 'Christmas theme',
       items: [
-        { icon: 'star', title: 'Christmas theme', text: 'Snow, lights and a Santa hat until January 6. It pauses during sessions and can be turned off in Settings > Appearance.' },
+        { icon: 'star', title: 'Christmas theme', text: 'Snow, lights and a Santa hat until January 6. It pauses during sessions and can be turned off in Settings > Look & feel.' },
       ],
     },
   ];
