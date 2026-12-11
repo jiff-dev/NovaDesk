@@ -6,6 +6,14 @@
 (function (root) {
   const CHANGELOG = [
     {
+      version: '0.2.76',
+      date: '2026-12-11',
+      title: 'Updates in our Discord',
+      items: [
+        { icon: 'chat', title: 'Never miss an update', text: 'Every new NovaDesk version is now announced in the #changelog channel on our Discord, with everything that changed.' },
+      ],
+    },
+    {
       version: '0.2.74',
       date: '2026-12-11',
       title: 'Lots of new settings',

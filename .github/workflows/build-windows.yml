@@ -68,12 +68,3 @@ jobs:
             app/dist/NovaDesk-*-setup.exe.blockmap
             app/dist/NovaDesk-*-portable.exe
             app/dist/latest.yml
-
-      # Announce it in Discord (skipped when the DISCORD_WEBHOOK secret isn't set).
-      - name: Post to Discord
-        continue-on-error: true
-        env:
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
-          VERSION: 0.2.${{ github.run_number }}
-          COMMIT_MSG: ${{ github.event.head_commit.message }}
-        run: node ../.github/scripts/discord-release.js

@@ -584,6 +584,41 @@ wss.on('connection', (ws, req) => {
   });
 });
 
+// ---- Discord: announce each new release in the changelog channel (DISCORD_WEBHOOK in the environment)
+const DISCORD_WEBHOOK = process.env.DISCORD_WEBHOOK || '';
+async function announceRelease() {
+  if (!DISCORD_WEBHOOK) return;
+  let rel;
+  try { rel = await latestRelease(); } catch { return; }
+  const version = String(rel.tag_name || '').replace(/^v/, '');
+  if (!version || rel.draft || meta.discordPosted === version) return;
+  // first run: start from the current release, so only new updates get posted
+  if (!meta.discordPosted) { meta.discordPosted = version; saveMeta(); return; }
+  const entry = loadChangelog().find((e) => e.version === version);
+  const embed = {
+    title: `NovaDesk ${version}${entry ? ': ' + entry.title : ' is out'}`,
+    url: 'https://novadesk.download/changelog',
+    color: 0x6a4dff,
+    description: 'Installed apps update by themselves. New here? Download it at https://novadesk.download',
+    fields: entry ? entry.items.slice(0, 10).map((i) => ({ name: String(i.title).slice(0, 256), value: String(i.text).slice(0, 1024) })) : [],
+    footer: { text: 'NovaDesk Updates' },
+    timestamp: rel.published_at || new Date().toISOString(),
+  };
+  try {
+    const r = await fetch(DISCORD_WEBHOOK + (DISCORD_WEBHOOK.includes('?') ? '&' : '?') + 'wait=true', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ username: 'NovaDesk Updates', embeds: [embed], allowed_mentions: { parse: [] } }),
+    });
+    if (!r.ok) { console.log(`[discord] post for ${version} failed: ${r.status} ${(await r.text()).slice(0, 200)}`); return; }
+    meta.discordPosted = version;
+    saveMeta();
+    console.log(`[discord] announced ${version}`);
+  } catch (e) { console.log('[discord] post failed:', e.message); }
+}
+setTimeout(announceRelease, 15000).unref();
+setInterval(announceRelease, 2 * 60 * 1000).unref();
+
 // Drop dead connections so IDs show as offline quickly.
 setInterval(() => {
   for (const ws of wss.clients) {
