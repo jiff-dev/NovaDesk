@@ -68,6 +68,14 @@
     .dot { position: fixed; z-index: 71; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; pointer-events: none; background: #fff; box-shadow: 0 0 10px #a99cff; }
     .spark { position: fixed; z-index: 72; width: 6px; height: 6px; border-radius: 50%; pointer-events: none; }
 
+    .rel-badge { display: inline-flex; align-items: center; gap: 10px; margin-top: 14px; padding: 7px 14px 7px 12px; border-radius: 99px; font-size: 13.5px; color: var(--muted); background: rgba(255, 255, 255, .04); border: 1px solid var(--line-2); transition: border-color .2s, transform .2s, color .2s; }
+    .rel-badge[hidden] { display: none; }
+    .rel-badge:hover { color: var(--text); border-color: rgba(50, 213, 131, .5); transform: translateY(-1px); }
+    .rel-badge b { color: var(--text); font-weight: 700; }
+    .rel-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+    .rel-badge.fresh .rel-dot { background: var(--ok); box-shadow: 0 0 0 0 rgba(50, 213, 131, .6); animation: relPulse 2s infinite; }
+    .rel-arrow { color: #a9b8ff; font-weight: 600; }
+    @keyframes relPulse { 70% { box-shadow: 0 0 0 9px rgba(50, 213, 131, 0); } 100% { box-shadow: 0 0 0 0 rgba(50, 213, 131, 0); } }
     nav { position: sticky; top: 0; z-index: 40; backdrop-filter: blur(16px) saturate(1.4); background: rgba(6, 7, 12, .5); border-bottom: 1px solid rgba(255, 255, 255, .06); transition: background .3s; }
     nav .wrap { display: flex; align-items: center; gap: 28px; height: 72px; transition: height .3s; }
     nav.small { background: rgba(6, 7, 12, .82); }
@@ -291,6 +299,7 @@
         <a href="#private">Private</a>
         <a href="#tour">Tour</a>
         <a href="#faq">FAQ</a>
+        <a href="/changelog">Changelog</a>
         <a href="https://discord.gg/u35AAFswW7" target="_blank" rel="noopener">Discord</a>
       </div>
       <a class="btn primary sm mag" href="/download">Download</a>
@@ -310,6 +319,7 @@
         <a class="btn ghost big mag" href="#tour">See how it works</a>
       </div>
       <div class="cta-sub" id="dlInfo">64-bit · Windows 10 &amp; 11 · updates itself automatically</div>
+      <a class="rel-badge" id="relBadge" href="/changelog" hidden><span class="rel-dot"></span><span id="relText"></span><span class="rel-arrow">What's new →</span></a>
 
       <div class="stage">
         <div class="tilt" id="tilt">
@@ -682,6 +692,14 @@
       $('verPill').textContent = ' · v' + v.version;
       $('dlInfo').textContent = 'Version ' + v.version + mb + ' · 64-bit · Windows 10 & 11 · updates itself automatically';
       $('footVer').textContent = 'Latest version ' + v.version;
+      const s = (Date.now() - Date.parse(v.published)) / 1000;
+      if (isFinite(s) && s >= 0) {
+        const ago = s < 3600 ? Math.max(1, Math.round(s / 60)) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : Math.round(s / 86400) === 1 ? 'yesterday' : Math.round(s / 86400) + ' days ago';
+        $('relText').innerHTML = 'v' + v.version + ' · updated <b>' + ago + '</b>';
+        $('relBadge').hidden = false;
+        $('relBadge').classList.toggle('fresh', s < 3 * 86400);
+        $('footVer').innerHTML = '<a href="/changelog">Latest version ' + v.version + ' · updated ' + ago + '</a>';
+      }
     }).catch(() => {});
   })();
   </script>

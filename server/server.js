@@ -197,6 +197,102 @@ async function latestInfo(res) {
   res.end(JSON.stringify({ version: String(rel.tag_name || '').replace(/^v/, ''), published: rel.published_at, size: setup?.size || null }));
 }
 
+// ---- public changelog: /changelog (page) and /api/changelog (JSON)
+// Same notes the app shows in its "What's new" popup: app/src/renderer/changelog.js
+function loadChangelog() {
+  try {
+    const file = require.resolve('../app/src/renderer/changelog.js');
+    delete require.cache[file];
+    const list = require(file);
+    return Array.isArray(list) ? list : [];
+  } catch { return []; }
+}
+const CHANGELOG_ICONS = { activity: '⚡', chat: '🌍', terminal: '⌨️', clock: '🕒', download: '⬇️', check: '✅', search: '🔎', monitor: '🖥️', mouse: '🖱️', star: '⭐' };
+const escHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function agoText(iso) {
+  const s = (Date.now() - Date.parse(iso)) / 1000;
+  if (!isFinite(s)) return '';
+  if (s < 3600) return Math.max(1, Math.round(s / 60)) + ' min ago';
+  if (s < 86400) return Math.round(s / 3600) + ' h ago';
+  const d = Math.round(s / 86400);
+  return d === 1 ? 'yesterday' : d + ' days ago';
+}
+async function serveChangelog(res, json) {
+  const list = loadChangelog();
+  let latest = null;
+  try { const r = await latestRelease(); latest = { version: String(r.tag_name || '').replace(/^v/, ''), published: r.published_at }; } catch {}
+  if (json) {
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'public, max-age=60' });
+    return res.end(JSON.stringify({ latest, entries: list }));
+  }
+  const fmtDate = (d) => { const t = new Date(d + 'T12:00:00Z'); return isNaN(t) ? '' : t.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }); };
+  const entries = list.map((e, i) => `
+    <article class="entry${i === 0 ? ' newest' : ''}">
+      <div class="when"><span class="ver">v${escHtml(e.version)}</span>${i === 0 ? '<span class="new">Latest notes</span>' : ''}<time datetime="${escHtml(e.date)}">${escHtml(fmtDate(e.date))}</time></div>
+      <div class="body">
+        <h2>${escHtml(e.title)}</h2>
+        <ul>${(e.items || []).map((it) => `<li><span class="ic">${CHANGELOG_ICONS[it.icon] || '✨'}</span><div><b>${escHtml(it.title)}</b><p>${escHtml(it.text)}</p></div></li>`).join('')}</ul>
+      </div>
+    </article>`).join('');
+  const badge = latest ? `<span class="badge"><span class="live"></span>Latest version <b>v${escHtml(latest.version)}</b> · updated ${escHtml(agoText(latest.published))}</span>` : '';
+  const html = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Changelog · NovaDesk</title>
+<meta name="description" content="Every NovaDesk update and what changed: new features, speed-ups and fixes for the free remote desktop for Windows.">
+<link rel="canonical" href="https://novadesk.download/changelog">
+<meta property="og:title" content="NovaDesk changelog"><meta property="og:description" content="Every NovaDesk update and what changed."><meta property="og:image" content="https://novadesk.download/assets/og-card.png?v=2">
+<link rel="icon" type="image/svg+xml" href="/assets/icon.svg"><meta name="theme-color" content="#0d0f14">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#06070c;--surface:#0f121a;--surface-2:#151924;--line:#222737;--line-2:#2e3547;--text:#eef0f6;--muted:#9399ad;--accent:#5b8cff;--accent-2:#8a63ff;--ok:#32d583}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 Inter,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+.aurora{position:fixed;inset:-20% -10% auto;height:90vh;z-index:-1;pointer-events:none;filter:blur(90px);opacity:.45}
+.aurora span{position:absolute;border-radius:50%}
+.aurora span:nth-child(1){width:600px;height:420px;left:10%;top:2%;background:#3b5bff}
+.aurora span:nth-child(2){width:520px;height:400px;left:52%;top:0;background:#7a3dff}
+nav{position:sticky;top:0;z-index:5;backdrop-filter:blur(16px);background:rgba(6,7,12,.7);border-bottom:1px solid rgba(255,255,255,.06)}
+.wrap{max-width:860px;margin:0 auto;padding:0 24px}
+nav .wrap{display:flex;align-items:center;gap:24px;height:66px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px}.brand img{width:30px;height:30px}
+nav .sp{flex:1}nav .lk{color:var(--muted);font-weight:600;font-size:15px}nav .lk:hover{color:var(--text)}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:12px;font-weight:700;font-size:14px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;box-shadow:0 8px 24px rgba(91,140,255,.3)}
+header{padding:70px 0 30px}
+h1{font-size:56px;letter-spacing:-.04em;line-height:1.05;margin:0 0 14px}
+.lead{color:var(--muted);font-size:18px;margin:0 0 22px;max-width:560px}
+.badge{display:inline-flex;align-items:center;gap:10px;padding:8px 16px;border-radius:99px;background:rgba(50,213,131,.08);border:1px solid rgba(50,213,131,.3);font-size:14px;color:#c9f5de}
+.badge b{color:#fff}
+.live{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 0 rgba(50,213,131,.6);animation:pulse 2s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 10px rgba(50,213,131,0)}100%{box-shadow:0 0 0 0 rgba(50,213,131,0)}}
+main{padding-bottom:90px}
+.entry{display:grid;grid-template-columns:170px 1fr;gap:28px;padding:34px 0;border-top:1px solid var(--line)}
+.when{display:flex;flex-direction:column;align-items:flex-start;gap:8px;position:sticky;top:90px;align-self:start}
+.ver{font:700 14px/1 "JetBrains Mono",ui-monospace,monospace;padding:7px 11px;border-radius:9px;background:var(--surface-2);border:1px solid var(--line-2)}
+.newest .ver{background:linear-gradient(135deg,var(--accent),var(--accent-2));border-color:transparent}
+.new{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#a9b8ff}
+time{color:var(--muted);font-size:14px}
+h2{margin:0 0 16px;font-size:26px;letter-spacing:-.02em}
+ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+li{display:flex;gap:14px;padding:16px 18px;border-radius:16px;background:var(--surface);border:1px solid var(--line);transition:border-color .2s,transform .2s}
+li:hover{border-color:var(--line-2);transform:translateX(3px)}
+.ic{flex:none;width:38px;height:38px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:19px;background:rgba(91,140,255,.12)}
+li b{display:block;font-size:16px}li p{margin:2px 0 0;color:var(--muted);font-size:14.5px;line-height:1.55}
+footer{border-top:1px solid var(--line);padding:26px 0 40px;color:var(--muted);font-size:14px}
+footer .wrap{display:flex;gap:20px;align-items:center}footer .sp{flex:1}
+@media (max-width:700px){.entry{grid-template-columns:1fr;gap:12px}.when{position:static;flex-direction:row;align-items:center}h1{font-size:40px}}
+</style></head>
+<body>
+<div class="aurora"><span></span><span></span></div>
+<nav><div class="wrap"><a class="brand" href="/"><img src="/assets/icon.svg" alt="">NovaDesk</a><span class="sp"></span><a class="lk" href="/">Home</a><a class="lk" href="https://discord.gg/u35AAFswW7" target="_blank" rel="noopener">Discord</a><a class="btn" href="/download">Download</a></div></nav>
+<header><div class="wrap"><h1>Changelog</h1><p class="lead">Every NovaDesk update and what changed. The app updates itself, so you always have the newest version.</p>${badge}</div></header>
+<main><div class="wrap">${entries || '<p class="lead">No notes yet.</p>'}</div></main>
+<footer><div class="wrap"><span>© NovaDesk · Free remote desktop for Windows</span><span class="sp"></span><a href="/">novadesk.download</a></div></footer>
+</body></html>`;
+  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=60' });
+  res.end(html);
+}
+
 // ---- private stats page: https://<server>/stats?key=<STATS_KEY>
 const STATS_KEY = process.env.STATS_KEY || '';
 let dlCache = { t: 0, n: null };
@@ -350,6 +446,8 @@ const httpServer = http.createServer((req, res) => {
     if (p === '/api/live') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); return res.end(JSON.stringify({ online: [...online.keys()].filter((k) => !k.includes('#')).length })); }
     if (p === '/api/latest') return latestInfo(res).catch(() => { res.writeHead(503, { 'content-type': 'application/json' }); res.end('{}'); });
     if (p === '/' && serveStatic('index.html', res, req)) return;
+    if (p === '/changelog' || p === '/changelog/') return serveChangelog(res, false).catch(() => { res.writeHead(500); res.end(); });
+    if (p === '/api/changelog') return serveChangelog(res, true).catch(() => { res.writeHead(500); res.end(); });
     if ((p === '/robots.txt' || p === '/sitemap.xml') && serveStatic(p.slice(1), res, req)) return;
     if (p.startsWith('/assets/') && serveStatic(p.slice(1), res, req)) return;
   }

@@ -33,7 +33,7 @@ contextBridge.exposeInMainWorld('nova', {
   runTool: (what) => ipcRenderer.invoke('tools:run', what),
   power: (action, resumePeer) => ipcRenderer.invoke('system:power', action, resumePeer),
   takeResume: (peer) => ipcRenderer.invoke('resume:take', peer),
-  onCapturedKey: (cb) => ipcRenderer.on('kbd:key', (_e, code, down, repeat) => cb(code, down, repeat)),
+  onCapturedKey: (cb) => ipcRenderer.on('kbd:key', (_e, code, down, repeat, info) => cb(code, down, repeat, info)),
   onToast: (cb) => ipcRenderer.on('toast', (_e, m) => cb(m)),
   platform: process.platform,
   version: () => ipcRenderer.invoke('app:version'),

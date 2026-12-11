@@ -95,6 +95,16 @@ function create() {
       if (dy) mouse(M.WHEEL, 0, 0, Math.round((-dy * 120) / 100) || -Math.sign(dy));
       if (dx) mouse(M.HWHEEL, 0, 0, Math.round((dx * 120) / 100) || Math.sign(dx));
     },
+    // Types text as characters (KEYEVENTF_UNICODE), whatever this PC's keyboard layout is
+    text(s) {
+      for (const unit of String(s).slice(0, 32)) {
+        for (let i = 0; i < unit.length; i++) {
+          const c = unit.charCodeAt(i);
+          SendInput(1, { type: 1, u: { ki: { wVk: 0, wScan: c, dwFlags: 0x4, time: 0, dwExtraInfo: 0 } } }, SIZE);
+          SendInput(1, { type: 1, u: { ki: { wVk: 0, wScan: c, dwFlags: 0x4 | K.KEYUP, time: 0, dwExtraInfo: 0 } } }, SIZE);
+        }
+      }
+    },
     key(code, down) {
       const sc = SCAN[code];
       if (!sc) return;
@@ -105,13 +115,14 @@ function create() {
   return cached;
 }
 
-// Apply one helper-protocol op: {o:'m',x,y} {o:'b',b,d} {o:'w',dx,dy} {o:'k',c,d}
+// Apply one helper-protocol op: {o:'m',x,y} {o:'b',b,d} {o:'w',dx,dy} {o:'k',c,d} {o:'t',s}
 function apply(raw, op) {
   switch (op?.o) {
     case 'm': return raw.moveTo(Number(op.x) || 0, Number(op.y) || 0);
     case 'b': return raw.button(op.b | 0, !!op.d);
     case 'w': return raw.wheel(Number(op.dx) || 0, Number(op.dy) || 0);
     case 'k': return raw.key(String(op.c), !!op.d);
+    case 't': return raw.text(String(op.s || ''));
   }
 }
 

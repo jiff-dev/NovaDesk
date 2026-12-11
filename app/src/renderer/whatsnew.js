@@ -1,13 +1,8 @@
 'use strict';
 // "What's new" popup: shown once in the main window after the app updated itself.
 (() => {
-  const NOTES = [
-    { icon: 'search', title: 'Search your desks', text: 'Find a PC in your recent list by name or ID. Press / to search and Enter to connect to the first match.' },
-    { icon: 'monitor', title: 'Fresh look for the home screen', text: 'Desks without a preview get their own colored badge, the Connect button lights up once an ID is complete, and pasting a full ID connects right away.' },
-    { icon: 'activity', title: 'Lighter in the background', text: 'The home screen no longer redraws every 10 seconds, online checks pause while NovaDesk is minimized, and the app starts faster from the second launch.' },
-    { icon: 'clock', title: 'Shortcuts', text: 'Ctrl+L jumps to the ID bar and Ctrl+1 to Ctrl+5 switch pages.' },
-    { icon: 'star', title: 'Christmas theme', text: 'Snow, lights and a Santa hat until January 6. It pauses during sessions and can be turned off in Settings > Appearance.' },
-  ];
+  const ENTRY = (window.NOVA_CHANGELOG || [])[0] || { title: '', items: [] };
+  const NOTES = ENTRY.items;
   if (new URLSearchParams(location.search).has('tab')) return;
   const $n = (id) => document.getElementById(id);
   const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -23,6 +18,7 @@
   }).catch(() => {});
 
   function show(version, last) {
+    $n('newsTitle').textContent = ENTRY.title || 'NovaDesk just got better';
     $n('newsVer').textContent = last === '?' ? 'Updated to ' + version : 'Updated from ' + last + ' to ' + version;
     $n('newsList').replaceChildren(...NOTES.map((n, i) => {
       const li = document.createElement('li');
@@ -43,6 +39,7 @@
     const close = () => { dlg.classList.add('hidden'); document.removeEventListener('keydown', onKey); };
     const onKey = (e) => { if (e.key === 'Escape' || e.key === 'Enter') close(); };
     $n('newsOk').onclick = close;
+    $n('newsAll').onclick = () => window.nova.openLink('changelog');
     dlg.onclick = (e) => { if (e.target === dlg) close(); };
     document.addEventListener('keydown', onKey);
     dlg.classList.remove('hidden');

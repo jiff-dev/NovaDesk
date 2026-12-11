@@ -8,6 +8,7 @@
 //   {t:'md'|'mu', b, x, y}      button down/up  b: 0 left, 1 middle, 2 right, 3 back, 4 forward
 //   {t:'wh', dx, dy}            wheel (pixels, browser convention: +dy = scroll down)
 //   {t:'kd'|'ku', code}         key down/up, KeyboardEvent.code (e.g. "KeyA", "ArrowLeft")
+//   {t:'kc', ch}                type a character as the viewer's keyboard layout made it
 
 const net = require('net');
 const { execFile } = require('child_process');
@@ -33,6 +34,7 @@ function remember(p) {
 }
 
 const pressedKeys = new Set();
+const MODS = new Set(['ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight']);
 const pressedButtons = new Set();
 
 // ---------------------------------------------------------------- Windows
@@ -118,7 +120,8 @@ function initXdotool() {
           if (op.dy) run(`click --repeat ${n(op.dy)} ${op.dy > 0 ? 5 : 4}`);
           if (op.dx) run(`click --repeat ${n(op.dx)} ${op.dx > 0 ? 7 : 6}`);
           return;
-        case 'k': { const k = xkey(op.c); if (k) run(`${op.d ? 'keydown' : 'keyup'} ${k}`); }
+        case 'k': { const k = xkey(op.c); if (k) run(`${op.d ? 'keydown' : 'keyup'} ${k}`); return; }
+        case 't': execFile('xdotool', ['type', '--delay', '0', '--', String(op.s)], () => {}); return;
       }
     },
   };
@@ -189,6 +192,17 @@ function handle(ev, rect) {
         const down = ev.t === 'kd';
         if (down) pressedKeys.add(code); else pressedKeys.delete(code);
         backend.send({ o: 'k', c: code, d: down });
+        break;
+      }
+      case 'kc': {
+        const ch = [...String(ev.ch || '')].slice(0, 4).join('');
+        if (!ch || ch.charCodeAt(0) < 0x20) break;
+        // Shift / AltGr held on the viewer's side would change or block the character here, so let go
+        // of them just for this character.
+        const mods = [...pressedKeys].filter((c) => MODS.has(c));
+        for (const c of mods) backend.send({ o: 'k', c, d: false });
+        backend.send({ o: 't', s: ch });
+        for (const c of mods) backend.send({ o: 'k', c, d: true });
         break;
       }
     }

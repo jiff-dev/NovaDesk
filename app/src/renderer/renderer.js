@@ -138,7 +138,7 @@ function sessionCard(s) {
       <div class="go"><span>${icon('arrow')} Connect</span></div></div>
     ${s.fav ? `<div class="fav-badge">${icon('star')}</div>` : ''}
     <div class="card-body">
-      <div class="card-text"><div class="card-title">${esc(title)}</div><div class="card-sub">${presence[s.id] != null ? `<span class="presence ${presence[s.id] ? 'on' : ''}" title="${presence[s.id] ? 'Online' : 'Offline'}"></span>` : ''}${fmtId(s.id)} · ${ago(s.last)}</div></div>
+      <div class="card-text"><div class="card-title">${esc(title)}</div><div class="card-sub">${presence[s.id] != null ? `<span class="presence ${presence[s.id] ? 'on' : ''}" title="${presence[s.id] ? 'Online' : 'Offline'}"></span>` : ''}${fmtId(s.id)} · <span>${ago(s.last)}</span></div></div>
       <div class="card-actions">
         <button class="icon-btn ${s.fav ? 'on' : ''}" data-act="fav" title="${s.fav ? 'Remove from favorites' : 'Add to favorites'}">${icon('star')}</button>
         <button class="icon-btn" data-act="rename" title="Rename">${icon('edit')}</button>
@@ -295,6 +295,7 @@ async function onSignal(from, d) {
     }
     if (d.kind === 'offer') {
       if (d.name) S.peerName = String(d.name).slice(0, 40);
+      S.peerCaps = Array.isArray(d.caps) ? d.caps.map(String) : [];
       warnIfOld(S.peerName || fmtId(S.peer), d.version);
       return viewerAnswer(d.sdp);
     }
@@ -526,7 +527,7 @@ async function startHosting() {
 
   await applyQuality(DEFAULT_QUALITY);
   await pc.setLocalDescription(boostSdp(await pc.createOffer()));
-  signal(peer, { kind: 'offer', sdp: pc.localDescription.toJSON(), name: cfg.alias || '', version: await window.nova.version() });
+  signal(peer, { kind: 'offer', sdp: pc.localDescription.toJSON(), name: cfg.alias || '', version: await window.nova.version(), caps: ['kc'] });
 
   $('hostPeerName').textContent = S.peerName || 'Remote desk';
   $('hostPeerId').textContent = fmtId(peer);
@@ -732,9 +733,47 @@ function initViewerInput() {
     const k = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1;
     sendInput({ t: 'wh', dx: e.deltaX * k, dy: e.deltaY * k });
   }, { passive: false });
+  // Keyboard layouts: the other PC may use a different keyboard language. In "match" mode letters,
+  // symbols and accents are sent as the characters this PC's layout makes, and typed as such there.
+  // Shortcuts (Ctrl/Alt/Win + key), arrows, F-keys etc. still go as keys. Needs a host that knows 'kc'.
+  const layoutMode = () => S?.peerCaps?.includes('kc') && store.get('kbdMode', 'layout') === 'layout';
+  const charOrKey = (code, down, info) => {
+    S.charKeys ||= new Set();
+    S.remap ||= new Map();
+    if (!down) {
+      if (S.charKeys.delete(code)) return null;
+      const r = S.remap.get(code);
+      if (r) { S.remap.delete(code); return r; }
+      return code;
+    }
+    if (!info) return code;
+    if (info.deadKey) { S.charKeys.add(code); return null; } // waits for the next key (´ + e = é)
+    const has = (c) => S.pressed.has('k' + c);
+    const ctrl = has('ControlLeft') || has('ControlRight'), alt = has('AltLeft'), altGr = has('AltRight') || (ctrl && alt);
+    const meta = has('MetaLeft') || has('MetaRight');
+    const ch = info.ch || '';
+    if (ch && ch.charCodeAt(0) >= 0x20 && ch !== '\x7f' && code !== 'Space' && !meta && (altGr || (!ctrl && !alt))) {
+      S.charKeys.add(code);
+      sendInput({ t: 'kc', ch });
+      return null;
+    }
+    // Shortcut: use the letter this layout puts on the key (Ctrl+Z on a German keyboard is Ctrl+Z, not Ctrl+Y)
+    const b = (info.base || '').toLowerCase();
+    let mapped = code;
+    if (/^Key[A-Z]$/.test(code) || /^Digit\d$/.test(code)) {
+      if (/^[a-z]$/.test(b)) mapped = 'Key' + b.toUpperCase();
+      else if (/^\d$/.test(b)) mapped = 'Digit' + b;
+    }
+    if (mapped !== code) S.remap.set(code, mapped);
+    return mapped;
+  };
   // One path for every key, whether it came from a normal key event or the Windows keyboard hook.
-  const handleKey = (code, down, repeat) => {
+  const handleKey = (code, down, repeat, info) => {
     if (!live() || !code || code === 'Unidentified') return;
+    if (layoutMode()) {
+      code = charOrKey(code, down, info);
+      if (!code) return;
+    }
     // Ctrl+V: if files are on this PC's clipboard, send them first, then paste on the remote PC.
     if (code === 'KeyV') {
       if (down && !repeat && ctrlHeld()) { S.pressed.add('kKeyV'); pasteWithFiles(); return; }
@@ -748,15 +787,17 @@ function initViewerInput() {
     if (!live()) return;
     if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
     e.preventDefault();
-    handleKey(e.code, down, e.repeat);
+    const k = e.key || '';
+    const info = down ? (k === 'Dead' ? { deadKey: true } : { ch: [...k].length === 1 ? k : '', base: [...k].length === 1 ? k : '' }) : null;
+    handleKey(e.code, down, e.repeat, info);
   };
   window.addEventListener('keydown', onKey(true), true);
   window.addEventListener('keyup', onKey(false), true);
   // Windows: while the remote screen has focus, the app grabs every key system-wide
   // (Win+R, Alt+Tab, Discord hotkeys...) and sends it to the remote PC.
-  window.nova.onCapturedKey((code, down, repeat) => {
+  window.nova.onCapturedKey((code, down, repeat, info) => {
     if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
-    handleKey(code, down, repeat);
+    handleKey(code, down, repeat, info);
   });
   const setCapture = (on) => { if (TAB) window.nova.keyboardCapture(on && live()); };
   stage.addEventListener('focus', () => setCapture(true));
@@ -1149,9 +1190,11 @@ function toggleSound() {
 }
 
 // ---------------------------------------------------------------- tabs (main window)
+let openTabs = 0;
 function renderTabs(info) {
   const strip = $('tabStrip');
   const list = info?.tabs || [];
+  openTabs = list.length;
   strip.classList.toggle('hidden', !list.length);
   const mk = (id, label, live, closable) => {
     const b = document.createElement('div');
@@ -1518,6 +1561,7 @@ function startStats() {
       delayTxt = ` · ≈${total} ms delay`;
       sess.delayParts = parts;
     }
+    if (sess.role === 'viewer') qualityCheck(sess, { rtt: rtt != null ? rtt * 1000 : null, limit: e?.limit || 'none', freezes: sess.recv?.freezes || 0 });
     const txt = `${sess.fast ? '⚡ ' : ''}${w}×${h} · ${Math.round(fps)} fps · ${rate}${rtt != null ? ` · ${Math.round(rtt * 1000)} ms ping` : ''}${delayTxt}${codec ? ' · ' + codec : ''}${encTxt}`;
     const el = $(sess.role === 'viewer' ? 'stats' : 'hostStats');
     el.textContent = txt;
@@ -1528,10 +1572,33 @@ function startStats() {
   }, 1000);
 }
 
+// ---------------------------------------------------------------- connection quality warning
+// Shown after ~3 bad seconds in a row, hidden again after ~8 good ones (so it doesn't flicker).
+function qualityCheck(sess, q) {
+  const froze = q.freezes > (sess.qFreezes ?? q.freezes);
+  sess.qFreezes = q.freezes;
+  let reason = '', tip = '';
+  if (q.rtt != null && q.rtt > 200) { reason = `Slow connection · ${Math.round(q.rtt)} ms ping`; tip = 'The internet between the two PCs is slow, so everything reacts later. Wi-Fi far from the router or a busy network are the usual causes.'; }
+  else if (q.limit === 'bandwidth') { reason = 'Slow connection · picture quality lowered'; tip = 'The other PC can\'t upload the picture fast enough, so NovaDesk lowers quality to keep up. Closing big downloads or streams there helps.'; }
+  else if (froze) { reason = 'Connection hiccup · picture froze'; tip = 'Some of the picture got lost on the way. It catches up on its own.'; }
+  else if (q.limit === 'cpu') { reason = 'Other PC is busy · picture slowed down'; tip = 'The other PC\'s processor is maxed out, so it makes fewer frames. Closing heavy programs there helps.'; }
+  sess.qBad = reason ? (sess.qBad || 0) + 1 : 0;
+  sess.qGood = reason ? 0 : (sess.qGood || 0) + 1;
+  if (reason) sess.qReason = { reason, tip };
+  if (!sess.qShown && sess.qBad >= 3) {
+    sess.qShown = true;
+    if (!sess.qToasted) { sess.qToasted = true; toast(sess.qReason.reason + '. Things may lag a bit.', 'bad'); }
+  } else if (sess.qShown && sess.qGood >= 8) sess.qShown = false;
+  const el = $('netWarn');
+  el.classList.toggle('hidden', !sess.qShown);
+  if (sess.qShown) { $('netWarnText').textContent = sess.qReason.reason; el.title = sess.qReason.tip; }
+}
+
 // ---------------------------------------------------------------- teardown
 function endSession(message, notifyPeer = true) {
   if (!S) return;
   const s = S;
+  $('netWarn').classList.add('hidden');
   if (s.role === 'viewer') {
     releaseRemote();
     if (s.connected) {
@@ -1603,6 +1670,14 @@ function showPage(name) {
 async function fillSettings() {
   $('setAlias').value = cfg.alias || '';
   $('setEngine').value = store.get('engine', 'fast');
+  $('setKbd').value = store.get('kbdMode', 'layout');
+  const L = window.i18n;
+  if (L && !$('setLang').options.length) {
+    $('setLang').replaceChildren(
+      Object.assign(document.createElement('option'), { value: 'auto', textContent: L.t('Automatic (Windows language)') }),
+      ...L.LANGS.map((c) => Object.assign(document.createElement('option'), { value: c, textContent: L.NAMES[c] })));
+  }
+  if (L) $('setLang').value = L.saved;
   $('setAutoWipe').checked = store.get('autoWipe', true);
   $('setAutoWipeMin').value = String(store.get('autoWipeSec', 120));
   $('setServer').value = cfg.serverUrl;
@@ -1625,14 +1700,26 @@ async function saveSettings() {
     permanentPassword: null, // passwords are gone: Accept is the only way in
   });
   store.set('engine', $('setEngine').value === 'classic' ? 'classic' : 'fast');
+  store.set('kbdMode', $('setKbd').value === 'physical' ? 'physical' : 'layout');
   store.set('autoWipe', $('setAutoWipe').checked);
   store.set('autoWipeSec', Number($('setAutoWipeMin').value) || 120);
   const mon = Number($('setMonitor').value);
   if (mon) { await window.nova.selectDisplay(mon); store.set('monitor', mon); }
   renderDesk();
   $('settingsMsg').textContent = '';
-  toast('Settings saved', 'ok');
+  const lang = $('setLang').value;
+  const langChanged = !!window.i18n && lang !== window.i18n.saved;
+  if (langChanged) { try { if (lang === 'auto') localStorage.removeItem('lang'); else localStorage.setItem('lang', lang); } catch {} }
+  if (langChanged && !S && !openTabs) return location.reload();
+  toast(langChanged ? 'Language changes after the session ends.' : 'Settings saved', 'ok');
+  if (langChanged) relocalizeLater();
   if (serverChanged) { wsRetry = 0; connectServer(); }
+}
+let relocalizing = false;
+function relocalizeLater() {
+  if (relocalizing) return;
+  relocalizing = true;
+  const t = setInterval(() => { if (!S && !openTabs) { clearInterval(t); location.reload(); } }, 2000);
 }
 function renderDesk() {
   $('deskName').textContent = cfg.alias || '';

@@ -121,6 +121,11 @@
         <div class="panel">
           <h3>This desk</h3>
           <div class="field">
+            <label for="setLang">Language</label>
+            <select id="setLang"></select>
+            <span class="hint">The app follows your Windows language unless you pick one here.</span>
+          </div>
+          <div class="field">
             <label for="setAlias">Desk name</label>
             <input id="setAlias" maxlength="40" placeholder="My PC">
             <span class="hint">Shown to people who connect to you, and on their recent list.</span>
@@ -132,6 +137,14 @@
               <option value="classic">Classic: video-call engine (WebRTC)</option>
             </select>
             <span class="hint">Used when you connect to another desk. Both PCs need NovaDesk 0.2.22 or newer for Fast.</span>
+          </div>
+          <div class="field">
+            <label for="setKbd">Keyboard</label>
+            <select id="setKbd">
+              <option value="layout">Match my keyboard layout (recommended)</option>
+              <option value="physical">Physical keys (for games)</option>
+            </select>
+            <span class="hint">Match: what you type comes out right even if the other PC uses a different keyboard language. Physical: sends key positions, best for games (WASD).</span>
           </div>
           <div class="field">
             <label for="setMonitor">Monitor to share</label>
@@ -202,6 +215,7 @@
         <div class="tb-left">
           <div class="tb-peer"><i data-icon="monitor"></i><div><b id="tbName"></b><span id="tbId" class="muted"></span></div></div>
           <span id="stats" class="stats">—</span>
+          <span id="netWarn" class="net-warn hidden"><i data-icon="alert"></i><span id="netWarnText"></span></span>
         </div>
         <div class="tb-right">
           <div id="tbMonitors" class="mon-group hidden" title="Switch monitor"></div>
@@ -341,12 +355,12 @@
         <div class="avatar"><i data-icon="check"></i></div>
         <div>
           <div class="eyebrow">What's new</div>
-          <h2>NovaDesk just got better</h2>
+          <h2 id="newsTitle">NovaDesk just got better</h2>
           <div id="newsVer" class="muted tiny"></div>
         </div>
       </div>
       <ul id="newsList" class="news-list"></ul>
-      <div class="actions"><button id="newsOk" class="btn primary">Got it</button></div>
+      <div class="actions"><button id="newsAll" class="btn ghost">All updates <i data-icon="external"></i></button><button id="newsOk" class="btn primary">Got it</button></div>
     </div>
   </div>
 
@@ -356,6 +370,8 @@
     <div id="xferInfo" class="tiny muted"></div>
   </div>
   <div id="toasts" class="toasts"></div>
+  <script src="i18n.js"></script>
+  <script src="changelog.js"></script>
   <script src="icons.js"></script>
   <script src="fastvideo.js"></script>
   <script src="renderer.js"></script>

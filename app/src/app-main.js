@@ -202,9 +202,9 @@ function updateKeyboardCapture() {
   const want = win.isFocused() && !win.isMinimized() && activeTab !== 'home' && captureTabs.has(activeTab);
   try {
     if (want && !kbdHook) {
-      kbdHook = require('./kbd-hook').create((code, down, repeat) => {
+      kbdHook = require('./kbd-hook').create((code, down, repeat, info) => {
         const t = tabs.get(activeTab);
-        if (t) t.view.webContents.send('kbd:key', code, down, repeat);
+        if (t) t.view.webContents.send('kbd:key', code, down, repeat, info || null);
       });
     }
     if (want) kbdHook.start(); else kbdHook?.stop();
@@ -403,7 +403,7 @@ app.whenReady().then(() => {
   ipcMain.handle('files:wipe', (_e, seconds) => files.wipeReceived(Math.min(Number(seconds) || 0, 3600)));
   ipcMain.on('files:clearLog', () => files.clearReceivedLog());
   // Open help links in the browser (only these addresses).
-  const LINKS = { discord: 'https://discord.gg/u35AAFswW7', website: 'https://novadesk.download' };
+  const LINKS = { discord: 'https://discord.gg/u35AAFswW7', website: 'https://novadesk.download', changelog: 'https://novadesk.download/changelog' };
   ipcMain.on('app:openLink', (_e, name) => { if (LINKS[name]) shell.openExternal(LINKS[name]); });
   ipcMain.handle('app:diagnostics', () => ({
     version: app.getVersion(), windows: os.release(), arch: process.arch, electron: process.versions.electron,

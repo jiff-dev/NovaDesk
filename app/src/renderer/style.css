@@ -480,3 +480,10 @@ html.xmas .desk, html.xmas .about-card, html.xmas .help-link { position: relativ
 .address.ready .btn.primary { animation: readyPulse .5s ease-out; }
 @keyframes readyPulse { 40% { transform: scale(1.08); } }
 @media (prefers-reduced-motion: reduce) { .page.enter, .address.ready .btn.primary { animation: none; } .card, .thumb img, .thumb-ph span { transition: none; } }
+
+/* Connection quality warning (viewer toolbar) */
+.net-warn { display: inline-flex; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 0; overflow: hidden; padding: 3px 10px 3px 8px; border-radius: 99px; font-size: 11.5px; font-weight: 600; color: #ffcf70; background: rgba(255, 180, 60, .12); border: 1px solid rgba(255, 180, 60, .35); white-space: nowrap; cursor: help; animation: netIn .3s ease-out; }
+.net-warn i { width: 14px; height: 14px; flex: none; }
+.net-warn #netWarnText { overflow: hidden; text-overflow: ellipsis; }
+.net-warn i svg { fill: currentColor; }
+@keyframes netIn { from { opacity: 0; transform: translateY(-4px); } }
