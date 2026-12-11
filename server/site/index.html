@@ -179,7 +179,7 @@
     .card:hover::before, .card:hover::after { opacity: 1; }
     .ico { width: 50px; height: 50px; border-radius: 14px; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, rgba(91, 140, 255, .22), rgba(138, 99, 255, .12)); color: #b4c6ff; margin-bottom: 20px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08); transition: transform .5s cubic-bezier(.2, 1.6, .4, 1), box-shadow .3s; }
     .card:hover .ico { transform: rotate(-10deg) scale(1.15); box-shadow: 0 0 30px rgba(124, 110, 255, .5); }
-    .ico svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+    .ico svg { width: 30px; height: 30px; }
     .card h3 { margin: 0 0 8px; font-size: 19px; letter-spacing: -.01em; }
     .card p { margin: 0; color: var(--muted); font-size: 15px; }
     .tag { position: absolute; top: 18px; right: 18px; padding: 3px 9px; border-radius: 99px; font-size: 11px; font-weight: 700; letter-spacing: .04em; color: #fff; background: var(--grad); animation: pulse 2.4s ease-in-out infinite; }
@@ -313,7 +313,7 @@
       <p class="lead">Remote support for Windows, built for PC techs, tweakers and IT teams. Fix a client's PC at up to 120 fps, open admin tools in one click, and move files like they were local. No account, no passwords.</p>
       <div class="cta">
         <span class="halo"><a class="btn primary big mag burst" href="/download" id="dlMain">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
+          <i data-ic="download" data-mono></i>
           Download for Windows
         </a></span>
         <a class="btn ghost big mag" href="#tour">See how it works</a>
@@ -360,15 +360,15 @@
         <p>Built for techs, tweakers and support teams who fix PCs for a living: low delay, smooth video, admin tools, and files that just move.</p>
       </div>
       <div class="grid">
-        <div class="card reveal"><div class="ico"><svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></div><h3>Smooth 60–120 fps</h3><p>GPU video encoding, no buffering and a separate fast lane for the mouse. It feels like sitting at the PC.</p></div>
-        <div class="card reveal" style="--d:.07s"><div class="ico"><svg viewBox="0 0 24 24"><path d="M12 21V9M7 14l5-5 5 5M5 3h14"/></svg></div><h3>Drag &amp; drop files</h3><p>Drag files or whole folders onto the remote screen and they land on that PC's Desktop.</p></div>
-        <div class="card reveal" style="--d:.14s"><div class="ico"><svg viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg></div><h3>Copy &amp; paste files</h3><p>Ctrl+C on one PC, Ctrl+V on the other. Both ways, for text and files. Right-click → Paste works too.</p></div>
-        <div class="card reveal"><span class="tag">NEW</span><div class="ico"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg></div><h3>Admin tools in one click</h3><p>Task Manager, Services, Device Manager, regedit, PowerShell and more open on the other PC as admin.</p></div>
-        <div class="card reveal" style="--d:.07s"><span class="tag">NEW</span><div class="ico"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></div><h3>Restart + reconnect</h3><p>Restart the other PC from the toolbar. NovaDesk comes back and reconnects you on its own.</p></div>
-        <div class="card reveal" style="--d:.14s"><div class="ico"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg></div><h3>Every shortcut works</h3><p>Win+R, Alt+Tab, the Windows key and even Discord hotkeys go to the remote PC, not yours.</p></div>
-        <div class="card reveal"><div class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></div><h3>Tabs, monitors, chat</h3><p>Control several PCs at once in tabs, switch between all their monitors, and chat while you work.</p></div>
-        <div class="card reveal" style="--d:.07s"><div class="ico"><svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 7v4"/></svg></div><h3>They stay in charge</h3><p>Nobody gets in without clicking Accept. Moving their own mouse pauses you instantly.</p></div>
-        <div class="card reveal" style="--d:.14s"><div class="ico"><svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div><h3>Private by design</h3><p>Screen, sound and input go straight between the two PCs, encrypted. Sent files can be wiped after the session.</p></div>
+        <div class="card reveal"><div class="ico"><i data-ic="activity"></i></div><h3>Smooth 60–120 fps</h3><p>GPU video encoding, no buffering and a separate fast lane for the mouse. It feels like sitting at the PC.</p></div>
+        <div class="card reveal" style="--d:.07s"><div class="ico"><i data-ic="files"></i></div><h3>Drag &amp; drop files</h3><p>Drag files or whole folders onto the remote screen and they land on that PC's Desktop.</p></div>
+        <div class="card reveal" style="--d:.14s"><div class="ico"><i data-ic="clipboard"></i></div><h3>Copy &amp; paste files</h3><p>Ctrl+C on one PC, Ctrl+V on the other. Both ways, for text and files. Right-click → Paste works too.</p></div>
+        <div class="card reveal"><span class="tag">NEW</span><div class="ico"><i data-ic="wrench"></i></div><h3>Admin tools in one click</h3><p>Task Manager, Services, Device Manager, regedit, PowerShell and more open on the other PC as admin.</p></div>
+        <div class="card reveal" style="--d:.07s"><span class="tag">NEW</span><div class="ico"><i data-ic="restart"></i></div><h3>Restart + reconnect</h3><p>Restart the other PC from the toolbar. NovaDesk comes back and reconnects you on its own.</p></div>
+        <div class="card reveal" style="--d:.14s"><div class="ico"><i data-ic="keyboard"></i></div><h3>Every shortcut works</h3><p>Win+R, Alt+Tab, the Windows key and even Discord hotkeys go to the remote PC, not yours.</p></div>
+        <div class="card reveal"><div class="ico"><i data-ic="monitor"></i></div><h3>Tabs, monitors, chat</h3><p>Control several PCs at once in tabs, switch between all their monitors, and chat while you work.</p></div>
+        <div class="card reveal" style="--d:.07s"><div class="ico"><i data-ic="mouse"></i></div><h3>They stay in charge</h3><p>Nobody gets in without clicking Accept. Moving their own mouse pauses you instantly.</p></div>
+        <div class="card reveal" style="--d:.14s"><div class="ico"><i data-ic="lock"></i></div><h3>Private by design</h3><p>Screen, sound and input go straight between the two PCs, encrypted. Sent files can be wiped after the session.</p></div>
       </div>
     </div>
   </section>
@@ -488,7 +488,7 @@
       <h2>Ready when <em>you</em> are.</h2>
       <p>Install on your PC and your client's. Start helping in under a minute.</p>
       <span class="halo"><a class="btn primary big mag burst" href="/download">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
+        <i data-ic="download" data-mono></i>
         Download for Windows
       </a></span>
     </div>

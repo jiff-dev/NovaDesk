@@ -164,8 +164,33 @@ const TYPES = { '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; c
 // Every /assets/... link in the HTML gets ?v=<file hash>, so when an image changes
 // browsers fetch the new one right away, while unchanged files stay cached.
 const fileHash = (file) => crypto.createHash('sha1').update(fs.readFileSync(file)).digest('hex').slice(0, 10);
+// The website uses the app's own colour icons: <i data-ic="name"></i> becomes the icon's SVG
+// (add data-mono for a plain one, e.g. on a coloured button), and the colours are inlined.
+const APP_UI = path.join(__dirname, '..', 'app', 'src', 'renderer');
+let iconCache = null;
+function loadIcons() {
+  const stamp = ['icons.js', 'icons.css'].map((f) => { try { return fs.statSync(path.join(APP_UI, f)).mtimeMs; } catch { return 0; } }).join();
+  if (iconCache?.stamp === stamp) return iconCache;
+  let set = {}, css = '';
+  try { set = require('vm').runInNewContext(fs.readFileSync(path.join(APP_UI, 'icons.js'), 'utf8') + ';ICON_SET', {}); } catch (e) { console.warn('icons', e.message); }
+  try { css = fs.readFileSync(path.join(APP_UI, 'icons.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').trim(); } catch {}
+  return (iconCache = { stamp, set, css });
+}
+function iconSvg(name, mono) {
+  const body = loadIcons().set[name];
+  if (!body) return '';
+  return `<svg class="ic${mono ? ' ic-mono' : ''}" viewBox="0 0 256 256" aria-hidden="true">${body}${mono ? '' : `<g class="R" clip-path="url(#icR)">${body}</g>`}</svg>`;
+}
+const ICON_DEFS = '<svg class="icon-defs" width="0" height="0" aria-hidden="true"><defs><clipPath id="icR" clipPathUnits="userSpaceOnUse"><rect x="128" y="-40" width="200" height="336"/></clipPath></defs></svg>';
+function withIcons(html) {
+  html = html.replace(/<i data-ic="([\w-]+)"( data-mono)?><\/i>/g, (m, name, mono) => iconSvg(name, !!mono) || m);
+  if (!html.includes('<svg class="ic')) return html;
+  return html
+    .replace('</head>', `<style>${loadIcons().css}</style></head>`)
+    .replace(/<body([^>]*)>/, (m) => m + ICON_DEFS);
+}
 function versionedHtml(file) {
-  return fs.readFileSync(file, 'utf8').replace(/(["'(])\/assets\/([\w\-./]+?\.[a-z0-9]+)(["')])/gi, (m, a, name, b) => {
+  return withIcons(fs.readFileSync(file, 'utf8')).replace(/(["'(])\/assets\/([\w\-./]+?\.[a-z0-9]+)(["')])/gi, (m, a, name, b) => {
     try { return `${a}/assets/${name}?v=${fileHash(path.join(SITE, 'assets', name))}${b}`; } catch { return m; }
   });
 }
@@ -231,7 +256,7 @@ async function serveChangelog(res, json) {
       <div class="when"><span class="ver">v${escHtml(e.version)}</span>${i === 0 ? '<span class="new">Latest notes</span>' : ''}<time datetime="${escHtml(e.date)}">${escHtml(fmtDate(e.date))}</time></div>
       <div class="body">
         <h2>${escHtml(e.title)}</h2>
-        <ul>${(e.items || []).map((it) => `<li><span class="ic">${CHANGELOG_ICONS[it.icon] || '✨'}</span><div><b>${escHtml(it.title)}</b><p>${escHtml(it.text)}</p></div></li>`).join('')}</ul>
+        <ul>${(e.items || []).map((it) => `<li><span class="cl-ic">${iconSvg(it.icon) || CHANGELOG_ICONS[it.icon] || '✨'}</span><div><b>${escHtml(it.title)}</b><p>${escHtml(it.text)}</p></div></li>`).join('')}</ul>
       </div>
     </article>`).join('');
   const badge = latest ? `<span class="badge"><span class="live"></span>Latest version <b>v${escHtml(latest.version)}</b> · updated ${escHtml(agoText(latest.published))}</span>` : '';
@@ -276,7 +301,7 @@ h2{margin:0 0 16px;font-size:26px;letter-spacing:-.02em}
 ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
 li{display:flex;gap:14px;padding:16px 18px;border-radius:16px;background:var(--surface);border:1px solid var(--line);transition:border-color .2s,transform .2s}
 li:hover{border-color:var(--line-2);transform:translateX(3px)}
-.ic{flex:none;width:38px;height:38px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:19px;background:rgba(91,140,255,.12)}
+.cl-ic{flex:none;width:38px;height:38px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:19px;background:rgba(91,140,255,.12)}.cl-ic svg{width:22px;height:22px}
 li b{display:block;font-size:16px}li p{margin:2px 0 0;color:var(--muted);font-size:14.5px;line-height:1.55}
 footer{border-top:1px solid var(--line);padding:26px 0 40px;color:var(--muted);font-size:14px}
 footer .wrap{display:flex;gap:20px;align-items:center}footer .sp{flex:1}
@@ -290,7 +315,7 @@ footer .wrap{display:flex;gap:20px;align-items:center}footer .sp{flex:1}
 <footer><div class="wrap"><span>© NovaDesk · Free remote desktop for Windows</span><span class="sp"></span><a href="/">novadesk.download</a></div></footer>
 </body></html>`;
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=60' });
-  res.end(html);
+  res.end(withIcons(html));
 }
 
 // ---- private stats page: https://<server>/stats?key=<STATS_KEY>
