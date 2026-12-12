@@ -27,7 +27,7 @@ jobs:
       - name: Set version
         shell: pwsh
         env:
-          VERSION_BASE: 0
+          VERSION_BASE: 83
         run: |
           if ('${{ github.ref }}' -eq 'refs/heads/main') { $v = "1.0.$(${{ github.run_number }} - $env:VERSION_BASE)" } else { $v = "0.9.${{ github.run_number }}" }
           Write-Output "NovaDesk $v"
