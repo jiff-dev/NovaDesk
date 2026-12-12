@@ -424,8 +424,8 @@
               </div>
               <div id="pcHealth" class="health"></div>
               <div class="meters">
-                <div class="meter"><div class="meter-top"><span>Processor</span><b id="cpuVal">–</b></div><svg id="cpuSpark" class="spark" viewBox="0 0 120 32" preserveAspectRatio="none"><polyline points=""/></svg><div id="cpuSub" class="meter-sub no-tr"></div></div>
-                <div class="meter"><div class="meter-top"><span>Memory</span><b id="ramVal">–</b></div><svg id="ramSpark" class="spark ram" viewBox="0 0 120 32" preserveAspectRatio="none"><polyline points=""/></svg><div id="ramSub" class="meter-sub"></div></div>
+                <div class="meter"><div class="meter-top"><span>Processor</span><b id="cpuVal">–</b></div><svg id="cpuSpark" class="spark" viewBox="0 0 120 32" preserveAspectRatio="none"><defs><linearGradient id="gCpu" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-opacity=".34"/><stop offset="1" stop-opacity="0"/></linearGradient></defs><polygon points="" fill="url(#gCpu)"/><polyline points=""/></svg><div id="cpuSub" class="meter-sub no-tr"></div></div>
+                <div class="meter"><div class="meter-top"><span>Memory</span><b id="ramVal">–</b></div><svg id="ramSpark" class="spark ram" viewBox="0 0 120 32" preserveAspectRatio="none"><defs><linearGradient id="gRam" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-opacity=".34"/><stop offset="1" stop-opacity="0"/></linearGradient></defs><polygon points="" fill="url(#gRam)"/><polyline points=""/></svg><div id="ramSub" class="meter-sub"></div></div>
               </div>
               <div class="dock-section">
                 <div class="dock-section-head"><b>Hardware</b><button id="pcCopy" class="btn ghost xs"><i data-icon="copy"></i> Copy specs</button></div>
@@ -456,8 +456,8 @@
               <div class="fix-run-head"><span class="spinner"></span><div><b id="fixRunTitle"></b><span id="fixRunProg" class="muted tiny no-tr"></span></div><button id="fixStop" class="btn ghost xs"><i data-icon="stop"></i> Stop</button></div>
               <pre id="fixOut" class="fix-out no-tr"></pre>
             </div>
+            <div id="fixDone" class="fix-done hidden"></div>
             <div id="fixList" class="fix-list"></div>
-            <div id="fixDone" class="fix-done"></div>
           </div>
 
           <div id="dock-files" class="dock-pane hidden">

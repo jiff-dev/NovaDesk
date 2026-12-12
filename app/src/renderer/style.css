@@ -147,12 +147,13 @@ input.switch:checked::after { transform: translateX(16px); }
 .card:hover .go { opacity: 1; }
 .go span { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 99px; background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; font-weight: 600; font-size: 12.5px; }
 .go span i { width: 14px; height: 14px; color: #fff; }
-.card-body { display: flex; align-items: center; gap: 8px; padding: 10px 8px 10px 12px; }
+.card-body { position: relative; display: flex; align-items: center; gap: 8px; padding: 10px 12px; }
 .card-text { flex: 1; min-width: 0; }
 .card-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.card-sub { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.card-actions { display: flex; opacity: .0; transition: opacity .12s; }
-.card:hover .card-actions, .card-actions .on { opacity: 1; }
+.card-sub { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The buttons float over the text on hover, so names, specs and notes get the whole width */
+.card-actions { position: absolute; right: 6px; top: 50%; translate: 0 -50%; display: flex; padding-left: 26px; background: linear-gradient(90deg, transparent, var(--surface-2) 26px); opacity: 0; transition: opacity .12s; }
+.card:hover .card-actions, .card:focus-within .card-actions { opacity: 1; }
 .card-actions .icon-btn { width: 26px; height: 26px; }
 .card-actions .icon-btn i { width: 14px; height: 14px; }
 .card .fav-badge { position: absolute; top: 8px; right: 8px; color: var(--warn); filter: drop-shadow(0 1px 3px rgba(0,0,0,.6)); }
@@ -241,6 +242,8 @@ body.fullscreen .toolbar:hover, body.fullscreen .toolbar.peek { transform: trans
 
 /* ---------- toasts ---------- */
 .toasts { position: fixed; bottom: 18px; right: 18px; z-index: 30; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+/* With the side dock open, toasts sit next to it instead of over the chat box */
+body:has(#dock:not(.hidden)) .toasts { right: calc(402px / var(--ui-zoom, 1)); }
 .toast { display: flex; align-items: center; gap: 10px; max-width: 380px; padding: 11px 14px; border-radius: 10px; background: var(--surface-3); border: 1px solid var(--line-2); box-shadow: 0 10px 30px rgba(0,0,0,.45); animation: slide .2s ease-out; }
 .toast.bad { border-color: rgba(255, 90, 110, .5); }
 .toast.bad i { color: var(--bad); }
@@ -523,7 +526,7 @@ body.compact #recentGrid, body.compact #favGrid { grid-template-columns: repeat(
 body.compact .card-text { padding: 8px 10px; }
 body.compact .nav-item { padding-top: 6px; padding-bottom: 6px; }
 body.compact .panel { padding: 14px 16px; }
-body.hide-stats #stats { display: none; }
+body.hide-stats #stats, body.hide-stats #hostStats { display: none; }
 .tb-btn.end.armed { box-shadow: 0 0 0 2px #fff inset; }
 .btn.armed { color: var(--bad); border-color: var(--bad); }
 .settings-actions #setResetAll { margin-right: auto; }
@@ -662,6 +665,9 @@ body.hide-stats #stats { display: none; }
 .spark polyline { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; filter: drop-shadow(0 2px 6px rgba(91, 140, 255, .5)); }
 .meter-sub { min-height: 16px; margin-top: 3px; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .spark.ram polyline { stroke: #b18cff; filter: drop-shadow(0 2px 6px rgba(138, 99, 255, .5)); }
+.spark polygon { stroke: none; }
+.spark stop { stop-color: var(--accent); }
+.spark.ram stop { stop-color: #b18cff; }
 .specs { display: flex; flex-direction: column; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); }
 .spec { display: flex; align-items: flex-start; gap: 11px; padding: 9px 12px; }
 .spec + .spec { border-top: 1px solid var(--line); }
@@ -841,7 +847,7 @@ body.hide-stats #stats { display: none; }
 .home-hello { min-width: 0; }
 .home-hello h1 { font-size: 26px; margin-top: 6px; letter-spacing: -.025em; }
 .home-hello p { margin: 6px 0 0; max-width: 540px; }
-.invite-card { flex: none; display: flex; align-items: center; gap: 12px; width: 410px; padding: 14px 14px 14px 16px; border-radius: 16px; border: 1px solid rgba(138, 99, 255, .3); background: radial-gradient(140% 140% at 0% 0%, rgba(138, 99, 255, .2), transparent 60%), var(--surface-2); }
+.invite-card { flex: none; display: flex; align-items: center; gap: 12px; width: auto; max-width: 470px; padding: 14px 14px 14px 16px; border-radius: 16px; border: 1px solid rgba(138, 99, 255, .3); background: radial-gradient(140% 140% at 0% 0%, rgba(138, 99, 255, .2), transparent 60%), var(--surface-2); }
 .invite-ic { width: 38px; height: 38px; flex: none; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .22); }
 .invite-ic i { width: 21px; height: 21px; }
 .invite-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }

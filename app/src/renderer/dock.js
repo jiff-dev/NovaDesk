@@ -19,8 +19,7 @@ const gb = (n) => {
   const g = n / 1073741824;
   return (g >= 100 ? Math.round(g) : g >= 10 ? Math.round(g) : g.toFixed(1)) + ' GB';
 };
-const two = (n) => String(n).padStart(2, '0');
-const clock = (t) => { const d = new Date(t); return two(d.getHours()) + ':' + two(d.getMinutes()); };
+const clock = (t) => new Date(t).toLocaleTimeString(document.documentElement.lang || undefined, { hour: 'numeric', minute: '2-digit' }); // same style as chat times
 
 // ---------------------------------------------------------------- requests (viewer -> host)
 let qSeq = 0;
@@ -326,6 +325,12 @@ function specsLine(sp) {
 const MEMTYPE = { 20: 'DDR', 21: 'DDR2', 24: 'DDR3', 26: 'DDR4', 27: 'LPDDR', 28: 'LPDDR2', 29: 'LPDDR3', 30: 'LPDDR4', 34: 'DDR5', 35: 'LPDDR5' };
 
 // Things worth a look, worst first. fix: one-click fix that helps, act: other action.
+// "2026-11-12" -> "Nov 12, 2026" in the app's language (a plain date, so no time zone shift)
+function shortDate(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+  const d = m ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date(iso);
+  return isNaN(d) ? String(iso || '') : d.toLocaleDateString(document.documentElement.lang || undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+}
 function findings(sp, lv) {
   const out = [];
   const days = (iso) => (iso ? (Date.now() - Date.parse(iso)) / 86400e3 : 0);
@@ -339,7 +344,7 @@ function findings(sp, lv) {
   else if ((sp.av || []).some((a) => a.on && !a.current)) out.push({ sev: 'warn', text: 'Antivirus is out of date', fix: 'defender' });
   if (sp.rebootPending) out.push({ sev: 'warn', text: 'Restart needed to finish updates', act: 'restart' });
   const up = days(sp.os?.boot);
-  if (up >= 7) out.push({ sev: 'warn', text: `Not restarted for ${Math.floor(up)} days`, act: 'restart' });
+  if (up >= 7 && !sp.rebootPending) out.push({ sev: 'warn', text: `Not restarted for ${Math.floor(up)} days`, act: 'restart' }); // one Restart button is enough
   const upd = days(sp.lastUpdate);
   if (upd > 60) out.push({ sev: 'warn', text: `No Windows update for ${Math.floor(upd)} days`, fix: 'wupdate' });
   if (sp.battery?.health && sp.battery.health < 70) out.push({ sev: 'warn', text: `Battery holds ${sp.battery.health}% of its original charge` });
@@ -363,7 +368,7 @@ function renderPC() {
   const chips = [];
   const up = os.boot ? (Date.now() - Date.parse(os.boot)) / 1000 : 0;
   if (up) chips.push([up > 7 * 86400 ? 'warn' : '', 'clock', 'Up ' + upText(up)]);
-  if (sp.lastUpdate) chips.push(['', 'download', 'Updated ' + sp.lastUpdate]);
+  if (sp.lastUpdate) chips.push(['', 'download', 'Updated ' + shortDate(sp.lastUpdate)]);
   if (sp.rebootPending) chips.push(['warn', 'restart', 'Restart pending']);
   if (sess.peerHelper === 'on') chips.push(['ok', 'shield', 'Admin ready']);
   $('pcChips').innerHTML = chips.map(([tone, ic, txt]) => `<span class="chip-s ${tone}">${icon(ic)}<span>${esc(txt)}</span></span>`).join('');
@@ -475,10 +480,15 @@ function renderMeters() {
   const top = lv?.procs?.reduce((x, p) => (!x || p.c > x.c ? p : x), null);
   $('cpuSub').textContent = top && top.c >= 1 ? `${top.n} ${Math.round(top.c)}%` : '';
   $('ramSub').textContent = lv?.ram?.total ? `${gb(lv.ram.used)} of ${gb(lv.ram.total)}` : '';
-  const pts = (arr) => arr.map((v, i) => `${(i * 120) / 59},${(32 - (Math.min(100, v) / 100) * 30 - 1).toFixed(1)}`).join(' ');
-  const off = (arr) => 60 - arr.length;
-  $('cpuSpark').querySelector('polyline').setAttribute('points', pts([...Array(off(PC.cpu)).fill(0), ...PC.cpu]));
-  $('ramSpark').querySelector('polyline').setAttribute('points', pts([...Array(off(PC.ram)).fill(0), ...PC.ram]));
+  // The newest sample sits at the right edge; a fresh session draws a short line, not a jump up from zero
+  const draw = (svg, arr) => {
+    const off = 60 - arr.length;
+    const p = arr.map((v, i) => `${(((i + off) * 120) / 59).toFixed(1)},${(32 - (Math.min(100, v) / 100) * 30 - 1).toFixed(1)}`);
+    svg.querySelector('polyline').setAttribute('points', p.join(' '));
+    svg.querySelector('polygon')?.setAttribute('points', p.length > 1 ? `${p[0].split(',')[0]},32 ${p.join(' ')} 120,32` : '');
+  };
+  draw($('cpuSpark'), PC.cpu);
+  draw($('ramSpark'), PC.ram);
 }
 function syncSort() { document.querySelectorAll('.seg-mini [data-sort]').forEach((b) => b.classList.toggle('on', b.dataset.sort === PC.sort)); }
 function renderProcs() {
@@ -637,6 +647,7 @@ async function runFixUI(id, btn) {
   sess.fixRun = { id, run: null, lines: [], prog: 'Starting…', t0: Date.now() };
   if (dockTab !== 'fixes') openDock('fixes', true);
   renderFixes();
+  $('fixRun').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); // started from low in the list: show its progress
   try {
     const r = await ask('fix', { fix: id }, 20000);
     if (S !== sess || !sess.fixRun) return;
@@ -685,7 +696,8 @@ function renderFixRun() {
   $('fixRunProg').textContent = fr.prog || `${fmtDur(Date.now() - fr.t0)} · running`;
   const out = $('fixOut');
   const atEnd = out.scrollTop + out.clientHeight >= out.scrollHeight - 8;
-  out.textContent = fr.lines.slice(-200).join('\n') || ' ';
+  out.textContent = fr.lines.slice(-200).join('\n');
+  out.classList.toggle('hidden', !fr.lines.length); // no empty black box before the first line arrives
   if (atEnd) out.scrollTop = out.scrollHeight;
   clearTimeout(renderFixRun.t);
   renderFixRun.t = setTimeout(() => { if (S?.fixRun === fr && !fr.prog) renderFixRun(); }, 1000);
@@ -829,7 +841,7 @@ function renderFS() {
 }
 const fmtDate = (t) => {
   const d = new Date(t), now = new Date(), lang = document.documentElement.lang || 'en';
-  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' });
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit' });
   return d.toLocaleDateString(lang, d.getFullYear() === now.getFullYear() ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' });
 };
 function fsStatus() {
@@ -1090,7 +1102,7 @@ function initDock() {
   });
   $('fixStop').onclick = () => { const fr = S?.fixRun; if (fr?.run) { sendCtl({ t: 'q', id: 'stop', op: 'fix-stop', run: fr.run }); fr.prog = 'Stopping…'; renderFixRun(); } };
   document.querySelectorAll('#quickReplies .chip').forEach((c) => (c.onclick = () => { $('chatInput').value = c.textContent; sendChat($('chatInput')); }));
-  $('tbReport').onclick = () => { if (S?.role === 'viewer' && S.report) showReport(reportText(S), (S.peerName || fmtId(S.peer)) + ' · ' + new Date().toLocaleDateString()); };
+  $('tbReport').onclick = () => { if (S?.role === 'viewer' && S.report) showReport(reportText(S), (sessions().find((x) => x.id === S.peer)?.alias || S.peerName || fmtId(S.peer)) + ' · ' + new Date().toLocaleDateString(document.documentElement.lang || undefined)); };
   $('reportClose').onclick = () => $('reportDlg').classList.add('hidden');
   initFiles();
   initHostFixEvents();

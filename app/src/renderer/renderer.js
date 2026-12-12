@@ -81,7 +81,8 @@ function toast(msg, kind = '', action = null) {
   setTimeout(() => { t.style.transition = 'opacity .3s'; t.style.opacity = '0'; setTimeout(() => t.remove(), 300); }, action ? 7000 : 3800);
 }
 function initials(name, id) {
-  const w = String(name || '').trim().split(/[\s\-_.]+/).filter(Boolean);
+  // "Alex · IT support" -> "AI": separators like · or | are not words
+  const w = String(name || '').trim().split(/[\s\-_.]+/).filter((x) => /^[\p{L}\p{N}]/u.test(x));
   if (w.length >= 2) return (w[0][0] + w[1][0]).toUpperCase();
   if (w.length === 1) return w[0].slice(0, 2).toUpperCase();
   return String(id || '').slice(0, 2);
@@ -92,7 +93,8 @@ function ago(t) {
   if (s < 3600) return Math.floor(s / 60) + ' min ago';
   if (s < 86400) return Math.floor(s / 3600) + ' h ago';
   if (s < 86400 * 7) return Math.floor(s / 86400) + ' d ago';
-  return new Date(t).toLocaleDateString();
+  const d = new Date(t), lang = document.documentElement.lang || undefined;
+  return d.toLocaleDateString(lang, d.getFullYear() === new Date().getFullYear() ? { month: 'short', day: 'numeric' } : { year: 'numeric', month: 'short', day: 'numeric' });
 }
 async function hmac(password, nonce) {
   const enc = new TextEncoder();
@@ -1392,7 +1394,7 @@ function addChat(text, mine) {
   const log = chatBox();
   const row = document.createElement('div');
   row.className = 'msg ' + (mine ? 'mine' : 'theirs');
-  row.innerHTML = `<div class="bubble">${esc(text)}</div><span class="time">${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>`;
+  row.innerHTML = `<div class="bubble">${esc(text)}</div><span class="time">${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>`;
   log.append(row);
   log.scrollTop = log.scrollHeight;
   if (S?.role === 'host') $('hostChatEmpty').classList.add('hidden');
@@ -1437,7 +1439,14 @@ function initChat() {
 
 // ---------------------------------------------------------------- history, transfers, online list
 const fmtDur = (ms) => { const t = Math.max(0, Math.round(ms / 1000)); const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = t % 60; return h ? `${h}h ${m}m` : m ? `${m}m ${x}s` : `${x}s`; };
-const fmtWhen = (t) => { const d = new Date(t); const today = new Date().toDateString() === d.toDateString(); return (today ? 'Today' : d.toLocaleDateString()) + ' · ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
+// "Today · 2:45 PM", "Yesterday · 9:10 AM", "Dec 4 · 7:14 PM" (the year only when it isn't this year)
+const fmtWhen = (t) => {
+  const d = new Date(t), now = new Date(), lang = document.documentElement.lang || undefined;
+  const y = new Date(now); y.setDate(now.getDate() - 1);
+  const day = d.toDateString() === now.toDateString() ? 'Today' : d.toDateString() === y.toDateString() ? 'Yesterday'
+    : d.toLocaleDateString(lang, d.getFullYear() === now.getFullYear() ? { month: 'short', day: 'numeric' } : { year: 'numeric', month: 'short', day: 'numeric' });
+  return day + ' · ' + d.toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit' });
+};
 function setBadge(id, n) { const el = $(id); if (!el) return; el.textContent = n > 99 ? '99+' : String(n); el.classList.toggle('hidden', !n); }
 
 function logHistory(entry) {
@@ -1520,14 +1529,15 @@ function renderHistory() {
   const list = store.get('history', []);
   $('histEmpty').classList.toggle('hidden', list.length > 0);
   $('histClear').classList.toggle('hidden', !list.length);
+  const alias = new Map(sessions().filter((x) => x.alias).map((x) => [x.id, x.alias])); // a name given later applies to old sessions too
   $('histList').replaceChildren(...list.map((h) => {
     const out = h.dir === 'out';
-    const who = esc(h.name || 'Unknown desk');
+    const who = esc(alias.get(h.id) || h.name || 'Unknown desk');
     const title = out ? `You controlled <b>${who}</b>` : `<b>${who}</b> controlled this PC`;
     const sub = `${fmtId(h.id)} · ${fmtWhen(h.start)} · ${fmtDur(h.end - h.start)}`;
     const acts = [];
-    if (h.report) acts.push(actionBtn('report', 'Report', () => showReport(h.report, `${h.name || fmtId(h.id)} · ${new Date(h.start).toLocaleDateString()}`)));
-    if (h.activity?.length) acts.push(actionBtn('activity', 'What they did', () => showReport(h.activity.slice().reverse().map((a) => `${clock(a.t)}  ${a.text}`).join('\n'), `${h.name || fmtId(h.id)} · ${new Date(h.start).toLocaleDateString()}`)));
+    if (h.report) acts.push(actionBtn('report', 'Report', () => showReport(h.report, `${alias.get(h.id) || h.name || fmtId(h.id)} · ${new Date(h.start).toLocaleDateString(document.documentElement.lang || undefined)}`)));
+    if (h.activity?.length) acts.push(actionBtn('activity', 'What they did', () => showReport(h.activity.slice().reverse().map((a) => `${clock(a.t)}  ${a.text}`).join('\n'), `${alias.get(h.id) || h.name || fmtId(h.id)} · ${new Date(h.start).toLocaleDateString(document.documentElement.lang || undefined)}`)));
     if (out && /^\d{9}$/.test(h.id)) acts.push(actionBtn('arrow', 'Connect', () => connectTo(h.id)));
     return row(out ? 'arrowOut' : 'arrowIn', out ? 'blue' : 'amber', title, sub, acts);
   }));
