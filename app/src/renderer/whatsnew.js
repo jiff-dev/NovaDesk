@@ -7,6 +7,11 @@
   const $n = (id) => document.getElementById(id);
   const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
   const write = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+  const newer = (x, y) => {
+    const a = String(x).split('.').map(Number), b = String(y).split('.').map(Number);
+    for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0);
+    return false;
+  };
 
   Promise.all([window.nova.version(), window.nova.getConfig()]).then(([version, conf]) => {
     let last = read('lastVersion');
@@ -14,6 +19,8 @@
     // Older builds didn't save their version: if this PC already has an ID, it's an update, not a fresh install
     if (!last && conf?.id) last = '?';
     if (!last || last === version || new URLSearchParams(location.search).get('whatsnew') === '0') return;
+    // A small fix release has no notes of its own: don't show the last big notes again
+    if (last !== '?' && ENTRY.version && !newer(ENTRY.version, last)) return;
     show(version, last);
   }).catch(() => {});
 

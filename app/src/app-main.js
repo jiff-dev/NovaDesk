@@ -197,9 +197,18 @@ const newView = () => {
 };
 function makeSpare() {
   if (spare || !win || win.isDestroyed()) return;
-  spare = newView();
-  spare.webContents.loadFile(path.join(__dirname, 'renderer', 'index.html'), { query: { tab: 'spare' } });
-  spare.webContents.on('render-process-gone', () => { spare = null; setTimeout(makeSpare, 2000); });
+  const v = spare = newView();
+  v.webContents.loadFile(path.join(__dirname, 'renderer', 'index.html'), { query: { tab: 'spare' } });
+  v.webContents.on('render-process-gone', () => { if (spare === v) { spare = null; setTimeout(makeSpare, 2000); } });
+}
+// The spare tab read the settings when it loaded. After a change (ID server, this desk's ID or name)
+// it would still connect with the old ones, so swap it for a fresh one.
+function refreshSpare() {
+  const v = spare;
+  if (!v) return;
+  spare = null;
+  try { v.webContents.close(); } catch {}
+  setTimeout(makeSpare, 1500);
 }
 function openTab(peer) {
   peer = String(peer).replace(/\D/g, '');
@@ -299,6 +308,8 @@ app.whenReady().then(() => {
   ipcMain.handle('config:get', () => cfg);
   ipcMain.handle('update:state', () => lastUpdateState);
   ipcMain.handle('config:set', (_e, patch) => {
+    const tabSettings = () => JSON.stringify([cfg.serverUrl, cfg.iceServers, cfg.id, cfg.alias]);
+    const before = tabSettings();
     for (const k of ['serverUrl', 'iceServers', 'id', 'permanentPassword', 'alias']) if (k in patch) cfg[k] = patch[k];
     if ('serverUrl' in patch) {
       let def = null;
@@ -306,6 +317,7 @@ app.whenReady().then(() => {
       cfg.fallbackUrl = cfg.serverUrl === def ? 'wss://novadesk-production.up.railway.app' : null;
     }
     saveConfig(cfg);
+    if (tabSettings() !== before) refreshSpare();
     return cfg;
   });
   ipcMain.handle('displays:list', () => displayList());
