@@ -44,6 +44,19 @@ contextBridge.exposeInMainWorld('nova', {
   installUpdate: () => ipcRenderer.send('update:install'),
   onUpdate: (cb) => ipcRenderer.on('update:status', (_e, st) => cb(st)),
 
+  // PC health + fixes (this PC)
+  sys: {
+    specs: () => ipcRenderer.invoke('sys:specs'),
+    live: () => ipcRenderer.invoke('sys:live'),
+    startup: () => ipcRenderer.invoke('sys:startup'),
+    startupSet: (scope, name, on) => ipcRenderer.invoke('sys:startupSet', scope, name, on),
+    endTask: (name) => ipcRenderer.invoke('sys:endTask', name),
+    fix: (id) => ipcRenderer.invoke('sys:fix', id),
+    fixStop: (run) => ipcRenderer.invoke('sys:fixStop', run),
+    idle: () => ipcRenderer.send('sys:idle'),
+    onFix: (cb) => ipcRenderer.on('sys:fix', (_e, ev) => cb(ev)),
+  },
+
   // files
   pathForFile: (file) => { try { return webUtils.getPathForFile(file) || ''; } catch { return ''; } },
   files: {

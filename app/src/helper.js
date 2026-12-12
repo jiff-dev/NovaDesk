@@ -98,6 +98,13 @@ function power(action) {
   try { spawn(shutdownExe, args, { detached: true, stdio: 'ignore', windowsHide: true }).unref(); } catch (e) { console.warn('power', e.message); }
 }
 
+// End a process the app (not elevated) couldn't end. Never this helper or the app itself.
+function killPid(pid) {
+  pid = Number(pid);
+  if (!Number.isInteger(pid) || pid <= 4 || pid === process.pid || pid === process.ppid) return;
+  try { process.kill(pid); } catch (e) { console.warn('kill', pid, e.message); }
+}
+
 function pipeName() {
   const user = String(os.userInfo().username || 'user').replace(/[^\w.-]/g, '_');
   return `\\\\.\\pipe\\novadesk-input-${user}`;
@@ -160,6 +167,10 @@ function run(app) {
             if (op?.o === 'update') silentUpdate(app);
             else if (op?.o === 'tool') launchTool(String(op.what));
             else if (op?.o === 'power') power(String(op.action));
+            // one-click fixes (fixed list, see fixes.js), end task, machine-wide startup apps
+            else if (op?.o === 'fix') require('./fixes').runFix(String(op.id), String(op.log));
+            else if (op?.o === 'kill') killPid(op.pid);
+            else if (op?.o === 'startup') require('./system').startupSetDirect(String(op.scope), String(op.name), !!op.on);
             else raw.apply(input, op);
           } catch { /* ignore bad line */ }
         }

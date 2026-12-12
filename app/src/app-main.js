@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const os = require('os');
 const input = require('./input');
 const files = require('./files');
+const system = require('./system');
 
 // NOVADESK_PROFILE=<dir> lets you run several copies side by side (or a portable profile).
 if (process.env.NOVADESK_PROFILE) app.setPath('userData', path.resolve(process.env.NOVADESK_PROFILE));
@@ -267,7 +268,19 @@ app.whenReady().then(() => {
     saveConfig(cfg);
     return cfg;
   });
-  ipcMain.handle('displays:list', () =>
+  ipcMain.handle('displays:list', () => displayList());
+  // ---- PC health + one-click fixes (this PC, for the technician connected to it)
+  const asHelper = (op) => input.helperOp(op);
+  ipcMain.handle('sys:specs', () => system.specs(displayList().map((d) => ({ width: d.width, height: d.height, primary: d.primary }))));
+  ipcMain.handle('sys:live', () => system.live());
+  ipcMain.handle('sys:startup', () => system.startupList());
+  ipcMain.handle('sys:startupSet', (_e, scope, name, on) => system.startupSet(String(scope), String(name), !!on, asHelper));
+  ipcMain.handle('sys:endTask', (_e, name) => system.endTask(String(name), asHelper));
+  ipcMain.handle('sys:fix', (e, id) => system.startFix(String(id), (ev) => { if (!e.sender.isDestroyed()) e.sender.send('sys:fix', ev); },
+    { helperOp: asHelper, exePath: process.execPath, exeArgs: app.isPackaged ? [] : [app.getAppPath()] }));
+  ipcMain.handle('sys:fixStop', (_e, run) => system.stopFix(String(run)));
+  ipcMain.on('sys:idle', () => system.stopShell());
+  const displayList = () =>
     screen.getAllDisplays().map((d, i) => ({
       id: d.id,
       n: i + 1,
@@ -275,8 +288,7 @@ app.whenReady().then(() => {
       width: Math.round(d.size.width * d.scaleFactor),
       height: Math.round(d.size.height * d.scaleFactor),
       label: `Monitor ${i + 1} (${Math.round(d.size.width * d.scaleFactor)}x${Math.round(d.size.height * d.scaleFactor)})${d.id === screen.getPrimaryDisplay().id ? ' - primary' : ''}`,
-    }))
-  );
+    }));
   ipcMain.handle('displays:current', () => captureDisplay?.id ?? screen.getPrimaryDisplay().id);
   ipcMain.handle('displays:select', (_e, id) => {
     const d = screen.getAllDisplays().find((x) => x.id === id) || screen.getPrimaryDisplay();
@@ -428,7 +440,7 @@ app.whenReady().then(() => {
   if (isInstalled) app.setLoginItemSettings({ openAtLogin: false, args: ['--hidden'] });
 });
 
-app.on('before-quit', () => { quitting = true; });
+app.on('before-quit', () => { quitting = true; system.stopAll(); });
 
 // ---- silent updates through the elevated helper (no admin prompt, like AnyDesk's service)
 const busySessions = new Set(); // webContents ids with a live session (hosting or viewing)

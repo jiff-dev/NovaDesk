@@ -115,5 +115,69 @@ const { execFileSync } = require('child_process');
   assert(/InputHelper/.test(q), 'task not registered');
   execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ps1, '-Remove']);
   console.log('helper task: OK');
+
+  // 5. PC health (specs, live processes, startup apps) and one-click fixes.
+  {
+    const system = require('../src/system');
+    const { runFix } = require('../src/fixes');
+    let t = Date.now();
+    const sp = await system.specs([]);
+    console.log('specs in', Date.now() - t, 'ms:', JSON.stringify(sp).slice(0, 1500));
+    assert(/Windows/i.test(sp.os?.name || ''), 'no Windows name');
+    assert(sp.cpu?.name && sp.cpu.threads > 0, 'no CPU');
+    assert(sp.pc?.ram > 0 && sp.volumes.length >= 1, 'no RAM / drives');
+    assert(Array.isArray(sp.gpus) && Array.isArray(sp.disks) && Array.isArray(sp.net), 'lists missing');
+    t = Date.now();
+    await system.live();
+    await new Promise((r) => setTimeout(r, 1200));
+    const lv = await system.live();
+    console.log('live in', Date.now() - t, 'ms: cpu', lv.cpu, 'ram', lv.ram, 'groups', lv.procs.length, lv.procs.slice(0, 5));
+    assert(lv.procs.length > 5 && lv.procs.every((p) => p.name && p.pids.length), 'process list failed');
+    assert(lv.procs.some((p) => p.protected), 'nothing marked protected');
+    const name = 'NovaDeskStartupTest';
+    execFileSync('reg', ['add', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', '/v', name, '/t', 'REG_SZ', '/d', '"C:\\x.exe" --test', '/f']);
+    const find = async () => (await system.startupList()).find((x) => x.name === name && x.scope === 'user');
+    const e1 = await find();
+    console.log('startup entry:', e1);
+    assert(e1 && e1.on === true && /x\.exe/.test(e1.cmd), 'startup list failed');
+    assert(await system.startupSetDirect('user', name, false), 'startup off failed');
+    assert.strictEqual((await find()).on, false, 'still on');
+    assert(await system.startupSetDirect('user', name, true), 'startup on failed');
+    assert.strictEqual((await find()).on, true, 'still off');
+    execFileSync('reg', ['delete', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', '/v', name, '/f']);
+    execFileSync('reg', ['delete', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run', '/v', name, '/f']);
+    console.log('startup apps: OK');
+
+    const dir = path.join(os.tmpdir(), 'NovaDesk', 'fixes');
+    fs.mkdirSync(dir, { recursive: true });
+    const fix = (id, stopAfter) => new Promise((resolve) => {
+      const log = path.join(dir, require('crypto').randomBytes(8).toString('hex') + '.log');
+      fs.writeFileSync(log, '');
+      const t0 = Date.now();
+      if (stopAfter) setTimeout(() => fs.writeFileSync(log + '.stop', ''), stopAfter);
+      runFix(id, log, { onDone: (code) => resolve({ code, ms: Date.now() - t0, log: fs.readFileSync(log, 'utf8') }) });
+    });
+    const dns = await fix('dns');
+    console.log('fix dns:', dns);
+    assert(dns.code === 0 && /@@ND-START/.test(dns.log) && /@@ND-EXIT 0/.test(dns.log) && /DNS/i.test(dns.log), 'dns fix failed');
+    const pw = await fix('power');
+    console.log('fix power:', pw);
+    assert(pw.code === 0 && /Power plan:/.test(pw.log), 'power fix failed');
+    const sfc = await fix('sfc', 6000);
+    console.log('fix sfc (stopped after 6 s):', sfc);
+    assert(sfc.code === -1 && /Stopped\./.test(sfc.log) && sfc.ms < 15000, 'stopping a fix failed');
+    if (!/[a-z]{4}/i.test(sfc.log.replace(/@@ND-\S+|Stopped\./g, ''))) console.log('note: no sfc text before it was stopped');
+    const evs = [];
+    await new Promise((resolve) => {
+      const r = system.startFix('dns', (ev) => { evs.push(ev); if (ev.done) resolve(); }, {});
+      console.log('startFix:', r);
+      assert(r.ok && r.mode === 'direct', 'startFix failed');
+    });
+    console.log('startFix events:', JSON.stringify(evs));
+    assert(evs.some((e) => e.lines.some((l) => /DNS/i.test(l))) && evs.at(-1).code === 0, 'fix events wrong');
+    system.stopAll();
+    console.log('PC health + fixes: OK');
+  }
+
   console.log('ALL WINDOWS CHECKS PASSED');
 })().catch((e) => { console.error(e); process.exit(1); });
