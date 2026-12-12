@@ -769,18 +769,43 @@ function crumbs(p) {
 }
 const PLACE_ICON = { desktop: 'monitor', documents: 'doc', downloads: 'download', pictures: 'image', music: 'music', videos: 'video' };
 const PLACE_NAME = { desktop: 'Desktop', documents: 'Documents', downloads: 'Downloads', pictures: 'Pictures', music: 'Music', videos: 'Videos' };
-function renderFS() {
-  dockSub();
+// The path bar. When the path is too long for it, the first folders after "This PC" fold into
+// one "…" crumb (like Explorer), so the folder you're in always shows in full.
+function renderCrumbs() {
+  const box = $('fsCrumbs');
   const cr = crumbs(FS.path);
-  $('fsCrumbs').replaceChildren(...cr.map((c, i) => {
+  const kids = cr.map((c, i) => {
     const b = document.createElement('button');
     b.className = 'crumb' + (i === cr.length - 1 ? ' here' : '');
     b.textContent = c.label;
     b.title = c.p || 'This PC';
     b.onclick = () => fsGo(c.p);
     return b;
-  }));
-  $('fsCrumbs').scrollLeft = 1e6;
+  });
+  box.replaceChildren(...kids);
+  box.classList.add('measure');
+  if (kids.length > 2 && box.scrollWidth > box.clientWidth + 1) {
+    const more = document.createElement('button');
+    more.className = 'crumb more';
+    more.textContent = '…';
+    box.insertBefore(more, kids[1]);
+    let i = 1;
+    while (i < kids.length - 1 && box.scrollWidth > box.clientWidth + 1) kids[i++].remove();
+    const to = cr[i - 1].p;
+    more.title = to;
+    more.onclick = () => fsGo(to);
+  }
+  box.classList.remove('measure');
+  box.scrollLeft = 1e6;
+}
+let crumbsWidth = 0;
+new ResizeObserver(([e]) => {
+  const w = Math.round(e.contentRect.width);
+  if (w && w !== crumbsWidth) { crumbsWidth = w; renderCrumbs(); }
+}).observe(document.getElementById('fsCrumbs'));
+function renderFS() {
+  dockSub();
+  renderCrumbs();
   $('fsUp').disabled = FS.path === '' || FS.path == null;
   $('fsBack').disabled = !FS.back.length;
   const list = $('fsList');

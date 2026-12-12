@@ -163,6 +163,12 @@ const { execFileSync } = require('child_process');
     const pw = await fix('power');
     console.log('fix power:', pw);
     assert(pw.code === 0 && /Power plan:/.test(pw.log), 'power fix failed');
+    const { PS_PREFIX } = require('../src/fixes');
+    const sizes = execFileSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+      ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(PS_PREFIX + 'Format-NdSize 19695456256; Format-NdSize 45613056; Format-NdSize $null', 'utf16le').toString('base64')],
+      { encoding: 'utf8' }).replace(/^\uFEFF/, '').trim().split(/\r?\n/).map((l) => l.trim());
+    console.log('fix sizes:', sizes);
+    assert(/^18[.,]3 GB$/.test(sizes[0]) && /^43[.,]5 MB$/.test(sizes[1]) && /^0[.,]0 MB$/.test(sizes[2]), 'size format failed');
     const sfc = await fix('sfc', 6000);
     console.log('fix sfc (stopped after 6 s):', sfc);
     assert(sfc.code === -1 && /Stopped\./.test(sfc.log) && sfc.ms < 15000, 'stopping a fix failed');

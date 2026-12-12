@@ -31,9 +31,9 @@ foreach ($d in ($dirs | Select-Object -Unique)) {
     if (-not (Test-Path -LiteralPath $it.FullName)) { $freed += [int64]$size }
   }
   $total += $freed
-  Write-Output ('{0}: {1:N1} MB' -f $d, ($freed / 1MB))
+  Write-Output ('{0}: {1}' -f $d, (Format-NdSize $freed))
 }
-Write-Output ('Done. Freed {0:N1} MB.' -f ($total / 1MB))` }],
+Write-Output ('Done. Freed {0}.' -f (Format-NdSize $total))` }],
   },
   recycle: {
     admin: false,
@@ -42,7 +42,7 @@ $bin = (New-Object -ComObject Shell.Application).NameSpace(10)
 $items = @($bin.Items())
 $size = 0; foreach ($i in $items) { $size += [int64]$i.Size }
 Clear-RecycleBin -Force -ErrorAction SilentlyContinue
-Write-Output ('Done. Emptied {0} item(s), {1:N1} MB.' -f $items.Count, ($size / 1MB))` }],
+Write-Output ('Done. Emptied {0} item(s), {1}.' -f $items.Count, (Format-NdSize $size))` }],
   },
   dns: { admin: false, steps: [{ exe: () => path.join(SYS32(), 'ipconfig.exe'), args: ['/flushdns'] }] },
   explorer: {
@@ -118,7 +118,7 @@ $d = Join-Path $env:SystemRoot 'SoftwareDistribution\\Download'
 $size = (Get-ChildItem -LiteralPath $d -Recurse -Force -File -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum
 Remove-Item -Path (Join-Path $d '*') -Recurse -Force -ErrorAction SilentlyContinue
 foreach ($s in $svc) { Start-Service -Name $s -ErrorAction SilentlyContinue }
-Write-Output ('Done. Cleared {0:N0} MB of update downloads and restarted Windows Update.' -f ($size / 1MB))` }],
+Write-Output ('Done. Cleared {0} of update downloads and restarted Windows Update.' -f (Format-NdSize $size))` }],
   },
   time: {
     admin: true,
@@ -140,7 +140,8 @@ Write-Output 'Done. No threats found.'` }],
   },
 };
 
-const PS_PREFIX = "$ErrorActionPreference = 'Continue'; $ProgressPreference = 'SilentlyContinue'; [Console]::OutputEncoding = [Text.Encoding]::UTF8\n";
+const PS_PREFIX = "$ErrorActionPreference = 'Continue'; $ProgressPreference = 'SilentlyContinue'; [Console]::OutputEncoding = [Text.Encoding]::UTF8\n" +
+  "function Format-NdSize([double]$b) { if ($b -ge 1GB) { '{0:N1} GB' -f ($b / 1GB) } else { '{0:N1} MB' -f ($b / 1MB) } }\n";
 const LOG_RE = /[\\/]NovaDesk[\\/]fixes[\\/][0-9a-f]{16}\.log$/i;
 
 // Splits a stream of output into lines; text between carriage returns (no newline) is progress.
@@ -229,4 +230,4 @@ function runFix(id, log, { onDone } = {}) {
   return api;
 }
 
-module.exports = { FIXES, runFix, LOG_RE, splitter };
+module.exports = { FIXES, runFix, LOG_RE, splitter, PS_PREFIX };
