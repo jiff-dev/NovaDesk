@@ -46,7 +46,7 @@ contextBridge.exposeInMainWorld('nova', {
 
   // PC health + fixes (this PC)
   sys: {
-    specs: () => ipcRenderer.invoke('sys:specs'),
+    specs: (fresh) => ipcRenderer.invoke('sys:specs', fresh),
     live: () => ipcRenderer.invoke('sys:live'),
     startup: () => ipcRenderer.invoke('sys:startup'),
     startupSet: (scope, name, on) => ipcRenderer.invoke('sys:startupSet', scope, name, on),
@@ -56,6 +56,19 @@ contextBridge.exposeInMainWorld('nova', {
     idle: () => ipcRenderer.send('sys:idle'),
     onFix: (cb) => ipcRenderer.on('sys:fix', (_e, ev) => cb(ev)),
   },
+  // remote file browser (this PC)
+  fs: {
+    list: (dir) => ipcRenderer.invoke('fs:list', dir),
+    mkdir: (dir, name) => ipcRenderer.invoke('fs:mkdir', dir, name),
+    rename: (dir, name, to) => ipcRenderer.invoke('fs:rename', dir, name, to),
+    trash: (dir, names) => ipcRenderer.invoke('fs:trash', dir, names),
+    open: (dir, name) => ipcRenderer.invoke('fs:open', dir, name),
+    paths: (dir, names) => ipcRenderer.invoke('fs:paths', dir, names),
+    downloads: () => ipcRenderer.invoke('fs:downloads'),
+  },
+  draw: (m) => ipcRenderer.send('draw:stroke', m),
+  drawEnd: () => ipcRenderer.send('draw:end'),
+  saveReport: (name, text) => ipcRenderer.invoke('report:save', name, text),
 
   // files
   pathForFile: (file) => { try { return webUtils.getPathForFile(file) || ''; } catch { return ''; } },
@@ -64,7 +77,7 @@ contextBridge.exposeInMainWorld('nova', {
     openRead: (p) => ipcRenderer.invoke('files:openRead', p),
     read: (id, n) => ipcRenderer.invoke('files:read', id, n),
     closeRead: (id) => ipcRenderer.invoke('files:closeRead', id),
-    beginBatch: (purpose) => ipcRenderer.invoke('files:beginBatch', purpose),
+    beginBatch: (purpose, dest) => ipcRenderer.invoke('files:beginBatch', purpose, dest),
     mkdir: (b, rel) => ipcRenderer.invoke('files:mkdir', b, rel),
     openWrite: (b, rel) => ipcRenderer.invoke('files:openWrite', b, rel),
     write: (id, buf) => ipcRenderer.invoke('files:write', id, buf),

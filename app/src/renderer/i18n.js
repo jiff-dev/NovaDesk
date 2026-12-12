@@ -418,8 +418,9 @@
   }
 
   // Never translate names people typed, chat messages, IDs or the stats line.
-  const SKIP = '.chat-log, #tbName, .card-title, #askName, #hostPeerName, #deskName, #myId, #tbId, .stats, .online-item, #renameInput, .tab-label, #sessionTabText b, script, style';
-  const skip = (el) => !el || !!el.closest(SKIP);
+  // .no-tr: file names, app names, command output, specs; .tr-ok inside one is translated after all.
+  const SKIP = '.chat-log, #tbName, .card-title, #askName, #hostPeerName, #deskName, #myId, #tbId, .stats, .online-item, #renameInput, .tab-label, #sessionTabText b, .no-tr, #hostRingName, .card-notes, script, style';
+  const skip = (el) => !el || (!!el.closest(SKIP) && !el.closest('.tr-ok'));
   const ATTRS = ['title', 'placeholder'];
 
   function fixText(node) {

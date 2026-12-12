@@ -2,9 +2,12 @@
 //
 // Sending:   expand(paths) -> list of files/folders, then openRead/read/closeRead per file.
 // Receiving: beginBatch(purpose, topNames) -> openWrite/write/closeWrite per file -> endBatch.
-//   purpose 'drop'  -> saved on the Desktop (drag & drop)
-//   purpose 'paste' -> temp folder, then put on the clipboard so Ctrl+V pastes them
-//   purpose 'clip'  -> temp folder, then put on the clipboard (copied on the other PC)
+//   purpose 'drop'     -> saved on the Desktop (drag & drop)
+//   purpose 'paste'    -> temp folder, then put on the clipboard so Ctrl+V pastes them
+//   purpose 'clip'     -> temp folder, then put on the clipboard (copied on the other PC)
+//   purpose 'upload'   -> a folder picked in the remote file browser
+//   purpose 'download' -> Downloads (files pulled from the other PC's file browser)
+// Browsing (the PC being helped): listDir / drives / makeFolder / renameItem.
 
 const fs = require('fs');
 const fsp = fs.promises;
@@ -74,9 +77,10 @@ function uniqueName(dir, name) {
   }
   return `${base}-${Date.now()}${ext}`;
 }
-function beginBatch(purpose, desktopDir) {
+function beginBatch(purpose, desktopDir, dest) {
   const id = newId();
-  const dir = purpose === 'drop' ? desktopDir : path.join(os.tmpdir(), 'NovaDesk', id);
+  const dir = purpose === 'drop' ? desktopDir : purpose === 'upload' || purpose === 'download' ? dest : path.join(os.tmpdir(), 'NovaDesk', id);
+  if (!dir) throw new Error('no folder');
   fs.mkdirSync(dir, { recursive: true });
   batches.set(id, { id, purpose, dir, tops: new Map(), streams: new Set() });
   return id;
@@ -118,7 +122,7 @@ function endBatch(batchId) {
   batches.delete(batchId);
   if (!b) return { dir: null, items: [] };
   const items = [...b.tops.values()].map((n) => path.join(b.dir, n));
-  const temp = b.purpose !== 'drop'; // drop -> Desktop; paste/clip -> our temp folder
+  const temp = b.purpose === 'paste' || b.purpose === 'clip'; // our temp folder; the rest are real places
   const now = Date.now();
   for (const it of items) receivedLog.push({ path: it, t: now, temp });
   while (receivedLog.length > 5000) receivedLog.shift();
@@ -144,6 +148,73 @@ async function abortBatch(batchId) {
   for (const [id, w] of writes) {
     if (w.batch === b) { writes.delete(id); await w.fh.close().catch(() => {}); await fsp.rm(w.target, { force: true }).catch(() => {}); }
   }
+}
+
+// ---------------------------------------------------------------- browsing (remote file browser)
+const BAD_NAME = /[<>:"/\\|?*\x00-\x1f]/;
+const validName = (n) => typeof n === 'string' && n.length > 0 && n.length <= 255 && !BAD_NAME.test(n) && n !== '.' && n !== '..' && !/[. ]$/.test(n);
+function absDir(p) {
+  if (typeof p !== 'string' || !p || !path.isAbsolute(p)) return null;
+  return path.resolve(p);
+}
+// An existing folder, or null.
+function checkDir(p) {
+  const d = absDir(p);
+  try { return d && fs.statSync(d).isDirectory() ? d : null; } catch { return null; }
+}
+async function drives() {
+  if (process.platform !== 'win32') {
+    const s = await fsp.statfs('/').catch(() => null);
+    return [{ p: '/', size: s ? s.blocks * s.bsize : 0, free: s ? s.bavail * s.bsize : 0 }];
+  }
+  // A drive that doesn't answer quickly (empty DVD drive, lost network drive) is left out.
+  const one = (l) => Promise.race([
+    fsp.statfs(l + ':\\').then((s) => ({ p: l + ':\\', size: s.blocks * s.bsize, free: s.bavail * s.bsize })),
+    new Promise((r) => setTimeout(() => r(null), 1500)),
+  ]).catch(() => null);
+  return (await Promise.all([...'CDEFGHIJKLMNOPQRSTUVWXYZAB'].map(one))).filter((d) => d && d.size > 0);
+}
+// Folder contents, folders first. {n: name, d: 1 for folders, s: size, m: modified}
+async function listDir(dir, max = 20000) {
+  const d = absDir(dir);
+  if (!d) throw new Error('bad path');
+  const ents = await fsp.readdir(d, { withFileTypes: true });
+  const out = [];
+  let i = 0;
+  const work = async () => {
+    while (i < ents.length && i < max) {
+      const e = ents[i++];
+      let st = null;
+      try { st = await fsp.stat(path.join(d, e.name)); } catch {}
+      const isDir = st ? st.isDirectory() : e.isDirectory();
+      out.push({ n: e.name, d: isDir ? 1 : 0, s: isDir || !st ? 0 : st.size, m: st ? Math.round(st.mtimeMs) : 0 });
+    }
+  };
+  await Promise.all(Array.from({ length: 24 }, work));
+  out.sort((a, b) => b.d - a.d || a.n.localeCompare(b.n, undefined, { numeric: true, sensitivity: 'base' }));
+  const up = path.dirname(d);
+  return { path: d, parent: up === d ? '' : up, items: out, more: ents.length > max };
+}
+async function makeFolder(dir, name) {
+  const d = checkDir(dir);
+  if (!d || !validName(name)) throw new Error('bad name');
+  const p = path.join(d, name);
+  await fsp.mkdir(p);
+  return p;
+}
+async function renameItem(dir, name, to) {
+  const d = checkDir(dir);
+  if (!d || !validName(name) || !validName(to)) throw new Error('bad name');
+  const a = path.join(d, name), b = path.join(d, to);
+  if (a.toLowerCase() !== b.toLowerCase() && fs.existsSync(b)) throw new Error('exists');
+  await fsp.rename(a, b);
+  return b;
+}
+// Full paths of `names` inside `dir` (for delete / open / download), only plain names.
+function itemPaths(dir, names) {
+  const d = checkDir(dir);
+  if (!d || !Array.isArray(names)) return [];
+  return names.filter(validName).slice(0, 500).map((n) => path.join(d, n));
 }
 
 // ---------------------------------------------------------------- file clipboard (Windows)
@@ -210,5 +281,6 @@ module.exports = {
   beginBatch, makeDir, openWrite, write, closeWrite, endBatch, abortBatch,
   getClipboardFiles, setClipboardFiles, clipboardFileSignature,
   wipeReceived, clearReceivedLog,
+  checkDir, drives, listDir, makeFolder, renameItem, itemPaths, validName,
   lastError: () => lastError,
 };

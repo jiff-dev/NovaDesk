@@ -23,6 +23,16 @@ function ps(script, { env = {}, timeout = 30000 } = {}) {
   });
 }
 const json = (s, fallback) => { try { return JSON.parse(s); } catch { return fallback; } };
+// PowerShell turns "no value" into {} in JSON: make those null again.
+function clean(v) {
+  if (Array.isArray(v)) return v.map(clean);
+  if (v && typeof v === 'object') {
+    const keys = Object.keys(v);
+    if (!keys.length) return null;
+    for (const k of keys) v[k] = clean(v[k]);
+  }
+  return v;
+}
 const arr = (v) => (v == null ? [] : Array.isArray(v) ? v : [v]);
 
 // ---------------------------------------------------------------- specs (once per session)
@@ -67,16 +77,20 @@ async function linuxDisks() {
   return new Promise((resolve) => execFile('df', ['-kP', '-x', 'tmpfs', '-x', 'devtmpfs', '-x', 'overlay', '-x', 'squashfs'], { timeout: 4000 }, (err, out) => {
     if (err) return resolve([]);
     resolve(String(out).split('\n').slice(1).map((l) => l.trim().split(/\s+/)).filter((c) => c.length >= 6 && c[5].startsWith('/'))
-      .map((c) => ({ drive: c[5], label: '', size: +c[1] * 1024, free: +c[3] * 1024, fs: '' })).slice(0, 8));
+      .map((c) => ({ drive: c[5], label: '', size: +c[1] * 1024, free: +c[3] * 1024, fs: '' }))
+      // only disks a person would recognise: the system disk, /home and mounted drives
+      .filter((d) => d.size >= 2e9 && (d.drive === '/' || /^\/(home|mnt|media|run\/media|data|srv)(\/|$)/.test(d.drive))).slice(0, 8));
   }));
 }
 
+// Hardware doesn't change during a session: kept for 10 minutes unless asked for fresh numbers
+// (free space after a cleanup).
 let specsCache = { t: 0, v: null };
-async function specs(displays = []) {
-  if (specsCache.v && Date.now() - specsCache.t < 60000) return { ...specsCache.v, displays };
+async function specs(displays = [], fresh = false) {
+  if (!fresh && specsCache.v && Date.now() - specsCache.t < 600000) return { ...specsCache.v, displays };
   let v;
   if (isWin) {
-    v = json(await ps(SPECS_PS, { timeout: 45000 }).catch(() => ''), {}) || {};
+    v = clean(json(await ps(SPECS_PS, { timeout: 45000 }).catch(() => ''), {})) || {};
     for (const k of ['ram', 'gpus', 'volumes', 'disks', 'net', 'av']) v[k] = arr(v[k]);
   } else {
     const c = os.cpus();

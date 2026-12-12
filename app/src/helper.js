@@ -82,6 +82,15 @@ const TOOLS = {
   msinfo: () => [path.join(SYS(), 'msinfo32.exe'), []],
   powershell: () => [path.join(SYS(), 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoExit']],
   cmd: () => [path.join(SYS(), 'cmd.exe'), ['/k']],
+  settings: () => [path.join(process.env.SystemRoot || 'C:\\Windows', 'explorer.exe'), ['ms-settings:']],
+  winupdate: () => [path.join(process.env.SystemRoot || 'C:\\Windows', 'explorer.exe'), ['ms-settings:windowsupdate']],
+  security: () => [path.join(process.env.SystemRoot || 'C:\\Windows', 'explorer.exe'), ['windowsdefender:']],
+  netconn: () => [path.join(SYS(), 'control.exe'), ['ncpa.cpl']],
+  firewall: () => [path.join(SYS(), 'control.exe'), ['firewall.cpl']],
+  printers: () => [path.join(SYS(), 'control.exe'), ['printers']],
+  sysprops: () => [path.join(SYS(), 'SystemPropertiesAdvanced.exe'), []],
+  taskschd: () => [path.join(SYS(), 'mmc.exe'), [path.join(SYS(), 'taskschd.msc')]],
+  lock: () => [path.join(SYS(), 'rundll32.exe'), ['user32.dll,LockWorkStation']],
 };
 function launchTool(what) {
   const t = TOOLS[what];

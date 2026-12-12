@@ -1,5 +1,5 @@
 // NovaDesk main process: window, tray, screen capture source, settings, input, files.
-const { app, BrowserWindow, WebContentsView, Menu, Tray, nativeImage, ipcMain, session, desktopCapturer, screen, clipboard, shell } = require('electron');
+const { app, BrowserWindow, WebContentsView, Menu, Tray, nativeImage, ipcMain, session, desktopCapturer, screen, clipboard, shell, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -111,6 +111,39 @@ function createWindow() {
       tray.displayBalloon({ iconType: 'info', title: 'NovaDesk is still running', content: 'You can still be reached. Right-click the tray icon to quit.' });
     }
   });
+}
+
+// ---------------------------------------------------------------- drawing overlay
+// A see-through window over the shared monitor that never takes clicks or focus. It is part of
+// the captured screen, so the technician sees the same drawing the person at this PC sees.
+let drawWin = null, drawReady = false, drawQueue = [];
+function drawOverlay(msg) {
+  if (!msg || typeof msg !== 'object') return;
+  const d = screen.getAllDisplays().find((x) => x.id === captureDisplay?.id) || screen.getPrimaryDisplay();
+  if (!drawWin || drawWin.isDestroyed()) {
+    drawReady = false;
+    drawQueue = [];
+    drawWin = new BrowserWindow({
+      ...d.bounds, show: false, frame: false, transparent: true, backgroundColor: '#00000000', resizable: false, movable: false,
+      minimizable: false, maximizable: false, fullscreenable: false, focusable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true,
+      webPreferences: { preload: path.join(__dirname, 'draw-preload.js'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false },
+    });
+    drawWin.setIgnoreMouseEvents(true);
+    drawWin.setAlwaysOnTop(true, 'screen-saver');
+    drawWin.loadFile(path.join(__dirname, 'renderer', 'draw.html'));
+    drawWin.webContents.once('did-finish-load', () => {
+      drawReady = true;
+      if (!drawWin || drawWin.isDestroyed()) return;
+      drawWin.showInactive();
+      for (const m of drawQueue.splice(0)) drawWin.webContents.send('draw', m);
+    });
+    drawWin.on('closed', () => { drawWin = null; });
+  } else {
+    const b = drawWin.getBounds();
+    if (b.x !== d.bounds.x || b.y !== d.bounds.y || b.width !== d.bounds.width || b.height !== d.bounds.height) drawWin.setBounds(d.bounds);
+  }
+  if (drawReady) drawWin.webContents.send('draw', msg);
+  else if (drawQueue.length < 500) drawQueue.push(msg);
 }
 
 // ---------------------------------------------------------------- session tabs
@@ -271,7 +304,7 @@ app.whenReady().then(() => {
   ipcMain.handle('displays:list', () => displayList());
   // ---- PC health + one-click fixes (this PC, for the technician connected to it)
   const asHelper = (op) => input.helperOp(op);
-  ipcMain.handle('sys:specs', () => system.specs(displayList().map((d) => ({ width: d.width, height: d.height, primary: d.primary }))));
+  ipcMain.handle('sys:specs', (_e, fresh) => system.specs(displayList().map((d) => ({ width: d.width, height: d.height, primary: d.primary })), !!fresh));
   ipcMain.handle('sys:live', () => system.live());
   ipcMain.handle('sys:startup', () => system.startupList());
   ipcMain.handle('sys:startupSet', (_e, scope, name, on) => system.startupSet(String(scope), String(name), !!on, asHelper));
@@ -280,6 +313,9 @@ app.whenReady().then(() => {
     { helperOp: asHelper, exePath: process.execPath, exeArgs: app.isPackaged ? [] : [app.getAppPath()] }));
   ipcMain.handle('sys:fixStop', (_e, run) => system.stopFix(String(run)));
   ipcMain.on('sys:idle', () => system.stopShell());
+  // ---- drawing on this screen: the technician circles things; strokes fade by themselves
+  ipcMain.on('draw:stroke', (_e, m) => drawOverlay(m));
+  ipcMain.on('draw:end', () => { if (drawWin && !drawWin.isDestroyed()) drawWin.destroy(); drawWin = null; });
   const displayList = () =>
     screen.getAllDisplays().map((d, i) => ({
       id: d.id,
@@ -401,7 +437,53 @@ app.whenReady().then(() => {
   ipcMain.handle('files:openRead', (_e, p) => files.openRead(p));
   ipcMain.handle('files:read', (_e, id, n) => files.read(id, Math.min(Number(n) || 65536, 1 << 20)));
   ipcMain.handle('files:closeRead', (_e, id) => files.closeRead(id));
-  ipcMain.handle('files:beginBatch', (_e, purpose) => files.beginBatch(purpose, app.getPath('desktop')));
+  const PLACES = { desktop: 'Desktop', documents: 'Documents', downloads: 'Downloads', pictures: 'Pictures', music: 'Music', videos: 'Videos' };
+  // Linux without XDG folders reports the home folder for Documents, Downloads...: use ~/Documents etc.
+  const placePath = (k) => {
+    const p = app.getPath(k);
+    return p === os.homedir() ? path.join(p, PLACES[k] || '') : p;
+  };
+  ipcMain.handle('files:beginBatch', (_e, purpose, dest) => {
+    if (purpose === 'upload') {
+      const dir = files.checkDir(dest);
+      if (!dir) throw new Error('That folder is gone');
+      return files.beginBatch('upload', null, dir);
+    }
+    if (purpose === 'download') return files.beginBatch('download', null, placePath('downloads'));
+    return files.beginBatch(purpose, app.getPath('desktop'));
+  });
+  // ---- remote file browser (this PC, for the technician connected to it)
+  ipcMain.handle('fs:list', async (_e, dir) => {
+    if (dir) return files.listDir(String(dir));
+    const places = Object.keys(PLACES).map((k) => { try { return { k, p: placePath(k) }; } catch { return null; } }).filter((x) => x && fs.existsSync(x.p));
+    return { path: '', parent: null, places, drives: await files.drives(), home: os.homedir(), sep: path.sep };
+  });
+  ipcMain.handle('fs:mkdir', (_e, dir, name) => files.makeFolder(String(dir), String(name)));
+  ipcMain.handle('fs:rename', (_e, dir, name, to) => files.renameItem(String(dir), String(name), String(to)));
+  ipcMain.handle('fs:trash', async (_e, dir, names) => {
+    let ok = 0, failed = 0;
+    for (const p of files.itemPaths(String(dir), names)) {
+      try { await shell.trashItem(p); ok++; } catch { failed++; }
+    }
+    return { ok, failed };
+  });
+  ipcMain.handle('fs:open', async (_e, dir, name) => {
+    const [p] = files.itemPaths(String(dir), [String(name)]);
+    if (!p) return { ok: false };
+    const err = await shell.openPath(p);
+    return { ok: !err, error: err || undefined };
+  });
+  ipcMain.handle('fs:paths', (_e, dir, names) => files.itemPaths(String(dir), names));
+  ipcMain.handle('fs:downloads', () => placePath('downloads'));
+  // A session report the technician wants to keep: Save as… (text file)
+  ipcMain.handle('report:save', async (e, name, text) => {
+    const owner = BrowserWindow.fromWebContents(e.sender) || win;
+    const clean = String(name || 'NovaDesk report').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 80);
+    const r = await dialog.showSaveDialog(owner, { defaultPath: path.join(app.getPath('documents'), clean + '.txt'), filters: [{ name: 'Text', extensions: ['txt'] }] });
+    if (r.canceled || !r.filePath) return { ok: false };
+    fs.writeFileSync(r.filePath, String(text || '').replace(/\r?\n/g, os.EOL), 'utf8');
+    return { ok: true, path: r.filePath };
+  });
   ipcMain.handle('files:mkdir', (_e, b, rel) => files.makeDir(b, rel));
   ipcMain.handle('files:openWrite', (_e, b, rel) => files.openWrite(b, rel));
   ipcMain.handle('files:write', (_e, id, buf) => files.write(id, buf));

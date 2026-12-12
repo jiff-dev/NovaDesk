@@ -65,12 +65,20 @@ function paintIcons(root = document) {
 function setIcon(el, name) { const i = el.querySelector('i[data-icon]'); i.dataset.icon = name; i.innerHTML = svg(name); }
 
 // ---------------------------------------------------------------- helpers
-function toast(msg, kind = '') {
+function toast(msg, kind = '', action = null) {
   const t = document.createElement('div');
   t.className = 'toast ' + kind;
   t.innerHTML = icon(kind === 'bad' ? 'alert' : 'check') + `<span>${esc(msg)}</span>`;
+  if (action) {
+    const b = document.createElement('button');
+    b.className = 'btn ghost xs';
+    b.textContent = action.label;
+    b.onclick = () => { action.run(); t.remove(); };
+    t.append(b);
+  }
   $('toasts').append(t);
-  setTimeout(() => { t.style.transition = 'opacity .3s'; t.style.opacity = '0'; setTimeout(() => t.remove(), 300); }, 3800);
+  while ($('toasts').children.length > 4) $('toasts').firstElementChild.remove();
+  setTimeout(() => { t.style.transition = 'opacity .3s'; t.style.opacity = '0'; setTimeout(() => t.remove(), 300); }, action ? 7000 : 3800);
 }
 function initials(name, id) {
   const w = String(name || '').trim().split(/[\s\-_.]+/).filter(Boolean);
@@ -304,6 +312,7 @@ async function onSignal(from, d) {
     window.nova.prepareInput();
     S = { role: 'host', peer: from, peerName: String(d.name || '').slice(0, 40), nonce: randHex(16), stage: 'auth', iceQueue: [],
       fast: Array.isArray(d.caps) && d.caps.includes('fast') && FastVideo.supported(),
+      peerCaps: Array.isArray(d.caps) ? d.caps.map(String).slice(0, 20) : [],
       perm: { input: true, clipboard: setting('clipText') } }; // always full control; copied text only if allowed in Settings
     S.timer = setTimeout(() => { if (S?.stage === 'auth') endSession(); }, 90000);
     S.resume = window.nova.takeResume(String(from).split('#')[0]);
@@ -344,6 +353,7 @@ async function onSignal(from, d) {
     if (d.kind === 'offer') {
       if (d.name) S.peerName = String(d.name).slice(0, 40);
       S.peerCaps = Array.isArray(d.caps) ? d.caps.map(String) : [];
+      S.voiceMid = typeof d.voiceMid === 'string' ? d.voiceMid : null;
       warnIfOld(S.peerName || fmtId(S.peer), d.version);
       return viewerAnswer(d.sdp);
     }
@@ -567,6 +577,11 @@ async function startHosting() {
     } catch (e) { console.warn('codec choice', e); }
   }
   for (const at of stream.getAudioTracks()) S.audioSender = pc.addTransceiver(at, { direction: 'sendonly', streams: [stream] }).sender;
+  // Voice call line (only for viewers that know it, see call.js): silent until both agree to talk
+  if (S.peerCaps.includes('voice')) {
+    S.voiceTx = pc.addTransceiver('audio', { direction: 'sendrecv', streams: [new MediaStream()] });
+    pc.ontrack = (e) => { if (e.transceiver === S?.voiceTx) playVoice(e.track); };
+  }
 
   const onInput = (e) => {
     if (!S?.perm.input) return;
@@ -583,7 +598,7 @@ async function startHosting() {
 
   await applyQuality(DEFAULT_QUALITY);
   await pc.setLocalDescription(boostSdp(await pc.createOffer()));
-  signal(peer, { kind: 'offer', sdp: pc.localDescription.toJSON(), name: cfg.alias || '', version: await window.nova.version(), caps: ['kc'] });
+  signal(peer, { kind: 'offer', sdp: pc.localDescription.toJSON(), name: cfg.alias || '', version: await window.nova.version(), caps: ['kc', ...HELP_CAPS], voiceMid: S.voiceTx?.mid || undefined });
 
   $('hostPeerName').textContent = S.peerName || 'Remote desk';
   $('hostPeerId').textContent = fmtId(peer);
@@ -595,6 +610,10 @@ async function startHosting() {
     $('hostTimer').textContent = (h ? h + ':' : '') + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
   }, 1000);
   $('hostTimer').textContent = '00:00';
+  S.activity = [];
+  hostActivity('user', `${S.peerName || fmtId(peer)} connected`);
+  $('hostRing').classList.add('hidden');
+  $('hostCall').classList.add('hidden');
   showSessionTab(`Sharing with ${S.peerName || fmtId(peer)}`);
   showView('hosting');
   window.nova.sessionActive(true);
@@ -626,7 +645,9 @@ function connectTo(idRaw, opts = {}) {
   setViewerMsg('Connecting to ' + fmtId(id) + '…');
   showSessionTab(fmtId(id));
   showView('viewer');
-  signal(id, { kind: 'hello', name: cfg.alias || '', caps: FastVideo.supported() && store.get('engine', 'fast') === 'fast' ? ['fast'] : [] });
+  $('tbAvatar').textContent = initials(known?.alias || known?.name, id);
+  $('tbAvatar').style.setProperty('--hue', String(hueOf(id)));
+  signal(id, { kind: 'hello', name: cfg.alias || '', caps: [...(FastVideo.supported() && store.get('engine', 'fast') === 'fast' ? ['fast'] : []), ...HELP_CAPS] });
 }
 function setViewerMsg(t) { $('viewerMsg').textContent = t; }
 function showPasswordPrompt() {
@@ -655,6 +676,8 @@ async function viewerAnswer(sdp) {
   renderSound();
   $('tbMonitors').classList.add('hidden');
   pc.ontrack = (e) => {
+    // the voice call line (call.js) plays on its own, never through the screen's <video>
+    if (S?.voiceMid && e.transceiver?.mid === S.voiceMid) { S.voiceTx = e.transceiver; playVoice(e.track); return; }
     // Show frames as soon as they arrive instead of buffering for smoothness.
     try { e.receiver.jitterBufferTarget = 0; } catch {}
     try { e.receiver.playoutDelayHint = 0; } catch {}
@@ -678,7 +701,7 @@ async function viewerAnswer(sdp) {
     if (e.channel.label === 'ctl') {
       S.ctl = e.channel;
       e.channel.onmessage = (m) => onCtl(m.data);
-      e.channel.onopen = () => { startClipboardSync(); if (!S.qualitySet) { S.qualitySet = true; $('quality').value = setting('defQuality'); } sendCtl({ t: 'quality', v: $('quality').value }); sendCtl({ t: 'sound', v: soundOn() }); sendCtl({ t: 'autowipe', seconds: autoWipeSeconds() }); };
+      e.channel.onopen = () => { startClipboardSync(); if (!S.qualitySet) { S.qualitySet = true; $('quality').value = setting('defQuality'); } sendCtl({ t: 'quality', v: $('quality').value }); sendCtl({ t: 'sound', v: soundOn() }); sendCtl({ t: 'autowipe', seconds: autoWipeSeconds() }); dockStart(S); };
     }
   };
   pc.addEventListener('connectionstatechange', () => {
@@ -704,6 +727,10 @@ async function viewerAnswer(sdp) {
   });
   await pc.setRemoteDescription(boostSdp(sdp));
   for (const c of S.iceQueue.splice(0)) await pc.addIceCandidate(c).catch(() => {});
+  if (S.voiceMid) {
+    S.voiceTx ||= pc.getTransceivers().find((t) => t.mid === S.voiceMid) || null;
+    if (S.voiceTx) S.voiceTx.direction = 'sendrecv'; // so a microphone can be added later without renegotiating
+  }
   await pc.setLocalDescription(boostSdp(await pc.createAnswer()));
   signal(S.peer, { kind: 'answer', sdp: pc.localDescription.toJSON() });
 }
@@ -759,7 +786,7 @@ function initViewerInput() {
   // pointerrawupdate fires as soon as the mouse moves (before the next frame), so it's the fastest.
   const moveEvent = 'onpointerrawupdate' in window ? 'pointerrawupdate' : 'pointermove';
   stage.addEventListener(moveEvent, (e) => {
-    if (!live()) return;
+    if (!live() || S.drawing) return;
     const p = videoPoint(e);
     if (!p) return;
     const now = performance.now();
@@ -768,7 +795,7 @@ function initViewerInput() {
     else if (!S.moveTimer) S.moveTimer = setTimeout(() => { S && (S.moveTimer = null, S.lastMoveAt = performance.now()); flushMove(); }, 4);
   });
   stage.addEventListener('pointerdown', (e) => {
-    if (!live()) return;
+    if (!live() || S.drawing) return;
     stage.focus();
     const p = videoPoint(e);
     if (!p || e.button > 4) return;
@@ -778,7 +805,7 @@ function initViewerInput() {
     sendInput({ t: 'md', b: e.button, ...p });
   });
   stage.addEventListener('pointerup', (e) => {
-    if (!live() || e.button > 4) return;
+    if (!live() || e.button > 4 || S.drawing) return;
     e.preventDefault();
     S.pressed.delete('b' + e.button);
     sendInput({ t: 'mu', b: e.button, ...(videoPoint(e) || {}) });
@@ -786,7 +813,7 @@ function initViewerInput() {
   stage.addEventListener('contextmenu', (e) => e.preventDefault());
   stage.addEventListener('auxclick', (e) => e.preventDefault());
   stage.addEventListener('wheel', (e) => {
-    if (!live()) return;
+    if (!live() || S.drawing) return;
     e.preventDefault();
     const k = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1;
     sendInput({ t: 'wh', dx: e.deltaX * k, dy: e.deltaY * k });
@@ -844,6 +871,9 @@ function initViewerInput() {
   const onKey = (down) => (e) => {
     if (!live()) return;
     if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+    // the help-desk panel and menus keep their own keys (Files: arrows, Enter, F2, Delete...)
+    if (document.activeElement?.closest?.('#dock, .menu, .tools-menu, .modal')) return;
+    if (drawKey(e, down)) { e.preventDefault(); return; }
     e.preventDefault();
     const k = e.key || '';
     const info = down ? (k === 'Dead' ? { deadKey: true } : { ch: [...k].length === 1 ? k : '', base: [...k].length === 1 ? k : '' }) : null;
@@ -855,6 +885,7 @@ function initViewerInput() {
   // (Win+R, Alt+Tab, Discord hotkeys...) and sends it to the remote PC.
   window.nova.onCapturedKey((code, down, repeat, info) => {
     if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+    if (S?.drawing && down && code === 'Escape') return setDrawing(false);
     handleKey(code, down, repeat, info);
   });
   const setCapture = (on) => { if (TAB) window.nova.keyboardCapture(on && live()); };
@@ -918,7 +949,7 @@ function waitForRoom(ch) {
 }
 
 // items: [{rel, size, path?} | {rel, file} | {rel, dir:true}]
-function sendFiles(purpose, items) {
+function sendFiles(purpose, items, extra = {}) {
   const sess = S;
   const ch = sess?.files;
   if (!ch || ch.readyState !== 'open') return Promise.reject(new Error('no file channel'));
@@ -928,7 +959,7 @@ function sendFiles(purpose, items) {
   const job = async () => {
     const x = showXfer('send', purpose, files.length, total);
     try {
-      ch.send(JSON.stringify({ t: 'batch', id, purpose, count: files.length, total }));
+      ch.send(JSON.stringify({ t: 'batch', id, purpose, count: files.length, total, ...extra }));
       for (const it of items) {
         if (S !== sess) throw new Error('session ended');
         if (it.dir) { ch.send(JSON.stringify({ t: 'dir', rel: it.rel })); continue; }
@@ -1000,24 +1031,43 @@ async function onFileMessage(sess, data) {
   }
   let m; try { m = JSON.parse(data); } catch { return; }
   switch (m.t) {
-    case 'batch':
-      if (!['drop', 'paste', 'clip'].includes(m.purpose)) return;
+    case 'batch': {
+      // upload: into a folder picked in the file browser (only to the PC being helped);
+      // download: only what this side asked for (pull id)
+      const allowed = ['drop', 'paste', 'clip'].includes(m.purpose) || (m.purpose === 'upload' && sess.role === 'host')
+        || (m.purpose === 'download' && sess.role === 'viewer' && !!sess.pulls?.delete(String(m.pull)));
+      if (!allowed) { sess.rx = { id: m.id, skip: true, purpose: m.purpose }; return; }
+      let batch;
+      try { batch = await fx.beginBatch(m.purpose, m.purpose === 'upload' ? String(m.dest || '') : undefined); }
+      catch { sess.rx = { id: m.id, skip: true, purpose: m.purpose }; return; }
       ndLog(`receiving ${m.purpose}: ${m.count} file(s)`);
-      sess.rx = { id: m.id, purpose: m.purpose, total: m.total, batch: await fx.beginBatch(m.purpose), writeId: null, x: showXfer('recv', m.purpose, m.count, m.total) };
+      sess.rx = { id: m.id, purpose: m.purpose, total: m.total, batch, writeId: null, x: showXfer('recv', m.purpose, m.count, m.total) };
       return;
-    case 'dir': if (rx) await fx.mkdir(rx.batch, m.rel); return;
-    case 'file': if (rx) rx.writeId = await fx.openWrite(rx.batch, m.rel); return;
+    }
+    case 'dir': if (rx && !rx.skip) await fx.mkdir(rx.batch, m.rel); return;
+    case 'file': if (rx && !rx.skip) rx.writeId = await fx.openWrite(rx.batch, m.rel); return;
     case 'eof': if (rx?.writeId) { await flushWrite(rx); await fx.closeWrite(rx.writeId); rx.writeId = null; } return;
     case 'done': {
       if (!rx || rx.id !== m.id) return;
       sess.rx = null;
+      if (rx.skip) { if (rx.purpose === 'upload') sendFileCtl(sess, { t: 'saved', id: m.id, purpose: 'upload', error: 'gone' }); return; }
       const res = await fx.endBatch(rx.batch);
       rx.x.finish();
       logTransfer({ dir: 'received', purpose: rx.purpose, count: res.items.length, bytes: rx.total || 0, peer: sess.peerName || fmtId(sess.peer), paths: res.items.slice(0, 20), names: res.items.slice(0, 3).map((p) => p.split(/[\\/]/).pop()) });
       ndLog(`received ${rx.purpose}: ${res.items.join(', ')}`);
+      const n = res.items.length, names = res.items.slice(0, 3).map((p) => p.split(/[\\/]/).pop()).join(', ') + (n > 3 ? ` +${n - 3}` : '');
       if (rx.purpose === 'drop') {
         sendFileCtl(sess, { t: 'saved', id: m.id, where: 'Desktop' });
-        toast(`Received ${res.items.length} item${res.items.length === 1 ? '' : 's'} on your Desktop`, 'ok');
+        toast(`Received ${n} item${n === 1 ? '' : 's'} on your Desktop`, 'ok');
+        hostActivity('upload', `Sent you ${names} (on your Desktop)`);
+      } else if (rx.purpose === 'upload') {
+        sendFileCtl(sess, { t: 'saved', id: m.id, purpose: 'upload', where: res.dir });
+        toast(`Received ${n} item${n === 1 ? '' : 's'} in ${folderName(res.dir)}`, 'ok');
+        hostActivity('upload', `Sent you ${names} (in ${folderName(res.dir)})`, '', res.dir);
+      } else if (rx.purpose === 'download') {
+        sendFileCtl(sess, { t: 'saved', id: m.id, purpose: 'download' });
+        if (sess.report) sess.report.downloaded += n;
+        toast(`Downloaded ${n} item${n === 1 ? '' : 's'} to Downloads`, 'ok', { label: 'Show', run: () => fx.show(res.items[0]) });
       } else {
         const ok = await fx.clipSet(res.items);
         const sig = await fx.clipSig();
@@ -1034,7 +1084,16 @@ async function onFileMessage(sess, data) {
     }
     case 'paste-ready': {
       ndLog(`paste-ready ${m.ok}`); const w = sess.pasteWaiters.get(m.id); if (w) { sess.pasteWaiters.delete(m.id); w(m.ok !== false); } return; }
-    case 'saved': toast('Sent to the remote Desktop', 'ok'); return;
+    case 'saved':
+      if (m.purpose === 'download') return;
+      if (m.purpose === 'upload') {
+        if (m.error) return toast('Upload failed: that folder is gone', 'bad');
+        toast(`Uploaded to ${folderName(m.where)}`, 'ok');
+        if (dockTab === 'files' && FS.path === m.where) fsGo(FS.path, false);
+        return;
+      }
+      toast('Sent to the remote Desktop', 'ok');
+      return;
     case 'clip-ready': if (m.id === sess.sentClipId) { sess.clipReady = true; ndLog('copied files are on the other clipboard'); } return;
   }
 }
@@ -1202,6 +1261,7 @@ async function sendPicked(list) {
   const paths = list.map((f) => window.nova.pathForFile(f));
   const items = paths.every(Boolean) ? await expandPaths(paths) : list.map((f) => ({ rel: f.name, size: f.size, file: f }));
   if (!items.some((f) => !f.dir)) return toast('Nothing to send', 'bad');
+  if (S.report) S.report.sent += items.filter((f) => !f.dir).length;
   sendFiles('drop', items).catch((err) => toast('Sending failed: ' + err.message, 'bad'));
 }
 
@@ -1329,7 +1389,7 @@ function addChat(text, mine) {
   if (S?.role === 'host') $('hostChatEmpty').classList.add('hidden');
   else $('chatEmpty').classList.add('hidden');
   if (!mine) {
-    if (S?.role === 'viewer' && $('chatPanel').classList.contains('hidden')) {
+    if (S?.role === 'viewer' && dockTab !== 'chat') {
       chatUnread++;
       $('chatBadge').textContent = String(chatUnread);
       $('chatBadge').classList.remove('hidden');
@@ -1347,28 +1407,20 @@ function sendChat(input) {
   input.value = '';
 }
 function toggleChat(open) {
-  const panel = $('chatPanel');
-  const show = open ?? panel.classList.contains('hidden');
-  panel.classList.toggle('hidden', !show);
-  $('tbChat').classList.toggle('on', show);
-  if (show) {
-    chatUnread = 0;
-    $('chatBadge').classList.add('hidden');
-    setTimeout(() => $('chatInput').focus(), 20);
-  } else $('stage').focus();
+  const show = open ?? dockTab !== 'chat';
+  if (show) openDock('chat', true);
+  else if (dockTab === 'chat') closeDock();
 }
 function resetChat() {
   $('chatLog').replaceChildren();
   $('hostChatLog').replaceChildren();
   $('chatEmpty').classList.remove('hidden');
   $('hostChatEmpty').classList.remove('hidden');
-  $('chatPanel').classList.add('hidden');
   $('chatBadge').classList.add('hidden');
   chatUnread = 0;
+  if (dockTab) closeDock();
 }
 function initChat() {
-  $('tbChat').onclick = () => toggleChat();
-  $('chatClose').onclick = () => toggleChat(false);
   $('chatForm').addEventListener('submit', (e) => { e.preventDefault(); sendChat($('chatInput')); });
   $('hostChatForm').addEventListener('submit', (e) => { e.preventDefault(); sendChat($('hostChatInput')); });
   $('chatInput').addEventListener('keydown', (e) => { if (e.key === 'Escape') toggleChat(false); });
@@ -1383,6 +1435,8 @@ function logHistory(entry) {
   pruneHistory();
   const list = store.get('history', []);
   list.unshift(entry);
+  // reports and activity lists are kept for the newest 40 sessions (storage is limited)
+  for (const h of list.slice(40)) { delete h.report; delete h.activity; }
   store.set('history', list.slice(0, 300));
   if (!TAB) { renderHistory(); refreshBadges(); }
 }
@@ -1422,7 +1476,10 @@ function renderHistory() {
     const who = esc(h.name || 'Unknown desk');
     const title = out ? `You controlled <b>${who}</b>` : `<b>${who}</b> controlled this PC`;
     const sub = `${fmtId(h.id)} · ${fmtWhen(h.start)} · ${fmtDur(h.end - h.start)}`;
-    const acts = out && /^\d{9}$/.test(h.id) ? [actionBtn('arrow', 'Connect', () => connectTo(h.id))] : [];
+    const acts = [];
+    if (h.report) acts.push(actionBtn('report', 'Report', () => showReport(h.report, `${h.name || fmtId(h.id)} · ${new Date(h.start).toLocaleDateString()}`)));
+    if (h.activity?.length) acts.push(actionBtn('activity', 'What they did', () => showReport(h.activity.slice().reverse().map((a) => `${clock(a.t)}  ${a.text}`).join('\n'), `${h.name || fmtId(h.id)} · ${new Date(h.start).toLocaleDateString()}`)));
+    if (out && /^\d{9}$/.test(h.id)) acts.push(actionBtn('arrow', 'Connect', () => connectTo(h.id)));
     return row(out ? 'arrowOut' : 'arrowIn', out ? 'blue' : 'amber', title, sub, acts);
   }));
 }
@@ -1433,7 +1490,7 @@ function renderTransfers() {
   $('xferList').replaceChildren(...list.map((x) => {
     const sent = x.dir === 'sent';
     const what = (x.names || []).map(esc).join(', ') + (x.count > (x.names || []).length ? ` +${x.count - x.names.length} more` : '');
-    const how = { drop: 'dragged', paste: 'pasted', clip: 'copied' }[x.purpose] || '';
+    const how = { drop: 'dragged', paste: 'pasted', clip: 'copied', upload: 'file browser', download: 'file browser' }[x.purpose] || '';
     const title = `${sent ? 'Sent' : 'Received'} ${x.count} file${x.count === 1 ? '' : 's'} ${sent ? 'to' : 'from'} <b>${esc(x.peer || '')}</b>`;
     const sub = `${what || '—'} · ${fmtBytes(x.bytes || 0)}${how ? ' · ' + how : ''} · ${fmtWhen(x.t)}`;
     const acts = !sent && x.paths?.length ? [actionBtn('folder', 'Show', () => fx.show(x.paths[0]))] : [];
@@ -1457,20 +1514,31 @@ function renderOnline() {
   }));
 }
 
+function closeMenus() {
+  $('moreMenu').classList.add('hidden');
+  $('tbMore').classList.remove('on');
+  $('toolsMenu').classList.add('hidden');
+  $('tbTools').classList.remove('on');
+}
+
 // ---------------------------------------------------------------- tools menu + restart (viewer)
 const TOOL_NAMES = {
   taskmgr: 'Task Manager', services: 'Services', devmgmt: 'Device Manager', diskmgmt: 'Disk Management', eventvwr: 'Event Viewer',
   regedit: 'Registry Editor', msconfig: 'System Configuration', control: 'Control Panel', appwiz: 'Programs and Features',
   powercfg: 'Power Options', resmon: 'Resource Monitor', msinfo: 'System Information', powershell: 'PowerShell', cmd: 'Command Prompt',
+  settings: 'Windows Settings', winupdate: 'Windows Update', security: 'Windows Security', netconn: 'Network Connections', firewall: 'Firewall',
+  printers: 'Printers', sysprops: 'System Properties', taskschd: 'Task Scheduler', lock: 'Lock the PC',
 };
 const TOOL_ICONS = {
   taskmgr: 'activity', services: 'services', devmgmt: 'cpu', diskmgmt: 'disk', eventvwr: 'alert', regedit: 'folder', msconfig: 'settings',
   control: 'settings', appwiz: 'files', powercfg: 'power', resmon: 'activity', msinfo: 'monitor', powershell: 'terminal', cmd: 'terminal',
+  settings: 'settings', winupdate: 'download', security: 'shield', netconn: 'network', firewall: 'shield', printers: 'printer', sysprops: 'cpu',
+  taskschd: 'clock', lock: 'lock',
 };
 function initTools() {
   const menu = $('toolsMenu');
   const grid = $('toolsGrid');
-  grid.replaceChildren(...Object.keys(TOOL_NAMES).map((k) => {
+  grid.replaceChildren(...Object.keys(TOOL_NAMES).filter((k) => k !== 'lock').map((k) => {
     const b = document.createElement('button');
     b.className = 'tool-item';
     b.innerHTML = icon(TOOL_ICONS[k]) + `<span>${esc(TOOL_NAMES[k])}</span>`;
@@ -1545,7 +1613,14 @@ function onCtl(raw) {
   } else if (m.t === 'quality' && S?.role === 'host') applyQuality(m.v);
   else if (m.t === 'monitor' && S?.role === 'host') switchMonitor(Number(m.id));
   else if (m.t === 'kf' && S?.role === 'host') S.fastVideo?.forceKey();
-  else if (m.t === 'sound' && S?.role === 'host') { if (S.audioSender?.track) S.audioSender.track.enabled = !!m.v; }
+  else if (m.t === 'sound' && S?.role === 'host') { S.soundWanted = !!m.v; if (S.audioSender?.track) S.audioSender.track.enabled = !!m.v && !S.call?.on; }
+  // 1.0 help-desk tools (dock.js) and talk / draw (call.js)
+  else if (m.t === 'q' && S?.role === 'host') onHostAsk(m);
+  else if (m.t === 're' && S?.role === 'viewer') onAnswer(m);
+  else if (m.t === 'live' && S?.role === 'viewer') onLive(m);
+  else if (m.t === 'fix-ev' && S?.role === 'viewer') onFixEvent(m);
+  else if (m.t === 'call' && S) onCallMsg(m);
+  else if (m.t === 'draw' && S?.role === 'host') onDrawMsg(m);
   else if (m.t === 'monitors' && S?.role === 'viewer') renderMonitors(m.list, m.current);
   else if (m.t === 'enc' && S?.role === 'viewer') {
     S.remoteEnc = { gpu: !!m.gpu, impl: String(m.impl || '').slice(0, 60), limit: String(m.limit || 'none').slice(0, 20), encMs: Number.isFinite(m.encMs) ? m.encMs : null };
@@ -1556,11 +1631,13 @@ function onCtl(raw) {
   else if (m.t === 'encinfo' && S?.role === 'viewer') warnCpuEncode(!!m.gpu, !!m.capped);
   // Remote-support tools and restart (host runs them; viewer gets the result)
   else if (m.t === 'tool' && S?.role === 'host') {
+    if (TOOL_NAMES[m.what]) hostActivity(TOOL_ICONS[m.what] || 'wrench', m.what === 'lock' ? 'Locked this PC' : `Opened ${TOOL_NAMES[m.what]}`);
     window.nova.runTool(String(m.what)).then((r) => sendCtl({ t: 'tool-ok', what: m.what, ...r }));
   } else if (m.t === 'tool-ok' && S?.role === 'viewer') {
     const name = TOOL_NAMES[m.what] || m.what;
     toast(m.ok ? `Opened ${name}${m.admin ? ' as admin' : ''} on ${S.peerName || 'the other PC'}` : `Couldn't open ${name}`, m.ok ? 'ok' : 'bad');
   } else if (m.t === 'power' && S?.role === 'host') {
+    hostActivity(m.action === 'restart' ? 'restart' : 'power', m.action === 'restart' ? 'Is restarting this PC' : 'Is shutting down this PC');
     window.nova.power(String(m.action), m.action === 'restart' ? String(S.peer).split('#')[0] : null).then((r) => sendCtl({ t: 'power-ok', action: m.action, ...r }));
   } else if (m.t === 'power-ok' && S?.role === 'viewer') {
     if (!m.ok) { S.expectRestart = false; toast("The other PC couldn't " + (m.action === 'restart' ? 'restart' : 'shut down'), 'bad'); }
@@ -1570,6 +1647,7 @@ function onCtl(raw) {
   else if (m.t === 'autowipe' && S) S.autoWipe = Math.min(Math.max(0, Number(m.seconds) || 0), 3600);
   // ...or to wipe them right now.
   else if (m.t === 'wipe' && S) {
+    if (S.role === 'host') hostActivity('trash', 'Deleted the files they sent to this PC');
     window.nova.files.wipe(Math.min(Number(m.seconds) || 0, 3600)).then((r) => sendCtl({ t: 'wiped', ...r }));
   } else if (m.t === 'wiped' && S?.role === 'viewer') {
     toast(r0(m.deleted) + ' deleted on the other PC' + (m.failed ? `, ${m.failed} couldn't be` : ''), m.failed ? 'bad' : 'ok');
@@ -1700,10 +1778,18 @@ function endSession(message, notifyPeer = true) {
       upsertSession(s.peer, { name: s.peerName, last: Date.now(), ...(thumb ? { thumb } : {}) });
     }
   }
+  let report = null;
+  try { if (s.role === 'viewer' && s.connected && s.report) report = reportText(s, Date.now()); } catch (e) { console.warn('report', e); }
   S = null;
+  dockEnd(s);
+  callEnd(s);
   window.nova.sessionActive(false);
   const began = s.role === 'viewer' ? s.startedAt : s.started;
-  if (began) logHistory({ dir: s.role === 'viewer' ? 'out' : 'in', id: String(s.peer || '').split('#')[0], name: s.peerName || '', start: began, end: Date.now() });
+  if (began) {
+    logHistory({ dir: s.role === 'viewer' ? 'out' : 'in', id: String(s.peer || '').split('#')[0], name: s.peerName || '', start: began, end: Date.now(),
+      ...(report ? { report } : {}),
+      ...(s.role === 'host' && s.activity?.length ? { activity: s.activity.slice(0, 80).map((a) => ({ t: a.t, text: a.text })) } : {}) });
+  }
   if (notifyPeer && s.peer) signal(s.peer, { kind: 'bye' });
   clearTimeout(s.timer); clearTimeout(s.dropTimer);
   clearInterval(s.statsTimer); clearInterval(s.clipTimer); clearInterval(s.clock); clearInterval(s.askTick); clearTimeout(s.moveTimer);
@@ -2012,8 +2098,12 @@ async function init() {
     endSession();
   };
   $('quality').onchange = (e) => { sendCtl({ t: 'quality', v: e.target.value }); $('stage').focus(); };
-  $('tbTask').onclick = () => tapCombo(['ControlLeft', 'ShiftLeft', 'Escape']);
-  $('tbWin').onclick = () => tapCombo(['MetaLeft']);
+  $('tbTask').onclick = () => { closeMenus(); tapCombo(['ControlLeft', 'ShiftLeft', 'Escape']); };
+  $('tbWin').onclick = () => { closeMenus(); tapCombo(['MetaLeft']); };
+  $('tbLock').onclick = () => { closeMenus(); if (S?.role === 'viewer') sendCtl({ t: 'tool', what: 'lock' }); };
+  $('tbMore').onclick = (e) => { e.stopPropagation(); const show = $('moreMenu').classList.contains('hidden'); closeMenus(); $('moreMenu').classList.toggle('hidden', !show); $('tbMore').classList.toggle('on', show); };
+  $('moreMenu').addEventListener('click', (e) => { if (e.target.closest('.menu-item')) closeMenus(); });
+  document.addEventListener('click', (e) => { if (!$('moreMenu').classList.contains('hidden') && !e.target.closest('#moreMenu, #tbMore')) closeMenus(); });
   $('tbFull').onclick = toggleFullscreen;
   // Actual size: show the remote screen pixel-for-pixel (sharpest text); scroll if it's bigger than the window.
   $('tbActual').onclick = () => { store.set('actualSize', !store.get('actualSize', false)); applyActualSize(); $('stage').focus(); };
@@ -2082,6 +2172,8 @@ async function init() {
   });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !TAB) queryPresence(); });
 
+  initDock();
+  initCall();
   initChat();
   initTools();
   initViewerInput();
