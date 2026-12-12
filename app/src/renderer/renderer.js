@@ -111,7 +111,7 @@ const SETTING_DEFAULTS = {
   defQuality: 'smooth', startFullscreen: false, actualSize: false, sound: true, showStats: true, netWarn: true,
   confirmEnd: false, shotFormat: 'png', chatSound: true, clipText: true, cpuDecode: false,
   askTimeout: 30, askSound: true, askFocus: true, cpuEncode: false, uploadCap: 0,
-  saveThumbs: true, keepHistory: 0,
+  saveThumbs: true, keepHistory: 0, theme: 'dark',
 };
 const setting = (k) => store.get(k, SETTING_DEFAULTS[k]);
 const ACCENTS = { blue: ['#5b8cff', '#8a63ff'], purple: ['#9a6bff', '#d05bff'], green: ['#22c58b', '#14a3a3'], orange: ['#ff8a3d', '#ff5f6d'], pink: ['#ff5fa2', '#b05bff'], teal: ['#1fc8b4', '#3f8cff'] };
@@ -127,7 +127,14 @@ function applyLook() {
   document.body.classList.toggle('compact', !!setting('compact'));
   document.body.classList.toggle('reduce-motion', !!setting('reduceMotion'));
   document.body.classList.toggle('hide-stats', !setting('showStats'));
+  const th = setting('theme');
+  const mode = th === 'light' || (th === 'system' && matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
+  document.documentElement.dataset.theme = mode;
+  // the window's own title bar buttons and background follow (main window only)
+  if (!TAB && appliedTheme !== mode) { appliedTheme = mode; window.nova.setTheme(mode); }
 }
+let appliedTheme = null;
+matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => applyLook());
 // A short, soft two-note chime (no sound files needed).
 let audioCtx = null;
 function chime(high = false) {
@@ -194,7 +201,9 @@ function sessionCard(s) {
       <div class="go"><span>${icon('arrow')} Connect</span></div></div>
     ${s.fav ? `<div class="fav-badge">${icon('star')}</div>` : ''}
     <div class="card-body">
-      <div class="card-text"><div class="card-title">${esc(title)}</div><div class="card-sub">${presence[s.id] != null ? `<span class="presence ${presence[s.id] ? 'on' : ''}" title="${presence[s.id] ? 'Online' : 'Offline'}"></span>` : ''}${fmtId(s.id)} · <span>${ago(s.last)}</span></div></div>
+      <div class="card-text"><div class="card-title">${esc(title)}</div><div class="card-sub">${presence[s.id] != null ? `<span class="presence ${presence[s.id] ? 'on' : ''}" title="${presence[s.id] ? 'Online' : 'Offline'}"></span>` : ''}${fmtId(s.id)} · <span>${ago(s.last)}</span></div>
+        ${s.specs ? `<div class="card-specs no-tr" title="${esc(s.specs)}">${esc(s.specs)}</div>` : ''}
+        ${s.notes ? `<div class="card-notes" title="${esc(s.notes.slice(0, 400))}">${icon('note')}<span>${esc(s.notes.split('\n')[0].slice(0, 120))}</span></div>` : ''}</div>
       <div class="card-actions">
         <button class="icon-btn ${s.fav ? 'on' : ''}" data-act="fav" title="${s.fav ? 'Remove from favorites' : 'Add to favorites'}">${icon('star')}</button>
         <button class="icon-btn" data-act="rename" title="Rename">${icon('edit')}</button>
@@ -219,10 +228,10 @@ function renderSessions(force) {
   if (TAB) return;
   const list = sessions();
   const q = ($('recentSearch')?.value || '').trim().toLowerCase();
-  const key = JSON.stringify([q, setting('showThumbs'), Math.floor(Date.now() / 60000), list.map((s) => [s.id, s.last, s.fav, s.alias, s.name, s.thumb?.length, presence[s.id]])]);
+  const key = JSON.stringify([q, setting('showThumbs'), Math.floor(Date.now() / 60000), list.map((s) => [s.id, s.last, s.fav, s.alias, s.name, s.thumb?.length, presence[s.id], s.specs, s.notes])]);
   if (!force && key === sessDrawn) return;
   sessDrawn = key;
-  const shown = q ? list.filter((s) => [s.alias, s.name, s.id, fmtId(s.id)].some((v) => v && String(v).toLowerCase().includes(q.replace(/\s+/g, q.match(/^\d[\d\s]*$/) ? '' : ' ')))) : list;
+  const shown = q ? list.filter((s) => [s.alias, s.name, s.id, fmtId(s.id), s.notes].some((v) => v && String(v).toLowerCase().includes(q.replace(/\s+/g, q.match(/^\d[\d\s]*$/) ? '' : ' ')))) : list;
   $('recentGrid').replaceChildren(...shown.map(sessionCard));
   $('recentNoMatch').classList.toggle('hidden', !q || shown.length > 0);
   $('recentSearchBox').classList.toggle('hidden', list.length < 2);
@@ -1450,6 +1459,46 @@ function refreshBadges() {
   const week = Date.now() - 7 * 86400e3;
   setBadge('histCountBadge', store.get('history', []).filter((h) => h.end > week).length);
   setBadge('xferCountBadge', store.get('transfers', []).filter((x) => x.t > week).length);
+  renderHome();
+}
+
+// ---------------------------------------------------------------- home: greeting and this month in numbers
+const fmtHM = (ms) => { const t = Math.round(Math.max(0, ms) / 60000), h = Math.floor(t / 60); return h ? `${h}h ${t % 60}m` : `${t}m`; };
+function renderHome() {
+  if (TAB) return;
+  const now = new Date(), hr = now.getHours();
+  $('homeGreet').textContent = hr < 5 ? 'Working late?' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
+  $('homeDate').textContent = now.toLocaleDateString(document.documentElement.lang || 'en', { weekday: 'long', day: 'numeric', month: 'long' });
+  const hist = store.get('history', []), xfers = store.get('transfers', []);
+  $('homeStart').classList.toggle('hidden', hist.length > 0);
+  $('homeStats').classList.toggle('hidden', !hist.length);
+  if (!hist.length) return;
+  const m0 = new Date(now.getFullYear(), now.getMonth(), 1).getTime(), m1 = new Date(now.getFullYear(), now.getMonth() - 1, 1).getTime();
+  const sum = (list, from, to, f) => list.reduce((a, x) => { const t = x.start ?? x.t ?? 0; return t >= from && t < to ? a + f(x) : a; }, 0);
+  const tiles = [
+    { ic: 'monitor', label: 'Sessions this month', list: hist, f: () => 1, fmt: String },
+    { ic: 'clock', label: 'Time helping', list: hist, f: (x) => (x.dir === 'out' ? (x.end || 0) - (x.start || 0) : 0), norm: (ms) => Math.round(ms / 60000), fmt: (m) => fmtHM(m * 60000) },
+    { ic: 'bolt', label: 'Fixes run', list: hist, f: (x) => x.fixes || 0, fmt: String },
+    { ic: 'files', label: 'Files moved', list: xfers, f: (x) => x.count || 0, fmt: String },
+  ];
+  $('homeStats').replaceChildren(...tiles.map((d) => {
+    const norm = d.norm || ((v) => v);
+    const cur = norm(sum(d.list, m0, Infinity, d.f)), prev = norm(sum(d.list, m1, m0, d.f)), diff = cur - prev;
+    const el = document.createElement('div');
+    el.className = 'stat';
+    el.innerHTML = `<div class="stat-top"><span class="stat-ic">${icon(d.ic)}</span><span class="stat-label"></span></div><div class="stat-val"></div><div class="stat-delta ${diff > 0 ? 'up' : diff < 0 ? 'down' : ''}"></div>`;
+    el.querySelector('.stat-label').textContent = d.label;
+    el.querySelector('.stat-val').textContent = d.fmt(cur);
+    el.querySelector('.stat-delta').textContent = !prev && !cur ? 'Nothing yet' : !diff ? 'Same as last month' : `${diff > 0 ? '+' : '−'}${d.fmt(Math.abs(diff))} vs last month`;
+    return el;
+  }));
+}
+// A message to send someone who doesn't have NovaDesk yet (in the app's language)
+function copyInvite() {
+  const t = window.i18n?.t || ((x) => x);
+  const text = [t("Hi! I'd like to help you with your PC."), t('1. Download NovaDesk (free): {0}').replace('{0}', 'https://novadesk.download'), t('2. Open it and send me the 9-digit ID it shows.'), t('3. When I connect, click Accept.')].join('\n');
+  navigator.clipboard.writeText(text);
+  toast('Invite copied: paste it in a message', 'ok');
 }
 
 function row(iconName, tone, title, sub, actions = []) {
@@ -1788,6 +1837,7 @@ function endSession(message, notifyPeer = true) {
   if (began) {
     logHistory({ dir: s.role === 'viewer' ? 'out' : 'in', id: String(s.peer || '').split('#')[0], name: s.peerName || '', start: began, end: Date.now(),
       ...(report ? { report } : {}),
+      ...(s.report?.fixes?.length ? { fixes: s.report.fixes.length } : {}),
       ...(s.role === 'host' && s.activity?.length ? { activity: s.activity.slice(0, 80).map((a) => ({ t: a.t, text: a.text })) } : {}) });
   }
   if (notifyPeer && s.peer) signal(s.peer, { kind: 'bye' });
@@ -1838,6 +1888,7 @@ function showPage(name) {
     el.classList.toggle('hidden', p !== name);
     if (p === name && was) { el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter'); }
   }
+  if (name === 'home') renderHome();
   if (name === 'history') renderHistory();
   if (name === 'transfers') renderTransfers();
   document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.page === name));
@@ -2057,7 +2108,8 @@ async function init() {
   if (cfg.id) $('myId').textContent = fmtId(cfg.id);
   renderDesk();
   renderSessions();
-  setInterval(() => { if (!$('page-home').classList.contains('hidden')) renderSessions(); }, 60000);
+  setInterval(() => { if (!$('page-home').classList.contains('hidden')) { renderSessions(); renderHome(); } }, 60000);
+  $('homeInvite').onclick = copyInvite;
 
   // sidebar
   $('copyId').onclick = () => { if (myId) { navigator.clipboard.writeText(myId); toast('ID copied', 'ok'); } };

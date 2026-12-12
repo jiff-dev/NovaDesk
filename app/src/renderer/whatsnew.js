@@ -18,11 +18,16 @@
   }).catch(() => {});
 
   function show(version, last) {
+    // Big releases (1.0) get a wide popup with the logo and the items in two columns
+    $n('newsBox').classList.toggle('big', !!ENTRY.big);
+    $n('newsEyebrow').textContent = ENTRY.big ? 'Welcome to ' + version.split('.').slice(0, 2).join('.') : "What's new";
+    $n('newsIntro').textContent = ENTRY.intro || '';
+    $n('newsIntro').classList.toggle('hidden', !ENTRY.intro);
     $n('newsTitle').textContent = ENTRY.title || 'NovaDesk just got better';
     $n('newsVer').textContent = last === '?' ? 'Updated to ' + version : 'Updated from ' + last + ' to ' + version;
     $n('newsList').replaceChildren(...NOTES.map((n, i) => {
       const li = document.createElement('li');
-      li.style.setProperty('--d', i * 70 + 'ms');
+      li.style.setProperty('--d', i * (ENTRY.big ? 45 : 70) + 'ms');
       const ic = document.createElement('div');
       ic.className = 'news-ic';
       ic.innerHTML = typeof icon === 'function' ? icon(n.icon) : '';
@@ -43,6 +48,7 @@
     dlg.onclick = (e) => { if (e.target === dlg) close(); };
     document.addEventListener('keydown', onKey);
     dlg.classList.remove('hidden');
-    $n('newsOk').focus();
+    // Enter closes it, but no focus ring on a popup that opened by itself
+    $n('newsOk').focus({ focusVisible: false });
   }
 })();

@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('nova', {
   readClipboard: () => ipcRenderer.invoke('clipboard:read'),
   writeClipboard: (text) => ipcRenderer.send('clipboard:write', text),
   attention: () => ipcRenderer.send('window:attention'),
+  setTheme: (name) => ipcRenderer.send('window:theme', name),
   // session tabs
   openTab: (peer) => ipcRenderer.send('tabs:open', peer),
   activateTab: (id) => ipcRenderer.send('tabs:activate', id),

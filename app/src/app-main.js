@@ -44,7 +44,8 @@ function loadConfig() {
   try { def = require('./defaults.json').serverUrl || def; } catch { /* no baked-in default */ }
   // Use the built-in server unless the user picked their own. Old defaults (localhost, the
   // original railway.app address) move to the current one automatically.
-  const oldDefaults = /^wss?:\/\/(localhost|127\.0\.0\.1|novadesk-production\.up\.railway\.app)(:\d+)?\/?$/;
+  // (Only the old default port on localhost: a server someone runs on another port is kept.)
+  const oldDefaults = /^wss?:\/\/((localhost|127\.0\.0\.1)(:8080)?|novadesk-production\.up\.railway\.app(:\d+)?)\/?$/;
   if (!cfg.serverUrl || oldDefaults.test(cfg.serverUrl)) cfg.serverUrl = def;
   // If the default server can't be reached, the app also tries this backup address.
   cfg.fallbackUrl = cfg.serverUrl === def ? 'wss://novadesk-production.up.railway.app' : null;
@@ -65,20 +66,26 @@ function physicalBounds(display) {
   return { x: display.bounds.x * s, y: display.bounds.y * s, width: display.bounds.width * s, height: display.bounds.height * s };
 }
 
+// Title bar colours for the dark and light themes (Windows draws the min/max/close buttons)
+const THEMES = { dark: { color: '#0d0f14', symbolColor: '#c9ced8' }, light: { color: '#eef1f6', symbolColor: '#3b4357' } };
+function savedTheme() {
+  try { return THEMES[JSON.parse(fs.readFileSync(cfgFile(), 'utf8')).theme] || THEMES.dark; } catch { return THEMES.dark; }
+}
 function createWindow() {
+  const theme = savedTheme();
   win = new BrowserWindow({
     width: 1180,
     height: 760,
     minWidth: 900,
     minHeight: 580,
-    backgroundColor: '#0d0f14',
+    backgroundColor: theme.color,
     title: 'NovaDesk',
     icon: path.join(__dirname, 'assets', 'icon.png'),
     show: false,
     autoHideMenuBar: true,
     // Our own dark title bar; Windows still draws the real min/max/close buttons on top.
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#0d0f14', symbolColor: '#c9ced8', height: 44 },
+    titleBarOverlay: { ...theme, height: 44 },
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -420,6 +427,15 @@ app.whenReady().then(() => {
     if (!id) return;
     if (on) captureTabs.add(id); else captureTabs.delete(id);
     updateKeyboardCapture();
+  });
+  ipcMain.on('window:theme', (_e, name) => {
+    const th = THEMES[name];
+    if (!th || !win) return;
+    try { win.setTitleBarOverlay({ ...th, height: 44 }); } catch { /* not on this platform */ }
+    win.setBackgroundColor(th.color);
+    let c = {};
+    try { c = JSON.parse(fs.readFileSync(cfgFile(), 'utf8')); } catch { return; }
+    if (c.theme !== name) saveConfig({ ...c, theme: name });
   });
   ipcMain.on('window:attention', () => {
     if (!win) return;

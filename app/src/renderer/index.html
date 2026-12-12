@@ -6,6 +6,7 @@
   <title>NovaDesk</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="icons.css">
+  <script src="theme.js"></script>
 </head>
 <body>
   <svg class="icon-defs" width="0" height="0" aria-hidden="true"><defs><clipPath id="icR" clipPathUnits="userSpaceOnUse"><rect x="128" y="-40" width="200" height="336"/></clipPath></defs></svg>
@@ -73,11 +74,23 @@
     <main class="content">
       <!-- Home -->
       <section id="page-home" class="page">
-        <div class="hero">
-          <div>
-            <h1>Connect to a desk</h1>
-            <p class="muted">Type the other PC's ID in the bar at the top. To let someone into this PC, give them your ID, then click Accept when they connect.</p>
+        <div class="home-hero">
+          <div class="home-hello">
+            <div id="homeDate" class="eyebrow no-tr"></div>
+            <h1 id="homeGreet">Hello</h1>
+            <p class="muted">Type the other PC's ID in the bar at the top to connect. To let someone into this PC, give them your ID, then click Accept when they connect.</p>
           </div>
+          <div class="invite-card">
+            <span class="invite-ic"><i data-icon="rocket"></i></span>
+            <div class="invite-text"><b>Helping someone new?</b><span class="muted tiny">Send them the download link and the steps.</span></div>
+            <button id="homeInvite" class="btn primary sm"><i data-icon="copy"></i> Copy invite</button>
+          </div>
+        </div>
+        <div id="homeStats" class="stat-row hidden"></div>
+        <div id="homeStart" class="start-steps hidden">
+          <div class="start-step"><span class="step-n">1</span><div><b>They open NovaDesk</b><span class="muted tiny">Free from novadesk.download. Nothing to set up.</span></div></div>
+          <div class="start-step"><span class="step-n">2</span><div><b>You type their ID</b><span class="muted tiny">The 9 digits on their screen, in the bar at the top.</span></div></div>
+          <div class="start-step"><span class="step-n">3</span><div><b>They click Accept</b><span class="muted tiny">You see their screen and can fix things together.</span></div></div>
         </div>
         <div class="section-head"><h2>Recent sessions</h2><span id="recentCount" class="muted tiny"></span>
           <label id="recentSearchBox" class="search hidden"><i data-icon="search"></i><input id="recentSearch" placeholder="Search name or ID" spellcheck="false" autocomplete="off"><kbd>/</kbd></label>
@@ -156,6 +169,10 @@
 
         <div class="panel" id="lookPanel">
           <h3>Look &amp; feel</h3>
+          <div class="field">
+            <label for="set_theme">Theme</label>
+            <select id="set_theme" data-set="theme"><option value="dark">Dark</option><option value="light">Light</option><option value="system">Match Windows</option></select>
+          </div>
           <div class="field">
             <label for="set_accent">Accent colour</label>
             <select id="set_accent" data-set="accent"><option value="blue">Blue</option><option value="purple">Purple</option><option value="green">Green</option><option value="teal">Teal</option><option value="orange">Orange</option><option value="pink">Pink</option></select>
@@ -560,15 +577,17 @@
 
   <!-- ===== What's new (after an update) ===== -->
   <div id="newsDlg" class="modal hidden">
-    <div class="dialog news">
+    <div id="newsBox" class="dialog news">
       <div class="news-head">
         <div class="avatar"><i data-icon="check"></i></div>
+        <img class="news-logo" src="../assets/icon.png" alt="">
         <div>
-          <div class="eyebrow">What's new</div>
+          <div id="newsEyebrow" class="eyebrow">What's new</div>
           <h2 id="newsTitle">NovaDesk just got better</h2>
           <div id="newsVer" class="muted tiny"></div>
         </div>
       </div>
+      <p id="newsIntro" class="news-intro hidden"></p>
       <ul id="newsList" class="news-list"></ul>
       <div class="actions"><button id="newsAll" class="btn ghost">All updates <i data-icon="external"></i></button><button id="newsOk" class="btn primary">Got it</button></div>
     </div>

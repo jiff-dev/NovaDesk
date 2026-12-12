@@ -13,6 +13,7 @@
 
 const HELP_CAPS = ['sys', 'fs', 'voice', 'draw'];
 const peerHas = (cap) => !!S?.peerCaps?.includes(cap);
+const T = (s) => (window.i18n?.t ? window.i18n.t(s) : s);
 const gb = (n) => {
   if (!n) return '';
   const g = n / 1073741824;
@@ -412,7 +413,7 @@ function armBtn(b, label, run) {
 
 function specRows(sp) {
   const rows = [];
-  const add = (ic, label, value, sub, bar) => value && rows.push({ ic, label, value: String(value), sub: sub || '', bar });
+  const add = (ic, label, value, sub, bar, tv) => value && rows.push({ ic, label, value: String(value), sub: sub || '', bar, tv });
   const c = sp.cpu || {};
   add('cpu', 'Processor', String(c.name || '').replace(/\s+/g, ' '), [c.cores && `${c.cores} cores`, c.threads && `${c.threads} threads`, c.mhz && `${(c.mhz / 1000).toFixed(1)} GHz`].filter(Boolean).join(' · '));
   const sticks = (sp.ram || []).filter((r) => r.size);
@@ -422,10 +423,10 @@ function specRows(sp) {
   for (const g of sp.gpus || []) add('monitor', 'Graphics', g.name, [g.vram > 0 && gb(g.vram), g.date && `driver ${g.date}`].filter(Boolean).join(' · '));
   for (const v of sp.volumes || []) {
     if (!v.size) continue;
-    add('disk', v.label ? `${v.drive} ${v.label}` : v.drive, `${gb(v.free)} free of ${gb(v.size)}`, v.fs || '', { pct: 1 - v.free / v.size, tone: v.free / v.size < 0.1 ? 'bad' : v.free / v.size < 0.2 ? 'warn' : '' });
+    add('disk', v.label ? `${v.drive} ${v.label}` : v.drive, `${gb(v.free)} free of ${gb(v.size)}`, v.fs || '', { pct: 1 - v.free / v.size, tone: v.free / v.size < 0.1 ? 'bad' : v.free / v.size < 0.2 ? 'warn' : '' }, true);
   }
   for (const d of sp.disks || []) add('disk', 'Disk', d.name, [d.media && d.media !== 'Unspecified' && d.media, d.bus, gb(d.size), d.health].filter(Boolean).join(' · '));
-  if (sp.battery) add('battery', 'Battery', `${sp.battery.percent}%${sp.battery.plugged ? ' · plugged in' : ''}`, sp.battery.health ? `holds ${sp.battery.health}% of its original charge` : '');
+  if (sp.battery) add('battery', 'Battery', `${sp.battery.percent}%${sp.battery.plugged ? ' · plugged in' : ''}`, sp.battery.health ? `holds ${sp.battery.health}% of its original charge` : '', null, true);
   for (const n of sp.net || []) {
     add('network', n.wifi ? 'Wi-Fi' : 'Network', n.wifi && n.ssid ? `${n.ssid}${n.signal ? ` · ${n.signal}% signal` : ''}` : (n.desc || n.name), [n.speed, n.ip].filter(Boolean).join(' · '));
   }
@@ -442,7 +443,7 @@ function renderSpecs(sp) {
   $('pcSpecs').replaceChildren(...rows.map((r) => {
     const el = document.createElement('div');
     el.className = 'spec';
-    el.innerHTML = `<span class="spec-ic">${icon(r.ic)}</span><div class="spec-text"><span class="spec-label">${esc(r.label)}</span><b class="spec-val no-tr"></b><span class="spec-sub muted tiny"></span>${r.bar ? `<div class="bar ${r.bar.tone}"><div></div></div>` : ''}</div>`;
+    el.innerHTML = `<span class="spec-ic">${icon(r.ic)}</span><div class="spec-text"><span class="spec-label">${esc(r.label)}</span><b class="spec-val no-tr${r.tv ? ' tr-ok' : ''}"></b><span class="spec-sub muted tiny"></span>${r.bar ? `<div class="bar ${r.bar.tone}"><div></div></div>` : ''}</div>`;
     el.querySelector('.spec-val').textContent = r.value;
     el.querySelector('.spec-sub').textContent = r.sub;
     if (r.bar) el.querySelector('.bar > div').style.width = Math.round(Math.min(1, Math.max(0, r.bar.pct)) * 100) + '%';
@@ -453,7 +454,7 @@ function specsText(sess) {
   const sp = sess.specs || {};
   const os = sp.os || {};
   const lines = [`${sp.host || sess.peerName || fmtId(sess.peer)} (${fmtId(sess.peer)})`, [[os.name, os.version].filter(Boolean).join(' '), os.build && 'build ' + os.build, os.arch].filter(Boolean).join(' · ')];
-  for (const r of specRows(sp)) lines.push(`${r.label}: ${r.value}${r.sub ? ' · ' + r.sub : ''}`);
+  for (const r of specRows(sp)) lines.push(`${T(r.label)}: ${r.tv ? T(r.value) : r.value}${r.sub ? ' · ' + T(r.sub) : ''}`);
   return lines.join('\n');
 }
 
@@ -698,7 +699,7 @@ function renderFixDone() {
     const el = document.createElement('details');
     el.className = 'fix-res ' + (ok ? 'ok' : 'bad');
     el.innerHTML = `<summary>${icon(ok ? 'check' : 'alert')}<div><b>${esc(fixTitle(r.id))}</b><span class="muted tiny no-tr"></span></div><span class="muted tiny">${fmtDur(r.ms)}</span></summary><pre class="fix-out no-tr"></pre>`;
-    el.querySelector('summary .no-tr').textContent = r.summary || (ok ? 'Done' : `Exit code ${r.code}`);
+    el.querySelector('summary .no-tr').textContent = r.summary && r.code !== 1223 ? r.summary : T(r.summary || (ok ? 'Done' : `Exit code ${r.code}`));
     el.querySelector('pre').textContent = r.lines.join('\n');
     $('fixDone').append(el);
   }
@@ -1012,25 +1013,27 @@ function reportText(sess, endT) {
   const L = [];
   const end = endT || Date.now();
   const start = sess.startedAt || sess.started || end;
-  const name = sessions().find((x) => x.id === sess.peer)?.alias || sess.peerName || 'Remote desk';
-  L.push(`NovaDesk session report`, `${name} · ${fmtId(sess.peer)}`, `${new Date(start).toLocaleString()} · ${fmtDur(end - start)}`, '');
-  if (sess.specs) { L.push('PC', specsText(sess), ''); }
+  const name = sessions().find((x) => x.id === sess.peer)?.alias || sess.peerName || T('Remote desk');
+  const lang = document.documentElement.lang || undefined;
+  L.push(T('NovaDesk session report'), `${name} · ${fmtId(sess.peer)}`, `${new Date(start).toLocaleString(lang)} · ${fmtDur(end - start)}`, '');
+  if (sess.specs) { L.push(T('PC'), specsText(sess), ''); }
   const r = sess.report;
-  if (r.health?.length) L.push('Found when connecting', ...r.health.map((x) => `- ${x}`), '');
+  if (r.health?.length) L.push(T('Found when connecting'), ...r.health.map((x) => `- ${T(x)}`), '');
   if (r.fixes.length) {
-    L.push('Fixes');
-    for (const f of r.fixes) L.push(`- ${fixTitle(f.id)}: ${f.code === 0 ? 'done' : f.code === -1 ? 'stopped' : 'did not finish'} (${fmtDur(f.ms)})${f.summary ? ' · ' + f.summary : ''}`);
+    L.push(T('Fixes'));
+    for (const f of r.fixes) L.push(`- ${T(fixTitle(f.id))}: ${T(f.code === 0 ? 'done' : f.code === -1 ? 'stopped' : 'did not finish')} (${fmtDur(f.ms)})${f.summary ? ' · ' + (f.code === 1223 ? T(f.summary) : f.summary) : ''}`);
     L.push('');
   }
-  if (r.ended.length) L.push('Apps closed', ...[...new Set(r.ended)].map((x) => `- ${x}`), '');
-  if (r.startup.length) L.push('Startup apps', ...r.startup.map((x) => `- ${x}`), '');
-  if (r.downloaded || r.uploaded || r.sent) L.push('Files', ...[r.sent && `- Sent to the Desktop: ${r.sent}`, r.uploaded && `- Uploaded: ${r.uploaded}`, r.downloaded && `- Downloaded: ${r.downloaded}`].filter(Boolean), '');
+  if (r.ended.length) L.push(T('Apps closed'), ...[...new Set(r.ended)].map((x) => `- ${x}`), '');
+  if (r.startup.length) L.push(T('Startup apps'), ...r.startup.map((x) => `- ${T(x)}`), '');
+  if (r.downloaded || r.uploaded || r.sent) L.push(T('Files'), ...[r.sent && T(`- Sent to the Desktop: ${r.sent}`), r.uploaded && T(`- Uploaded: ${r.uploaded}`), r.downloaded && T(`- Downloaded: ${r.downloaded}`)].filter(Boolean), '');
   const talk = r.calls + (sess.call?.on ? end - sess.call.on : 0);
-  if (talk) L.push(`Voice call: ${fmtDur(talk)}`, '');
+  if (talk) L.push(T(`Voice call: ${fmtDur(talk)}`), '');
   const notes = sessions().find((x) => x.id === sess.peer)?.notes;
-  if (notes) L.push('Notes', notes, '');
-  const chat = [...$('chatLog').querySelectorAll('.msg')].map((m) => `${m.classList.contains('mine') ? 'Me' : name}: ${m.querySelector('.bubble')?.textContent || ''}`);
-  if (chat.length) L.push('Chat', ...chat.slice(-100), '');
+  if (notes) L.push(T('Notes'), notes, '');
+  const me = T('Me');
+  const chat = [...$('chatLog').querySelectorAll('.msg')].map((m) => `${m.classList.contains('mine') ? me : name}: ${m.querySelector('.bubble')?.textContent || ''}`);
+  if (chat.length) L.push(T('Chat'), ...chat.slice(-100), '');
   return L.join('\n').trim().slice(0, 30000);
 }
 function showReport(text, title) {

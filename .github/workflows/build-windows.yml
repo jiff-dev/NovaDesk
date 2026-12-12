@@ -54,9 +54,9 @@ jobs:
           node node_modules/electron/install.js
           node -e "console.log('electron at', require('electron'))"
 
-      - name: End-to-end test (two apps, Fast mode, copy & paste files)
+      - name: End-to-end test (two apps, Fast mode, copy & paste files, help desk panel, call, drawing)
         continue-on-error: true
-        timeout-minutes: 5
+        timeout-minutes: 8
         run: node test/win-e2e.js
 
       - name: Build installer and portable exe

@@ -255,7 +255,8 @@ async function serveChangelog(res, json) {
     <article class="entry${i === 0 ? ' newest' : ''}">
       <div class="when"><span class="ver">v${escHtml(e.version)}</span>${i === 0 ? '<span class="new">Latest notes</span>' : ''}<time datetime="${escHtml(e.date)}">${escHtml(fmtDate(e.date))}</time></div>
       <div class="body">
-        <h2>${escHtml(e.title)}</h2>
+        <h2>${escHtml(e.title)}</h2>${e.intro ? `
+        <p class="intro">${escHtml(e.intro)}</p>` : ''}
         <ul>${(e.items || []).map((it) => `<li><span class="cl-ic">${iconSvg(it.icon) || CHANGELOG_ICONS[it.icon] || '✨'}</span><div><b>${escHtml(it.title)}</b><p>${escHtml(it.text)}</p></div></li>`).join('')}</ul>
       </div>
     </article>`).join('');
@@ -298,6 +299,7 @@ main{padding-bottom:90px}
 .new{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#a9b8ff}
 time{color:var(--muted);font-size:14px}
 h2{margin:0 0 16px;font-size:26px;letter-spacing:-.02em}
+.intro{margin:-6px 0 18px;color:var(--muted);font-size:16px;line-height:1.6}
 ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
 li{display:flex;gap:14px;padding:16px 18px;border-radius:16px;background:var(--surface);border:1px solid var(--line);transition:border-color .2s,transform .2s}
 li:hover{border-color:var(--line-2);transform:translateX(3px)}
@@ -599,8 +601,8 @@ async function announceRelease() {
     title: `NovaDesk ${version}${entry ? ': ' + entry.title : ' is out'}`,
     url: 'https://novadesk.download/changelog',
     color: 0x6a4dff,
-    description: 'Installed apps update by themselves. New here? Download it at https://novadesk.download',
-    fields: entry ? entry.items.slice(0, 10).map((i) => ({ name: String(i.title).slice(0, 256), value: String(i.text).slice(0, 1024) })) : [],
+    description: (entry?.intro ? entry.intro + '\n\n' : '') + 'Installed apps update by themselves. New here? Download it at https://novadesk.download',
+    fields: entry ? entry.items.slice(0, 12).map((i) => ({ name: String(i.title).slice(0, 256), value: String(i.text).slice(0, 1024) })) : [],
     footer: { text: 'NovaDesk Updates' },
     timestamp: rel.published_at || new Date().toISOString(),
   };

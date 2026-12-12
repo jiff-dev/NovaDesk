@@ -2,9 +2,31 @@
 // Release notes, newest first. The app's "What's new" popup shows the first entry after an update,
 // and the website's /changelog page shows all of them (the server reads this same file).
 // To add notes for the next update: put a new entry at the top. "version" is the build number the
-// next push to main gets (0.2.<GitHub Actions run number>).
+// next push to main gets: 1.0.<GitHub Actions run number - VERSION_BASE> (see build-windows.yml).
+// Optional "intro": a short paragraph shown above the items; "big": the popup opens wide, for big releases.
 (function (root) {
   const CHANGELOG = [
+    {
+      version: '1.0.0',
+      date: '2026-12-12',
+      title: 'NovaDesk 1.0',
+      big: true,
+      intro: 'The biggest update ever. NovaDesk is now a complete help desk: see what is wrong with a PC, fix it in one click, move files, talk and point things out, all without leaving the session.',
+      items: [
+        { icon: 'grid', title: 'Help desk panel', text: 'A new panel beside their screen with everything you need to help: PC, Fixes, Files and Chat. Open it from the toolbar and close it when you just want the screen.' },
+        { icon: 'pulse', title: 'PC health at a glance', text: 'Connect and see straight away what is wrong: a full disk, antivirus off, a restart needed for updates, no updates for months, a weak Wi-Fi signal or a worn-out battery. Each problem comes with its fix.' },
+        { icon: 'gauge', title: 'Live CPU, memory and apps', text: 'See which app slows the PC down and end it right there, turn startup apps off, and read the full specs: processor, graphics, memory, disks and Windows version.' },
+        { icon: 'wrench', title: '14 one-click fixes', text: 'Clean temp files, flush DNS, restart Explorer, fix printing or Windows Update, repair system files with SFC and DISM, check the disk, run a virus scan and more, with live progress.' },
+        { icon: 'folder', title: 'Browse their files', text: 'Look through the folders and drives of the other PC, download and upload files, make folders, rename and delete. No more asking them to find a file.' },
+        { icon: 'phone', title: 'Voice calls', text: 'Call the person you are helping right from the session. It rings on their side and they answer with one click. No phone, no other app.' },
+        { icon: 'pen', title: 'Draw on their screen', text: 'Circle a button or point at something: your marks show up on their screen and fade away after a few seconds.' },
+        { icon: 'eye', title: 'They see everything you do', text: 'The person you help gets a live list of what happens: files you opened, fixes you ran, apps you closed. Accept is still the only way in.' },
+        { icon: 'report', title: 'Session reports and notes', text: 'When you are done, get a summary of the session: what was found, what was fixed, files moved and call time. Saved PCs now show their specs and your notes.' },
+        { icon: 'home', title: 'A new home', text: 'Your month in numbers (sessions, time helping, fixes and files) and a ready-made invite to send to someone new.' },
+        { icon: 'sun', title: 'Light theme and a new logo', text: 'Prefer light? Settings has Dark, Light and Match Windows. And NovaDesk has a fresh new icon on your desktop, taskbar and tray.' },
+        { icon: 'bolt', title: 'Lighter on your PC', text: 'The holiday snow stops when nobody is using NovaDesk and the lights pause during sessions, so NovaDesk uses almost no CPU while it waits for a connection.' },
+      ],
+    },
     {
       version: '0.2.76',
       date: '2026-12-11',
