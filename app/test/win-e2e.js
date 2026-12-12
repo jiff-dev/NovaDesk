@@ -45,9 +45,19 @@ async function main() {
     const id = (await a.textContent('#myId')).replace(/\D/g, '');
     await b.fill('#addr', id);
     await b.press('#addr', 'Enter');
+    // The session opens in a new tab (URL has peer=<id>) or, more often, in the pre-loaded spare
+    // tab (URL "?tab=spare"), which gets the peer afterwards through tabs:assign.
+    const tabPeer = (x) => x.evaluate(() => (typeof TAB_PEER === 'undefined' ? null : TAB_PEER)).catch(() => null);
     let t;
-    for (let i = 0; i < 60 && !t; i++) { t = B.context().pages().find((x) => x.url().includes('peer=' + id)); await sleep(250); }
+    for (let i = 0; i < 60 && !t; i++) {
+      for (const x of B.context().pages()) {
+        if (x === b || !x.url().includes('tab=')) continue;
+        if (x.url().includes('peer=' + id) || (await tabPeer(x)) === id) { t = x; break; }
+      }
+      if (!t) await sleep(250);
+    }
     assert(t, 'session tab did not open');
+    console.log('session tab:', t.url().includes('peer=') ? 'new tab' : 'pre-loaded spare tab');
     t.on('console', (m) => { if (/\[files\]|error/i.test(m.text())) console.log('Viewer tab:', m.text()); });
     watch('viewer tab', t);
     // No passwords: the other PC gets an Accept / Deny popup
