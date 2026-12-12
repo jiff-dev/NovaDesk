@@ -335,14 +335,19 @@ async function onSignal(from, d) {
     if (d.kind === 'auth' && S.stage === 'auth') {
       // No passwords: the only ways in are the technician returning right after a restart they
       // started (one-time pass), or the person at this PC clicking Accept.
-      if (await S.resume) return startHosting();
+      const sess = S;
+      sess.stage = 'checking'; // a repeated 'auth' must not open the Accept popup twice
+      const resumed = await sess.resume;
+      if (S !== sess) return; // the request was cancelled meanwhile
+      if (resumed) return startHosting();
       S.stage = 'ask';
       signal(from, { kind: 'waiting' });
       return askUser();
     }
     if (d.kind === 'answer' && S.pc) {
-      await S.pc.setRemoteDescription(boostSdp(d.sdp));
-      for (const c of S.iceQueue.splice(0)) await S.pc.addIceCandidate(c).catch(() => {});
+      const sess = S;
+      await sess.pc.setRemoteDescription(boostSdp(d.sdp)).catch((e) => console.warn('answer', e));
+      for (const c of sess.iceQueue.splice(0)) await sess.pc.addIceCandidate(c).catch(() => {});
       return;
     }
   }
@@ -1045,7 +1050,9 @@ async function onFileMessage(sess, data) {
     case 'batch': {
       // upload: into a folder picked in the file browser (only to the PC being helped);
       // download: only what this side asked for (pull id)
-      const allowed = ['drop', 'paste', 'clip'].includes(m.purpose) || (m.purpose === 'upload' && sess.role === 'host')
+      // drop / paste / upload only ever go technician -> helped PC: the PC being helped can't put files
+      // on the technician's Desktop. Copied files ('clip') go both ways, into a temp folder.
+      const allowed = m.purpose === 'clip' || (['drop', 'paste', 'upload'].includes(m.purpose) && sess.role === 'host')
         || (m.purpose === 'download' && sess.role === 'viewer' && !!sess.pulls?.delete(String(m.pull)));
       if (!allowed) { sess.rx = { id: m.id, skip: true, purpose: m.purpose }; return; }
       let batch;

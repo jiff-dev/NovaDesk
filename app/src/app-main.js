@@ -213,7 +213,7 @@ function refreshSpare() {
 function openTab(peer) {
   peer = String(peer).replace(/\D/g, '');
   if (!/^\d{9}$/.test(peer)) return;
-  for (const [id, t] of tabs) if (t.peer === peer) return activateTab(id);
+  for (const [id, t] of tabs) if (t.peer === peer && !t.closing) return activateTab(id);
   const id = 't' + (++tabSeq);
   let view;
   if (spare && !spare.webContents.isLoading()) {
@@ -365,7 +365,8 @@ app.whenReady().then(() => {
     if (own) return closeTab(own, message); // the tab finished by itself
     // Closed from the tab bar: let the session say goodbye first, then close.
     const t = tabs.get(id);
-    if (!t) return;
+    if (!t || t.closing) return;
+    t.closing = true; // connecting to the same desk again right away opens a new tab, not this one
     t.view.webContents.send('tabs:end');
     setTimeout(() => closeTab(id), 1500);
   });
@@ -429,10 +430,23 @@ app.whenReady().then(() => {
     return ok;
   });
 
-  ipcMain.on('session:active', (e, on) => {
-    if (on) busySessions.add(e.sender.id); else busySessions.delete(e.sender.id);
+  const sessionGone = (id) => {
+    if (!busySessions.delete(id)) return;
     updateBoost();
     if (!busySessions.size && silentPending) setTimeout(trySilentUpdate, 30000); // give a reconnect a chance first
+  };
+  ipcMain.on('session:active', (e, on) => {
+    const id = e.sender.id;
+    if (!on) return sessionGone(id);
+    if (busySessions.has(id)) return;
+    busySessions.add(id);
+    // A tab that crashes or is closed mid-session never says it's done: without this the session
+    // boost stayed on and silent updates waited forever.
+    const wc = e.sender;
+    const gone = () => sessionGone(id);
+    wc.once('destroyed', gone);
+    wc.once('render-process-gone', gone);
+    updateBoost();
   });
   ipcMain.on('kbd:capture', (e, on) => {
     const id = tabOf(e.sender);

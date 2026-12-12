@@ -194,13 +194,36 @@ function versionedHtml(file) {
     try { return `${a}/assets/${name}?v=${fileHash(path.join(SITE, 'assets', name))}${b}`; } catch { return m; }
   });
 }
+// Files are kept in memory and only read again when they change on disk. The home page used to
+// re-read and re-hash every image it links to on each visit, which blocked the connection server.
+const staticCache = new Map(); // rel -> { stamp, data, etag }
+function siteStamp(file) {
+  const own = fs.statSync(file).mtimeMs;
+  if (!file.endsWith('.html')) return String(own);
+  // a page's links carry its assets' hashes, so the page is rebuilt when any asset or icon changes
+  let latest = 0;
+  for (const dir of [path.join(SITE, 'assets'), APP_UI]) {
+    try { for (const f of fs.readdirSync(dir)) latest = Math.max(latest, fs.statSync(path.join(dir, f)).mtimeMs); } catch {}
+  }
+  return own + ':' + latest;
+}
+function cachedFile(rel, file) {
+  const hit = staticCache.get(rel);
+  if (hit && Date.now() - hit.checked < 2000) return hit;
+  const stamp = siteStamp(file);
+  if (hit && hit.stamp === stamp) { hit.checked = Date.now(); return hit; }
+  const data = rel.endsWith('.html') ? Buffer.from(versionedHtml(file)) : fs.readFileSync(file);
+  const entry = { stamp, data, etag: '"' + crypto.createHash('sha1').update(data).digest('hex').slice(0, 16) + '"', checked: Date.now() };
+  if (staticCache.size > 200) staticCache.clear();
+  staticCache.set(rel, entry);
+  return entry;
+}
 function serveStatic(rel, res, req) {
   if (!/^[\w\-]+(\/[\w\-]+)*\.[a-z0-9]+$/i.test(rel)) return false; // no traversal, no odd names
   const file = path.join(SITE, rel);
-  let data;
-  try { data = rel.endsWith('.html') ? Buffer.from(versionedHtml(file)) : fs.readFileSync(file); } catch { return false; }
+  let data, etag;
+  try { ({ data, etag } = cachedFile(rel, file)); } catch { return false; }
   const type = TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream';
-  const etag = '"' + crypto.createHash('sha1').update(data).digest('hex').slice(0, 16) + '"';
   const headers = {
     'content-type': type,
     etag,
@@ -566,11 +589,12 @@ wss.on('connection', (ws, req) => {
       if (!target) return send(ws, { type: 'relay-failed', to, error: 'offline' });
       // A new connection request: limit how often one device can ask, and how often one can be asked.
       if (msg.data?.kind === 'hello') {
-        meta.sessions[day()] = (meta.sessions[day()] || 0) + 1;
-        saveMeta();
         if (!LIMITS.helloPerSender(ws.id.split('#')[0]) || !LIMITS.helloPerTarget(to)) {
           return send(ws, { type: 'relay-failed', to, error: 'rate-limited' });
         }
+        // counted only when it goes through, so blocked spam doesn't inflate the stats
+        meta.sessions[day()] = (meta.sessions[day()] || 0) + 1;
+        saveMeta();
       }
       send(target, { type: 'relay', from: ws.id, data: msg.data });
     }

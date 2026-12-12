@@ -318,6 +318,8 @@ function tail(log, emit, { startWithin = 0 } = {}) {
       done = true; code = 1223;
       lines.push('No one answered the Windows admin prompt on that PC.');
     }
+    // the fix's process died without saying it's done: don't watch its log forever
+    if (!done && Date.now() - t0 > 3 * 3600e3) { done = true; code = 1; lines.push('The fix stopped answering.'); }
     if (lines.length || progress != null || done) emit({ lines: lines.slice(-200), progress, done, code });
     if (done) clearInterval(timer);
   }, 300);

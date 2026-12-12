@@ -107,7 +107,10 @@ async function openWrite(batchId, rel) {
 }
 async function write(id, buf) {
   const w = writes.get(id);
-  if (w) await w.fh.write(Buffer.from(buf));
+  if (!w) return;
+  // a view on the received bytes, not a copy (they can be 1 MB per call)
+  const b = Buffer.isBuffer(buf) ? buf : ArrayBuffer.isView(buf) ? Buffer.from(buf.buffer, buf.byteOffset, buf.byteLength) : Buffer.from(buf);
+  await w.fh.write(b);
 }
 async function closeWrite(id) {
   const w = writes.get(id);
@@ -228,9 +231,12 @@ function ps(script, env = {}) {
 async function getClipboardFiles() {
   if (process.platform !== 'win32') return [];
   try {
+    // Another program (or the clipboard sync of a session) may have the clipboard open for a moment:
+    // try again for up to 2 seconds instead of failing.
     const out = await ps(
       '[Console]::OutputEncoding=[Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; ' +
-      '$l = [System.Windows.Forms.Clipboard]::GetFileDropList(); ConvertTo-Json -Compress -InputObject @($l)'
+      '$l = $null; for ($i = 0; $i -lt 20; $i++) { try { $l = [System.Windows.Forms.Clipboard]::GetFileDropList(); break } catch { Start-Sleep -Milliseconds 100 } }; ' +
+      'ConvertTo-Json -Compress -InputObject @($l)'
     );
     if (!out) return [];
     const v = JSON.parse(out);
@@ -246,7 +252,9 @@ async function setClipboardFiles(paths) {
     await ps(
       'Add-Type -AssemblyName System.Windows.Forms; $c = New-Object System.Collections.Specialized.StringCollection; ' +
       '$list = $env:NOVA_PATHS | ConvertFrom-Json; foreach ($p in $list) { [void]$c.Add([string]$p) }; ' +
-      '[System.Windows.Forms.Clipboard]::SetFileDropList($c)',
+      // SetDataObject retries by itself (20 x 100 ms) when another program holds the clipboard
+      '$d = New-Object System.Windows.Forms.DataObject; $d.SetFileDropList($c); ' +
+      '[System.Windows.Forms.Clipboard]::SetDataObject($d, $true, 20, 100)',
       { NOVA_PATHS: JSON.stringify(paths) }
     );
     return true;
