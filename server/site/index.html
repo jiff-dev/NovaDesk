@@ -3,23 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=1280">
-  <title>NovaDesk · Free Remote Desktop for Windows (AnyDesk alternative)</title>
-  <meta name="description" content="NovaDesk is a free, fast remote support and remote desktop app for Windows 10 and 11, built for PC techs and IT support. Control any PC at up to 120 fps, drag and drop files, copy and paste between PCs. No account needed.">
-  <meta property="og:title" content="NovaDesk · Remote support for PC techs">
-  <meta property="og:description" content="Free remote support for Windows, built for PC techs, tweakers and IT teams. Smooth 60–120 fps, admin tools in one click, copy and paste files. No passwords.">
+  <title>NovaDesk 1.0 · Free Remote Support for Windows (AnyDesk alternative)</title>
+  <meta name="description" content="NovaDesk is a free remote support app for Windows 10 and 11, built for PC techs and IT support. Control any PC at up to 120 fps, see its health, run one-click fixes, browse its files, talk and draw on its screen. No account, no passwords.">
+  <meta property="og:title" content="NovaDesk 1.0 · The free help desk for PC techs">
+  <meta property="og:description" content="Free remote support for Windows, built for PC techs, tweakers and IT teams. 60–120 fps, PC health at a glance, 14 one-click fixes, file browser, voice calls and drawing. No passwords.">
   <link rel="canonical" href="https://novadesk.download/">
   <meta property="og:url" content="https://novadesk.download/">
-  <meta property="og:image" content="https://novadesk.download/assets/og-card.png?v=2">
+  <meta property="og:image" content="https://novadesk.download/assets/og-card.png?v=3">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <link rel="apple-touch-icon" href="/assets/icon-512.png">
   <meta name="theme-color" content="#0d0f14">
   <meta name="robots" content="index, follow">
-  <meta name="keywords" content="remote desktop, free remote desktop, remote access, remote control PC, AnyDesk alternative, TeamViewer alternative, Windows remote desktop, NovaDesk">
+  <meta name="keywords" content="remote support, remote desktop, free remote desktop, help desk software, remote PC repair, remote access, AnyDesk alternative, TeamViewer alternative, Windows remote desktop, NovaDesk">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="NovaDesk · Remote support for PC techs">
-  <meta name="twitter:description" content="Free remote support for Windows, built for PC techs and IT teams. 60–120 fps, admin tools, copy and paste files.">
-  <meta name="twitter:image" content="https://novadesk.download/assets/og-card.png?v=2">
+  <meta name="twitter:title" content="NovaDesk 1.0 · The free help desk for PC techs">
+  <meta name="twitter:description" content="Free remote support for Windows, built for PC techs and IT teams. 60–120 fps, PC health, one-click fixes, files, voice calls.">
+  <meta name="twitter:image" content="https://novadesk.download/assets/og-card.png?v=3">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -27,11 +27,12 @@
     "name": "NovaDesk",
     "operatingSystem": "Windows 10, Windows 11",
     "applicationCategory": "UtilitiesApplication",
-    "description": "Free, fast remote support and remote desktop for Windows, built for PC techs and IT teams. Control any PC at up to 120 fps, drag and drop files, copy and paste between PCs, chat, multiple monitors.",
+    "description": "Free remote support for Windows, built for PC techs and IT teams. Control any PC at up to 120 fps, see its health, run 14 one-click fixes, browse its files, call and draw on its screen, and get a report of every session.",
+    "softwareVersion": "1.0",
     "url": "https://novadesk.download/",
     "downloadUrl": "https://novadesk.download/download",
     "image": "https://novadesk.download/assets/icon-512.png",
-    "screenshot": "https://novadesk.download/assets/app-home.png",
+    "screenshot": ["https://novadesk.download/assets/app-home.jpg", "https://novadesk.download/assets/app-pc.jpg", "https://novadesk.download/assets/app-fixes.jpg"],
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" }
   }
   </script>
@@ -50,7 +51,7 @@
     html { scroll-behavior: smooth; }
     body { min-width: 1240px; margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 Inter, "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
     a { color: inherit; text-decoration: none; }
-    img { max-width: 100%; display: block; }
+    img { max-width: 100%; height: auto; display: block; }
     ::selection { background: rgba(138, 99, 255, .45); }
     .wrap { width: 1160px; margin: 0 auto; position: relative; }
     .muted { color: var(--muted); }
@@ -105,6 +106,8 @@
 
     .hero { position: relative; padding: 78px 0 30px; text-align: center; }
     .pill { display: inline-flex; align-items: center; gap: 10px; padding: 7px 16px 7px 12px; border-radius: 99px; border: 1px solid rgba(50, 213, 131, .3); background: rgba(50, 213, 131, .07); font-size: 14px; color: #bff3d6; }
+    .pill.quiet { padding-left: 16px; }
+    .pill.quiet .live { display: none; }
     .pill b { color: #fff; font-variant-numeric: tabular-nums; }
     .live { position: relative; width: 9px; height: 9px; border-radius: 50%; background: var(--ok); }
     .live::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 2px solid var(--ok); animation: ping 1.8s cubic-bezier(0, 0, .2, 1) infinite; }
@@ -130,9 +133,9 @@
     .shot img { border-radius: 12px; }
     .shot::after { content: ""; position: absolute; inset: 6px; border-radius: 12px; pointer-events: none; background: linear-gradient(115deg, transparent 40%, rgba(255, 255, 255, .07) 50%, transparent 60%); background-size: 250% 100%; animation: glare 7s ease-in-out infinite; }
     @keyframes glare { 0%, 60% { background-position: 150% 0; } 100% { background-position: -50% 0; } }
-    .typed { position: absolute; z-index: 3; left: 25%; top: 1.6%; height: 3.4%; display: flex; align-items: center; padding-left: .4%; width: 17.4%; background: #12151d; color: #eef0f6; font: 600 14px "JetBrains Mono", Consolas, monospace; letter-spacing: .05em; border-radius: 6px; opacity: 0; transition: opacity .2s; }
+    .typed { position: absolute; z-index: 3; left: 20.9%; top: 1.8%; height: 2.9%; display: flex; align-items: center; padding-left: .2%; width: 13.9%; background: #141720; color: #eef0f6; font: 600 11px "JetBrains Mono", Consolas, monospace; letter-spacing: .05em; border-radius: 4px; opacity: 0; transition: opacity .2s, background .5s, color .5s; }
     .typed.on { opacity: 1; }
-    .typed::after { content: ""; width: 2px; height: 16px; margin-left: 2px; background: #9fb8ff; animation: blink 1s steps(1) infinite; }
+    .typed::after { content: ""; width: 1.5px; height: 12px; margin-left: 2px; background: #9fb8ff; animation: blink 1s steps(1) infinite; }
     @keyframes blink { 50% { opacity: 0; } }
     .demo-cursor { position: absolute; z-index: 5; width: 22px; height: 22px; left: 0; top: 0; pointer-events: none; transition: transform 1.1s cubic-bezier(.45, 0, .2, 1); filter: drop-shadow(0 3px 6px rgba(0, 0, 0, .6)); }
     .ripple { position: absolute; z-index: 4; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; border: 2px solid rgba(122, 162, 255, .9); pointer-events: none; animation: rip .7s ease-out forwards; }
@@ -168,7 +171,8 @@
     .eyebrow::before { content: ""; width: 18px; height: 2px; border-radius: 2px; background: var(--grad); }
     h2 { font-size: 52px; line-height: 1.06; letter-spacing: -.035em; margin: 14px 0 16px; font-weight: 850; }
     h2 em { font-style: normal; background: linear-gradient(110deg, #7aa2ff, #c07bff 50%, #7aa2ff); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: sheen 6s linear infinite; }
-    .sec-head { max-width: 680px; margin-bottom: 50px; }
+    .sec-head { max-width: 760px; margin-bottom: 50px; }
+    h2 { text-wrap: balance; }
     .sec-head p { color: var(--muted); font-size: 18px; margin: 0; }
 
     .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; perspective: 1200px; }
@@ -203,6 +207,51 @@
     .lock { fill: #10131b; stroke: #6f7cff; stroke-width: 2; }
     .lockring { fill: none; stroke: rgba(124, 110, 255, .5); stroke-width: 2; transform-origin: 50% 50%; transform-box: fill-box; animation: lockp 2.2s ease-out infinite; }
     @keyframes lockp { from { transform: scale(.7); opacity: 1; } to { transform: scale(1.8); opacity: 0; } }
+
+    .hero-pics { position: relative; }
+    .hp-light { position: absolute; inset: 0; opacity: 0; transition: opacity .5s ease; }
+    .hp-light img { width: 100%; height: 100%; }
+    .shot.light .hp-light { opacity: 1; }
+    .shot.light .typed { background: #fff; color: #1b1f2a; }
+    .shot.light .typed::after { background: #5b8cff; }
+    .chip.c4 { right: -58px; top: 8%; padding: 5px; animation: none; }
+    .theme-sw { display: flex; gap: 2px; }
+    .theme-sw button { display: flex; align-items: center; gap: 7px; padding: 7px 12px; border: 0; border-radius: 9px; background: none; color: var(--muted); font: 650 13px Inter, sans-serif; cursor: pointer; transition: background .25s, color .25s, box-shadow .25s; }
+    .theme-sw button:hover { color: var(--text); }
+    .theme-sw button.on { background: var(--grad); color: #fff; box-shadow: 0 6px 18px rgba(106, 76, 255, .45); }
+    .theme-sw svg { width: 15px; height: 15px; }
+
+    .desk-tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 18px; }
+    .dt { position: relative; display: flex; align-items: center; gap: 12px; padding: 15px 16px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; overflow: hidden; transition: border-color .25s, background .25s, transform .25s; }
+    .dt:hover { border-color: var(--line-2); transform: translateY(-2px); }
+    .dt.on { border-color: rgba(122, 140, 255, .55); background: radial-gradient(120% 140% at 0% 0%, rgba(91, 140, 255, .2), transparent 62%), var(--surface-2); box-shadow: 0 16px 40px rgba(40, 60, 160, .25); }
+    .dt svg { width: 30px; height: 30px; flex: none; transition: transform .4s cubic-bezier(.2, 1.6, .4, 1); }
+    .dt.on svg { transform: scale(1.12) rotate(-6deg); }
+    .dt b { display: block; font-size: 15px; letter-spacing: -.01em; }
+    .dt small { display: block; margin-top: 2px; color: var(--muted); font-size: 12.5px; line-height: 1.3; }
+    .dt .bar { position: absolute; left: 0; bottom: 0; width: 0; height: 3px; border-radius: 0 3px 3px 0; background: var(--grad); }
+    .dt.on .bar { animation: fillbar 7s linear forwards; animation-play-state: paused; }
+    .desk.playing .dt.on .bar { animation-play-state: running; }
+    .desk.playing:hover .dt.on .bar { animation-play-state: paused; }
+    @keyframes fillbar { to { width: 100%; } }
+    .desk-frame { position: relative; padding: 6px; border-radius: 20px; background: linear-gradient(180deg, rgba(255, 255, 255, .15), rgba(255, 255, 255, .02)); box-shadow: 0 50px 120px rgba(0, 0, 0, .6), 0 0 0 1px rgba(255, 255, 255, .05), 0 0 120px rgba(106, 76, 255, .22); }
+    .desk-pics { position: relative; aspect-ratio: 1440 / 900; border-radius: 14px; overflow: hidden; background: #0b0d14; }
+    .desk-pics picture { position: absolute; inset: 0; opacity: 0; transform: scale(1.02); transition: opacity .6s ease, transform 1s cubic-bezier(.2, .8, .2, 1); }
+    .desk-pics picture.on { opacity: 1; transform: none; }
+    .desk-pics img { width: 100%; height: 100%; }
+    .desk-note { position: absolute; z-index: 4; left: -40px; bottom: 60px; display: flex; align-items: center; gap: 11px; padding: 12px 16px 12px 12px; border-radius: 14px; background: rgba(16, 19, 27, .88); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, .1); box-shadow: 0 20px 44px rgba(0, 0, 0, .55); font-size: 14.5px; font-weight: 650; white-space: nowrap; opacity: 0; transform: translateY(16px) scale(.96); transition: opacity .35s, transform .5s cubic-bezier(.2, .8, .2, 1); pointer-events: none; }
+    .desk-note.on { opacity: 1; transform: none; transition-delay: .3s; }
+    .desk-note small { display: block; margin-top: 1px; color: var(--muted); font-size: 12px; font-weight: 500; }
+    .nd { width: 32px; height: 32px; flex: none; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 16px; font-style: normal; }
+    .nd-bad { background: rgba(255, 92, 108, .18); color: #ff8a96; font-weight: 850; }
+    .nd-ok { background: rgba(50, 213, 131, .18); color: var(--ok); }
+    .nd-blue { background: rgba(91, 140, 255, .2); }
+    .nd-pink { background: rgba(225, 92, 255, .18); }
+    .desk-cap { display: flex; align-items: center; justify-content: space-between; gap: 40px; margin-top: 26px; min-height: 56px; }
+    .desk-cap p { display: none; max-width: 800px; margin: 0; color: var(--muted); font-size: 16.5px; }
+    .desk-cap p.on { display: block; animation: up .6s ease-out; }
+    .desk-cap p b { color: var(--text); }
+    .desk-cap .btn { flex: none; }
 
     .tour { display: grid; gap: 28px; }
     .row { display: grid; grid-template-columns: 1fr 1.3fr; gap: 56px; align-items: center; padding: 36px; border-radius: 26px; background: linear-gradient(180deg, rgba(255, 255, 255, .03), rgba(255, 255, 255, .005)); border: 1px solid var(--line); }
@@ -295,6 +344,7 @@
     <div class="wrap">
       <a class="brand" href="/"><img src="/assets/icon.svg" alt="">NovaDesk</a>
       <div class="links">
+        <a href="#help">Help desk</a>
         <a href="#features">Features</a>
         <a href="#private">Private</a>
         <a href="#tour">Tour</a>
@@ -310,13 +360,13 @@
     <div class="wrap">
       <span class="pill"><span class="live"></span><span id="livePill"><b id="liveNum">–</b> desks online right now</span><span class="muted" id="verPill"></span></span>
       <h1><span id="h1a">Your PC, from</span><br><span class="rot" id="rot"><span>anywhere.</span></span></h1>
-      <p class="lead">Remote support for Windows, built for PC techs, tweakers and IT teams. Fix a client's PC at up to 120 fps, open admin tools in one click, and move files like they were local. No account, no passwords.</p>
+      <p class="lead">Remote support for Windows, built for PC techs, tweakers and IT teams. Control a PC at up to 120 fps, see what's wrong at a glance, fix it in one click and talk them through it. No account, no passwords.</p>
       <div class="cta">
         <span class="halo"><a class="btn primary big mag burst" href="/download" id="dlMain">
           <i data-ic="download" data-mono></i>
           Download for Windows
         </a></span>
-        <a class="btn ghost big mag" href="#tour">See how it works</a>
+        <a class="btn ghost big mag" href="#help">See what's new in 1.0</a>
       </div>
       <div class="cta-sub" id="dlInfo">64-bit · Windows 10 &amp; 11 · updates itself automatically</div>
       <a class="rel-badge" id="relBadge" href="/changelog" hidden><span class="rel-dot"></span><span id="relText"></span><span class="rel-arrow">What's new →</span></a>
@@ -324,51 +374,101 @@
       <div class="stage">
         <div class="tilt" id="tilt">
           <div class="shot" id="shot">
-            <picture><source srcset="/assets/app-home.webp" type="image/webp"><img src="/assets/app-home.png" alt="The NovaDesk app showing your desk ID and recent sessions" width="1180" height="760"></picture>
+            <div class="hero-pics">
+              <picture><source srcset="/assets/app-home.webp" type="image/webp"><img src="/assets/app-home.jpg" alt="The NovaDesk home: your desk ID, this month's numbers and your recent PCs" width="1440" height="900"></picture>
+              <picture class="hp-light"><source data-srcset="/assets/app-home-light.webp" type="image/webp"><img data-src="/assets/app-home-light.jpg" alt="NovaDesk in the light theme" width="1440" height="900"></picture>
+            </div>
             <div class="typed" id="typed"></div>
             <svg class="demo-cursor" id="cursor" viewBox="0 0 24 24"><path d="M4 2l15 9.5-6.6 1.2 4 7.6-3 1.6-4-7.6L4 19z" fill="#fff" stroke="#0b0d14" stroke-width="1.4" stroke-linejoin="round"/></svg>
           </div>
           <div class="chip c1"><i>⚡</i><div><span class="mono" id="chipFps">60 fps · 12 ms</span><small>GPU encoded · H.264</small></div></div>
-          <div class="chip c2"><i>✓</i><div>Jiff-PC connected<small>Accepted just now</small></div></div>
-          <div class="chip c3"><i>📄</i><div>report.pdf sent<small>dragged · 2.4 MB</small></div></div>
+          <div class="chip c2"><i>✓</i><div>Maria · Front desk connected<small>Accepted just now</small></div></div>
+          <div class="chip c3"><i>🖨️</i><div>Fix printing: done<small>6 stuck print jobs cleared</small></div></div>
+          <div class="chip c4"><div class="theme-sw" role="group" aria-label="App theme"><button class="on" type="button" data-t="dark"><i data-ic="moon" data-mono></i>Dark</button><button type="button" data-t="light"><i data-ic="sun" data-mono></i>Light</button></div></div>
         </div>
       </div>
     </div>
   </header>
 
   <div class="marquee"><div class="track" id="track1">
-    <span>60–120 fps</span><span>Drag &amp; drop files</span><span>Copy &amp; paste files</span><span>Win+R and Alt+Tab work</span><span>Admin tools in one click</span><span>Remote restart + auto reconnect</span><span>Multiple monitors</span>
+    <span>60–120 fps</span><span>PC health at a glance</span><span>14 one-click fixes</span><span>Browse their files</span><span>Voice calls</span><span>Draw on their screen</span><span>Drag &amp; drop files</span><span>Copy &amp; paste files</span><span>Admin tools in one click</span>
   </div></div>
   <div class="marquee"><div class="track rev" id="track2">
-    <span>Several PCs in tabs</span><span>Chat</span><span>Session history</span><span>No passwords</span><span>Encrypted, peer-to-peer</span><span>Auto updates</span><span>Wipe sent files</span><span>Free forever</span>
+    <span>Session reports</span><span>They see everything you do</span><span>Notes for every PC</span><span>Several PCs in tabs</span><span>Chat with quick replies</span><span>No passwords</span><span>Encrypted, peer-to-peer</span><span>Light &amp; dark theme</span><span>8 languages</span><span>Auto updates</span><span>Free forever</span>
   </div></div>
 
   <div class="wrap">
     <div class="stats">
       <div class="stat reveal"><b data-count="120">0</b><span>fps in Ultra mode</span></div>
-      <div class="stat reveal" style="--d:.08s"><b data-count="14">0</b><span>admin tools, one click</span></div>
+      <div class="stat reveal" style="--d:.08s"><b data-count="14">0</b><span>one-click fixes</span></div>
       <div class="stat reveal" style="--d:.16s"><b data-count="0">0</b><span>passwords to read out</span></div>
       <div class="stat reveal" style="--d:.24s"><b data-count="0" data-suffix=" €">0 €</b><span>no account, no ads</span></div>
     </div>
   </div>
 
+  <section id="help">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <div class="eyebrow scramble">New in 1.0</div>
+        <h2>A whole help desk, <em>right beside their screen.</em></h2>
+        <p>Open the panel from the session toolbar to see what's wrong, fix it, grab files, talk and point at things, without ever leaving the session.</p>
+      </div>
+      <div class="desk reveal" id="desk">
+        <div class="desk-tabs" role="tablist">
+          <button class="dt on" type="button" role="tab" aria-selected="true"><i data-ic="pulse"></i><span><b>PC health</b><small>What's wrong, live</small></span><span class="bar"></span></button>
+          <button class="dt" type="button" role="tab" aria-selected="false"><i data-ic="bolt"></i><span><b>One-click fixes</b><small>14 repairs, as admin</small></span><span class="bar"></span></button>
+          <button class="dt" type="button" role="tab" aria-selected="false"><i data-ic="folder"></i><span><b>Their files</b><small>Browse and move files</small></span><span class="bar"></span></button>
+          <button class="dt" type="button" role="tab" aria-selected="false"><i data-ic="phone"></i><span><b>Call &amp; draw</b><small>Talk, circle, point</small></span><span class="bar"></span></button>
+          <button class="dt" type="button" role="tab" aria-selected="false"><i data-ic="report"></i><span><b>Reports</b><small>Every session written up</small></span><span class="bar"></span></button>
+        </div>
+        <div class="desk-frame">
+          <div class="desk-pics">
+            <picture class="on"><source srcset="/assets/app-pc.webp" type="image/webp"><img src="/assets/app-pc.jpg" alt="The PC panel: problems found, live CPU and memory, hardware" width="1440" height="900" loading="lazy"></picture>
+            <picture><source srcset="/assets/app-fixes.webp" type="image/webp"><img src="/assets/app-fixes.jpg" alt="The Fixes panel: a system file check running, finished fixes and the fix list" width="1440" height="900" loading="lazy"></picture>
+            <picture><source srcset="/assets/app-files.webp" type="image/webp"><img src="/assets/app-files.jpg" alt="Browsing the Documents folder of the other PC" width="1440" height="900" loading="lazy"></picture>
+            <picture><source srcset="/assets/app-call.webp" type="image/webp"><img src="/assets/app-call.jpg" alt="On a voice call while circling a print job on their screen" width="1440" height="900" loading="lazy"></picture>
+            <picture><source srcset="/assets/app-report.webp" type="image/webp"><img src="/assets/app-report.jpg" alt="A session report with what was found, the fixes, files, the call and the chat" width="1440" height="900" loading="lazy"></picture>
+          </div>
+          <div class="desk-note on"><i class="nd nd-bad">!</i><div>C: is almost full · 8.1 GB free<small>Found the moment you connect</small></div></div>
+          <div class="desk-note"><i class="nd nd-ok">✓</i><div>Clean temp files: freed 18 GB<small>Fix printing: 6 stuck jobs cleared</small></div></div>
+          <div class="desk-note"><i class="nd nd-blue">📁</i><div>2 files downloaded · 1.4 MB<small>Invoice March.pdf, Shipping labels.docx</small></div></div>
+          <div class="desk-note"><i class="nd nd-ok">📞</i><div>On a call with Maria<small>She answered with one click</small></div></div>
+          <div class="desk-note"><i class="nd nd-pink">📝</i><div>Report saved<small>Fixes, files, call and chat in one place</small></div></div>
+        </div>
+        <div class="desk-cap">
+          <div>
+            <p class="on"><b>PC health.</b> Connect and see straight away what's wrong: a nearly full disk, a restart waiting for updates, antivirus off, a worn-out battery, each with its fix. Live CPU and memory, the apps using them, startup apps and the full specs are one click away.</p>
+            <p><b>One-click fixes.</b> Fourteen repairs a tech would otherwise type by hand: temp files, DNS, printing, Windows Update, SFC, DISM, chkdsk, a virus scan and more. They run as admin with live output, and the results stay at the top.</p>
+            <p><b>Their files.</b> Browse every folder and drive on the other PC. Download, upload, make folders, rename and delete, without asking anyone to find anything.</p>
+            <p><b>Call and draw.</b> Call the person you're helping right from the session and talk them through it. Circle a button or ping a spot, and your marks show up on their screen.</p>
+            <p><b>Reports.</b> Every session is written up for you: what you found, the fixes and how they went, the files, the call and the chat. Copy it into a ticket or save it as a file.</p>
+          </div>
+          <a class="btn ghost mag" href="/changelog">Everything new in 1.0 →</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section id="features">
     <div class="wrap">
       <div class="sec-head reveal">
         <div class="eyebrow scramble">Features</div>
-        <h2>Everything you need to <em>reach a PC.</em></h2>
-        <p>Built for techs, tweakers and support teams who fix PCs for a living: low delay, smooth video, admin tools, and files that just move.</p>
+        <h2>Everything you need to <em>fix a PC.</em></h2>
+        <p>Built for techs, tweakers and support teams who fix PCs for a living: smooth video, real tools, files that just move, and a panel that shows you what's wrong.</p>
       </div>
       <div class="grid">
+        <div class="card reveal"><span class="tag">1.0</span><div class="ico"><i data-ic="pulse"></i></div><h3>PC health at a glance</h3><p>Connect and see what's wrong right away: a full disk, a restart waiting for updates, antivirus off, a worn-out battery. Each problem comes with its fix.</p></div>
+        <div class="card reveal" style="--d:.07s"><span class="tag">1.0</span><div class="ico"><i data-ic="bolt"></i></div><h3>14 one-click fixes</h3><p>Clean temp files, flush DNS, fix printing or Windows Update, repair system files with SFC and DISM, check the disk. As admin, with live output.</p></div>
+        <div class="card reveal" style="--d:.14s"><span class="tag">1.0</span><div class="ico"><i data-ic="folder"></i></div><h3>Browse their files</h3><p>Look through the folders and drives of the other PC, download and upload, make folders, rename and delete. No more asking them to find a file.</p></div>
+        <div class="card reveal"><span class="tag">1.0</span><div class="ico"><i data-ic="phone"></i></div><h3>Voice calls</h3><p>Call the person you're helping right from the session. It rings on their side and they answer with one click. No phone, no other app.</p></div>
+        <div class="card reveal" style="--d:.07s"><span class="tag">1.0</span><div class="ico"><i data-ic="pen"></i></div><h3>Draw on their screen</h3><p>Circle a button or ping a spot: your marks show up on their screen and fade away after a few seconds.</p></div>
+        <div class="card reveal" style="--d:.14s"><span class="tag">1.0</span><div class="ico"><i data-ic="report"></i></div><h3>Reports and notes</h3><p>Every session gets a report: what you found, which fixes ran, the files and the chat. Keep notes on each PC for next time.</p></div>
         <div class="card reveal"><div class="ico"><i data-ic="activity"></i></div><h3>Smooth 60–120 fps</h3><p>GPU video encoding, no buffering and a separate fast lane for the mouse. It feels like sitting at the PC.</p></div>
-        <div class="card reveal" style="--d:.07s"><div class="ico"><i data-ic="files"></i></div><h3>Drag &amp; drop files</h3><p>Drag files or whole folders onto the remote screen and they land on that PC's Desktop.</p></div>
-        <div class="card reveal" style="--d:.14s"><div class="ico"><i data-ic="clipboard"></i></div><h3>Copy &amp; paste files</h3><p>Ctrl+C on one PC, Ctrl+V on the other. Both ways, for text and files. Right-click → Paste works too.</p></div>
-        <div class="card reveal"><span class="tag">NEW</span><div class="ico"><i data-ic="wrench"></i></div><h3>Admin tools in one click</h3><p>Task Manager, Services, Device Manager, regedit, PowerShell and more open on the other PC as admin.</p></div>
-        <div class="card reveal" style="--d:.07s"><span class="tag">NEW</span><div class="ico"><i data-ic="restart"></i></div><h3>Restart + reconnect</h3><p>Restart the other PC from the toolbar. NovaDesk comes back and reconnects you on its own.</p></div>
-        <div class="card reveal" style="--d:.14s"><div class="ico"><i data-ic="keyboard"></i></div><h3>Every shortcut works</h3><p>Win+R, Alt+Tab, the Windows key and even Discord hotkeys go to the remote PC, not yours.</p></div>
-        <div class="card reveal"><div class="ico"><i data-ic="monitor"></i></div><h3>Tabs, monitors, chat</h3><p>Control several PCs at once in tabs, switch between all their monitors, and chat while you work.</p></div>
-        <div class="card reveal" style="--d:.07s"><div class="ico"><i data-ic="mouse"></i></div><h3>They stay in charge</h3><p>Nobody gets in without clicking Accept. Moving their own mouse pauses you instantly.</p></div>
-        <div class="card reveal" style="--d:.14s"><div class="ico"><i data-ic="lock"></i></div><h3>Private by design</h3><p>Screen, sound and input go straight between the two PCs, encrypted. Sent files can be wiped after the session.</p></div>
+        <div class="card reveal" style="--d:.07s"><div class="ico"><i data-ic="wrench"></i></div><h3>Admin tools + restart</h3><p>Task Manager, Services, regedit or PowerShell open as admin on their PC. Restart it and NovaDesk reconnects you on its own.</p></div>
+        <div class="card reveal" style="--d:.14s"><div class="ico"><i data-ic="clipboard"></i></div><h3>Files that just move</h3><p>Drag files onto their screen, or Ctrl+C on one PC and Ctrl+V on the other. Both ways, for text, files and whole folders.</p></div>
+        <div class="card reveal"><div class="ico"><i data-ic="keyboard"></i></div><h3>Every shortcut works</h3><p>Win+R, Alt+Tab, the Windows key and even Discord hotkeys go to the remote PC, not yours.</p></div>
+        <div class="card reveal" style="--d:.07s"><div class="ico"><i data-ic="monitor"></i></div><h3>Tabs, monitors, chat</h3><p>Help several PCs at once in tabs, switch between all their monitors, and chat with quick replies while you work.</p></div>
+        <div class="card reveal" style="--d:.14s"><div class="ico"><i data-ic="eye"></i></div><h3>They see everything</h3><p>Nobody gets in without Accept. The person you help gets a live list of what you do, and moving their own mouse pauses you.</p></div>
       </div>
     </div>
   </section>
@@ -413,20 +513,20 @@
       </div>
       <div class="tour">
         <div class="row reveal">
-          <div><div class="num">1</div><h3>Type their ID</h3><p>Every PC gets a 9-digit ID. Type it in the bar at the top and press Connect. Your recent desks show up with a live green dot when they're online.</p></div>
-          <div class="pic"><picture><source srcset="/assets/app-home.webp" type="image/webp"><img src="/assets/app-home.png" alt="NovaDesk home with recent sessions" loading="lazy"></picture></div>
+          <div><div class="num">1</div><h3>Type their ID</h3><p>Every PC gets a 9-digit ID. Type it in the bar at the top and press Connect. Your recent PCs show up with a live green dot, their specs and your notes.</p></div>
+          <div class="pic"><picture><source srcset="/assets/app-home.webp" type="image/webp"><img src="/assets/app-home.jpg" alt="NovaDesk home with this month's numbers and recent PCs" width="1440" height="900" loading="lazy"></picture></div>
         </div>
         <div class="row reveal">
-          <div><div class="num">2</div><h3>They click Accept</h3><p>The other PC sees who's connecting. One click and you're in. No passwords to read out over the phone.</p></div>
-          <div class="pic"><picture><source srcset="/assets/app-incoming.webp" type="image/webp"><img src="/assets/app-incoming.png" alt="Incoming connection popup" loading="lazy"></picture></div>
+          <div><div class="num">2</div><h3>They click Accept</h3><p>The other PC sees who's connecting and what they'll be able to do. One click and you're in. No passwords to read out over the phone.</p></div>
+          <div class="pic"><picture><source srcset="/assets/app-incoming.webp" type="image/webp"><img src="/assets/app-incoming.jpg" alt="The incoming connection popup with Accept and Dismiss" width="1180" height="760" loading="lazy"></picture></div>
         </div>
         <div class="row reveal">
-          <div><div class="num">3</div><h3>Fix it with real tools</h3><p>Open Task Manager, Services, regedit or PowerShell as admin on their PC from the Tools menu. Restart it and get reconnected automatically.</p></div>
-          <div class="pic"><picture><source srcset="/assets/app-tools.webp" type="image/webp"><img src="/assets/app-tools.png" alt="The Tools menu" loading="lazy"></picture></div>
+          <div><div class="num">3</div><h3>They see everything you do</h3><p>While you work, the person you help sees a live list: the files you copy, the fixes you run, the apps you close. They can chat, answer your call or end the session any time.</p></div>
+          <div class="pic"><picture><source srcset="/assets/app-activity.webp" type="image/webp"><img src="/assets/app-activity.jpg" alt="The shared PC with the live list of what the technician is doing" width="1180" height="760" loading="lazy"></picture></div>
         </div>
         <div class="row reveal">
-          <div><div class="num">4</div><h3>Everything is logged</h3><p>History shows every session in and out, with time and duration. Transfers lists every file that moved.</p></div>
-          <div class="pic"><picture><source srcset="/assets/app-history.webp" type="image/webp"><img src="/assets/app-history.png" alt="Session history" loading="lazy"></picture></div>
+          <div><div class="num">4</div><h3>Every session is written up</h3><p>History keeps every session in and out with its report: what was wrong, what you fixed, the files and the chat. Copy it into an invoice or a ticket in one click.</p></div>
+          <div class="pic"><picture><source srcset="/assets/app-history.webp" type="image/webp"><img src="/assets/app-history.jpg" alt="Session history with reports" width="1440" height="900" loading="lazy"></picture></div>
         </div>
       </div>
     </div>
@@ -456,8 +556,20 @@
           <p>Yes. No account, no ads, no time limits.</p>
         </details>
         <details>
+          <summary>What do the one-click fixes do? Are they safe?</summary>
+          <p>They run the same Windows tools a tech would type by hand: cleaning temp files, flushing DNS, restarting the print or update services, SFC, DISM, chkdsk, a Defender scan and more. They run as admin through NovaDesk's helper with live output, nothing runs until you click <b>Run</b>, and the person at the PC sees every fix in their activity list. The ones that delete things or reset the network ask you to click twice.</p>
+        </details>
+        <details>
+          <summary>How do voice calls work?</summary>
+          <p>Click the phone in the session toolbar. It rings on the other PC and they answer with one click. The sound goes straight between the two PCs, encrypted, just like the screen. Either side can mute or hang up any time.</p>
+        </details>
+        <details>
+          <summary>Which languages does NovaDesk speak?</summary>
+          <p>English, Greek, German, Spanish, French, Italian, Portuguese and Turkish. It follows your Windows language, or you can pick one in <b>Settings</b>.</p>
+        </details>
+        <details>
           <summary>Can someone get into my PC without me knowing?</summary>
-          <p>No. Nobody gets in unless you click <b>Accept</b> on the popup. While a session is on, NovaDesk shows a "Sharing your screen" panel with an End session button, and moving your own mouse pauses the remote control instantly.</p>
+          <p>No. Nobody gets in unless you click <b>Accept</b> on the popup. While a session is on, NovaDesk shows a "Sharing your screen" panel with a live list of everything they do (files, fixes, apps closed) and an End session button, and moving your own mouse pauses the remote control instantly.</p>
         </details>
         <details>
           <summary>Why does the installer ask for admin rights?</summary>
@@ -642,12 +754,12 @@
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const demo = async () => {
       for (;;) {
-        at(.33, .032); await wait(1200); click(.33, .032); typed.textContent = ''; typed.classList.add('on'); await wait(300);
+        at(.272, .032); await wait(1200); click(.272, .032); typed.textContent = ''; typed.classList.add('on'); await wait(300);
         const id = String(100000000 + Math.floor(Math.random() * 899999999)).replace(/(\d{3})(?=\d)/g, '$1 ');
         for (const ch of id) { typed.textContent += ch; await wait(ch === ' ' ? 60 : 95); }
-        await wait(350); at(.462, .032); await wait(1150); click(.462, .032); await wait(700);
+        await wait(350); at(.384, .032); await wait(1150); click(.384, .032); await wait(700);
         typed.classList.remove('on');
-        for (const [px, py] of [[.28, .42], [.52, .4], [.76, .4], [.08, .13]]) { at(px, py); await wait(1250); click(px, py); await wait(500); }
+        for (const [px, py] of [[.3, .52], [.49, .52], [.68, .27], [.085, .38]]) { at(px, py); await wait(1250); click(px, py); await wait(500); }
       }
     };
     if (!calm) { at(.5, .5); demo(); }
@@ -676,11 +788,39 @@
     }), { threshold: .15 });
     document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
 
+    document.querySelectorAll('.theme-sw button').forEach((b) => b.addEventListener('click', () => {
+      const light = b.dataset.t === 'light';
+      document.querySelectorAll('.theme-sw button').forEach((x) => x.classList.toggle('on', x === b));
+      if (light) document.querySelectorAll('.hp-light [data-srcset], .hp-light [data-src]').forEach((el) => {
+        if (el.dataset.srcset) { el.srcset = el.dataset.srcset; el.removeAttribute('data-srcset'); }
+        if (el.dataset.src) { el.src = el.dataset.src; el.removeAttribute('data-src'); }
+      });
+      $('shot').classList.toggle('light', light);
+    }));
+
+    const desk = $('desk');
+    if (desk) {
+      const tabs = [...desk.querySelectorAll('.dt')], groups = [desk.querySelectorAll('.desk-pics picture'), desk.querySelectorAll('.desk-note'), desk.querySelectorAll('.desk-cap p')];
+      const show = (i) => {
+        tabs.forEach((t, k) => { t.classList.toggle('on', k === i); t.setAttribute('aria-selected', String(k === i)); });
+        groups.forEach((g) => g.forEach((el, k) => el.classList.toggle('on', k === i)));
+        const bar = tabs[i].querySelector('.bar');
+        bar.style.animation = 'none'; void bar.offsetWidth; bar.style.animation = '';
+      };
+      tabs.forEach((t, i) => {
+        t.addEventListener('click', () => show(i));
+        t.querySelector('.bar').addEventListener('animationend', () => show((i + 1) % tabs.length));
+      });
+      new IntersectionObserver((es) => es.forEach((e) => desk.classList.toggle('playing', e.isIntersecting)), { threshold: .35 }).observe(desk);
+    }
+
     for (const id of ['track1', 'track2']) { const t = $(id); t.innerHTML += t.innerHTML; }
 
     let shown = 0;
     const live = () => fetch('/api/live', { cache: 'no-store' }).then((r) => r.json()).then((d) => {
       const n = Number(d.online) || 0, from = shown, t0 = performance.now();
+      $('livePill').parentElement.classList.toggle('quiet', !n);
+      if (!n) { $('livePill').textContent = 'Free for everyone'; shown = 0; return; }
       $('livePill').innerHTML = `<b id="liveNum">${from}</b> desk${n === 1 ? '' : 's'} online right now`;
       const step = (t) => { const k = Math.min(1, (t - t0) / 900); $('liveNum').textContent = Math.round(from + (n - from) * k); if (k < 1) requestAnimationFrame(step); };
       requestAnimationFrame(step); shown = n;

@@ -266,7 +266,7 @@ async function serveChangelog(res, json) {
 <title>Changelog · NovaDesk</title>
 <meta name="description" content="Every NovaDesk update and what changed: new features, speed-ups and fixes for the free remote desktop for Windows.">
 <link rel="canonical" href="https://novadesk.download/changelog">
-<meta property="og:title" content="NovaDesk changelog"><meta property="og:description" content="Every NovaDesk update and what changed."><meta property="og:image" content="https://novadesk.download/assets/og-card.png?v=2">
+<meta property="og:title" content="NovaDesk changelog"><meta property="og:description" content="Every NovaDesk update and what changed."><meta property="og:image" content="https://novadesk.download/assets/og-card.png?v=3">
 <link rel="icon" type="image/svg+xml" href="/assets/icon.svg"><meta name="theme-color" content="#0d0f14">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
