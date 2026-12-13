@@ -7,6 +7,22 @@
 (function (root) {
   const CHANGELOG = [
     {
+      version: '1.0.10',
+      date: '2026-12-13',
+      title: 'A fresh home screen',
+      intro: 'A redesigned home screen that gets you back into the PCs you help faster, plus a round of fixes for a smoother, safer session.',
+      items: [
+        { icon: 'bolt', title: 'Quick connect', text: 'Your favorite and most recent PCs sit at the top as one-click buttons, with a green dot when they are online.' },
+        { icon: 'activity', title: 'Activity at a glance', text: 'A new list next to your recent PCs shows your latest sessions and file transfers, how long they took and how many fixes you ran.' },
+        { icon: 'gauge', title: 'Your last six months', text: 'The numbers on the home screen now have colours and a small chart of the last six months. Point at one to see each month.' },
+        { icon: 'rocket', title: 'Easier invites', text: 'The "Helping someone new?" card shows the three steps right next to the Copy invite button.' },
+        { icon: 'shield', title: 'Safer file drops', text: 'Files can only arrive the way a session allows: from the helper to the PC being helped, clipboard both ways, and downloads you asked for.' },
+        { icon: 'clipboard', title: 'More reliable copy and paste', text: 'Copying files now retries when another app is busy with the Windows clipboard, instead of failing.' },
+        { icon: 'wrench', title: 'Steadier sessions', text: 'If a session tab crashes or closes mid-session, the speed boost turns off and updates are no longer held back. Reconnecting right after closing a tab works every time.' },
+        { icon: 'globe', title: 'A faster website', text: 'novadesk.download now loads about ten times faster, with new pictures of the app.' },
+      ],
+    },
+    {
       version: '1.0.0',
       date: '2026-12-12',
       title: 'NovaDesk 1.0',

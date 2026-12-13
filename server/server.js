@@ -620,7 +620,10 @@ async function announceRelease() {
   if (!version || rel.draft || meta.discordPosted === version) return;
   // first run: start from the current release, so only new updates get posted
   if (!meta.discordPosted) { meta.discordPosted = version; saveMeta(); return; }
-  const entry = loadChangelog().find((e) => e.version === version);
+  // the notes for this version, or the newest notes written since the last post (build numbers can skip)
+  const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+  const notes = loadChangelog();
+  const entry = notes.find((e) => e.version === version) || (notes[0] && newer(notes[0].version, meta.discordPosted) ? notes[0] : null);
   const embed = {
     title: `NovaDesk ${version}${entry ? ': ' + entry.title : ' is out'}`,
     url: 'https://novadesk.download/changelog',
