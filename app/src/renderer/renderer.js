@@ -1486,26 +1486,81 @@ function renderHome() {
   $('homeGreet').textContent = hr < 5 ? 'Working late?' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
   $('homeDate').textContent = now.toLocaleDateString(document.documentElement.lang || 'en', { weekday: 'long', day: 'numeric', month: 'long' });
   const hist = store.get('history', []), xfers = store.get('transfers', []);
+  renderQuick();
+  renderFeed(hist, xfers);
   $('homeStart').classList.toggle('hidden', hist.length > 0);
   $('homeStats').classList.toggle('hidden', !hist.length);
   if (!hist.length) return;
-  const m0 = new Date(now.getFullYear(), now.getMonth(), 1).getTime(), m1 = new Date(now.getFullYear(), now.getMonth() - 1, 1).getTime();
-  const sum = (list, from, to, f) => list.reduce((a, x) => { const t = x.start ?? x.t ?? 0; return t >= from && t < to ? a + f(x) : a; }, 0);
+  // six month buckets, oldest first; the last one is this month
+  const months = [];
+  for (let i = 5; i >= 0; i--) months.push(new Date(now.getFullYear(), now.getMonth() - i, 1).getTime());
+  const bucket = (list, f) => {
+    const out = new Array(6).fill(0);
+    for (const x of list) {
+      const t = x.start ?? x.t ?? 0;
+      if (t < months[0]) continue;
+      let k = 5; while (k > 0 && t < months[k]) k--;
+      out[k] += f(x);
+    }
+    return out;
+  };
   const tiles = [
-    { ic: 'monitor', label: 'Sessions this month', list: hist, f: () => 1, fmt: String },
-    { ic: 'clock', label: 'Time helping', list: hist, f: (x) => (x.dir === 'out' ? (x.end || 0) - (x.start || 0) : 0), norm: (ms) => Math.round(ms / 60000), fmt: (m) => fmtHM(m * 60000) },
-    { ic: 'bolt', label: 'Fixes run', list: hist, f: (x) => x.fixes || 0, fmt: String },
-    { ic: 'files', label: 'Files moved', list: xfers, f: (x) => x.count || 0, fmt: String },
+    { ic: 'monitor', tone: 'blue', label: 'Sessions this month', list: hist, f: () => 1, fmt: String },
+    { ic: 'clock', tone: 'violet', label: 'Time helping', list: hist, f: (x) => (x.dir === 'out' ? (x.end || 0) - (x.start || 0) : 0), norm: (ms) => Math.round(ms / 60000), fmt: (m) => fmtHM(m * 60000) },
+    { ic: 'bolt', tone: 'amber', label: 'Fixes run', list: hist, f: (x) => x.fixes || 0, fmt: String },
+    { ic: 'files', tone: 'green', label: 'Files moved', list: xfers, f: (x) => x.count || 0, fmt: String },
   ];
   $('homeStats').replaceChildren(...tiles.map((d) => {
     const norm = d.norm || ((v) => v);
-    const cur = norm(sum(d.list, m0, Infinity, d.f)), prev = norm(sum(d.list, m1, m0, d.f)), diff = cur - prev;
+    const series = bucket(d.list, d.f).map(norm);
+    const cur = series[5], prev = series[4], diff = cur - prev, max = Math.max(...series, 1);
     const el = document.createElement('div');
-    el.className = 'stat';
-    el.innerHTML = `<div class="stat-top"><span class="stat-ic">${icon(d.ic)}</span><span class="stat-label"></span></div><div class="stat-val"></div><div class="stat-delta ${diff > 0 ? 'up' : diff < 0 ? 'down' : ''}"></div>`;
+    el.className = 'stat ' + d.tone;
+    el.innerHTML = `<div class="stat-top"><span class="stat-ic">${icon(d.ic)}</span><span class="stat-label"></span></div>
+      <div class="stat-main"><div><div class="stat-val"></div><div class="stat-delta ${diff > 0 ? 'up' : diff < 0 ? 'down' : ''}"></div></div>
+      <div class="mspark" aria-hidden="true">${series.map((v, i) => `<span class="${i === 5 ? 'now' : ''}"></span>`).join('')}</div></div>`;
+    el.querySelectorAll('.mspark span').forEach((x, i) => { x.style.height = Math.max(8, Math.round((series[i] / max) * 100)) + '%'; }); // set from code: the page blocks inline style attributes
     el.querySelector('.stat-label').textContent = d.label;
     el.querySelector('.stat-val').textContent = d.fmt(cur);
     el.querySelector('.stat-delta').textContent = !prev && !cur ? 'Nothing yet' : !diff ? 'Same as last month' : `${diff > 0 ? '+' : '−'}${d.fmt(Math.abs(diff))} vs last month`;
+    el.title = months.map((m, i) => `${new Date(m).toLocaleDateString(document.documentElement.lang || undefined, { month: 'short' })}: ${d.fmt(series[i])}`).join('\n');
+    return el;
+  }));
+}
+// Quick connect: favorites first, then the most recent, as one-click chips
+function renderQuick() {
+  const list = sessions().slice().sort((a, b) => (b.fav ? 1 : 0) - (a.fav ? 1 : 0) || (b.last || 0) - (a.last || 0)).slice(0, 6);
+  $('quickEmpty').classList.toggle('hidden', list.length > 0);
+  $('quickList').replaceChildren(...list.map((s) => {
+    const b = document.createElement('button');
+    b.className = 'quick-item';
+    b.style.setProperty('--hue', String(hueOf(s.id)));
+    const name = s.alias || s.name || fmtId(s.id);
+    const on = presence[s.id];
+    b.title = `${name} · ${fmtId(s.id)}`;
+    b.innerHTML = `<span class="quick-av">${esc(initials(s.alias || s.name, s.id))}${on != null ? `<span class="presence ${on ? 'on' : ''}"></span>` : ''}</span>
+      <span class="quick-text"><b class="no-tr">${esc(name)}</b><span class="no-tr">${fmtId(s.id)}</span></span>${s.fav ? `<span class="quick-fav">${icon('star')}</span>` : ''}<span class="quick-go">${icon('arrow')}</span>`;
+    b.onclick = () => connectTo(s.id);
+    return b;
+  }));
+}
+// Activity: the newest sessions and transfers in one timeline
+function renderFeed(hist, xfers) {
+  const alias = new Map(sessions().filter((x) => x.alias).map((x) => [x.id, x.alias]));
+  const items = [
+    ...hist.slice(0, 8).map((h) => ({ t: h.end || h.start || 0, kind: h.dir === 'out' ? 'out' : 'in', who: alias.get(h.id) || h.name || fmtId(h.id), dur: (h.end || 0) - (h.start || 0), fixes: h.fixes || 0 })),
+    ...xfers.slice(0, 8).map((x) => ({ t: x.t || 0, kind: x.dir === 'sent' ? 'sent' : 'got', who: x.peer || '', count: x.count || 0, bytes: x.bytes || 0 })),
+  ].sort((a, b) => b.t - a.t).slice(0, 7);
+  $('homeFeed').classList.toggle('hidden', !items.length);
+  $('feedList').replaceChildren(...items.map((it) => {
+    const el = document.createElement('div');
+    el.className = 'feed-item ' + it.kind;
+    const ic = { out: 'arrowOut', in: 'arrowIn', sent: 'upload', got: 'download' }[it.kind];
+    const who = `<b class="no-tr">${esc(it.who)}</b>`;
+    const n = it.count, files = n === 1 ? '1 file' : `${n} files`;
+    const title = it.kind === 'out' ? `You controlled ${who}` : it.kind === 'in' ? `${who} controlled this PC` : it.kind === 'sent' ? `Sent ${files} to ${who}` : `Received ${files} from ${who}`;
+    const meta = it.kind === 'out' || it.kind === 'in' ? `<span class="no-tr">${fmtDur(it.dur)}</span>${it.fixes ? ` · <span class="feed-fix no-tr" title="Fixes run">${icon('bolt')}${it.fixes}</span>` : ''}` : `<span class="no-tr">${fmtBytes(it.bytes)}</span>`;
+    el.innerHTML = `<span class="feed-ic">${icon(ic)}</span><div class="feed-text"><div class="feed-title">${title}</div><div class="feed-sub"><span>${ago(it.t)}</span> · ${meta}</div></div>`;
     return el;
   }));
 }
@@ -2127,6 +2182,7 @@ async function init() {
   renderSessions();
   setInterval(() => { if (!$('page-home').classList.contains('hidden')) { renderSessions(); renderHome(); } }, 60000);
   $('homeInvite').onclick = copyInvite;
+  $('feedAll').onclick = () => showPage('history');
 
   // sidebar
   $('copyId').onclick = () => { if (myId) { navigator.clipboard.writeText(myId); toast('ID copied', 'ok'); } };
@@ -2213,6 +2269,7 @@ async function init() {
   // settings
   $('settingsSave').onclick = saveSettings;
   $('helpLink').onclick = () => window.nova.openLink('discord');
+  document.querySelectorAll('.partner[data-link]').forEach((b) => { b.onclick = () => window.nova.openLink(b.dataset.link); });
   $('reportBug').onclick = async () => {
     const d = await window.nova.diagnostics();
     const text = ['**NovaDesk bug report**', 'What happened: ', 'What I expected: ', '',

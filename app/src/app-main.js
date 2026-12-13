@@ -539,7 +539,7 @@ app.whenReady().then(() => {
   ipcMain.handle('files:wipe', (_e, seconds) => files.wipeReceived(Math.min(Number(seconds) || 0, 3600)));
   ipcMain.on('files:clearLog', () => files.clearReceivedLog());
   // Open help links in the browser (only these addresses).
-  const LINKS = { discord: 'https://discord.gg/u35AAFswW7', website: 'https://novadesk.download', changelog: 'https://novadesk.download/changelog' };
+  const LINKS = { discord: 'https://discord.gg/u35AAFswW7', website: 'https://novadesk.download', changelog: 'https://novadesk.download/changelog', jifftweaks: 'https://jifftweaks.com', revtechx: 'https://revtechx.com' };
   ipcMain.on('app:openLink', (_e, name) => { if (LINKS[name]) shell.openExternal(LINKS[name]); });
   ipcMain.handle('app:diagnostics', () => ({
     version: app.getVersion(), windows: os.release(), arch: process.arch, electron: process.versions.electron,

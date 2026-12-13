@@ -15,7 +15,7 @@
     <div class="brand"><img class="logo" src="../assets/icon.png" alt="">NovaDesk</div>
     <form id="addrForm" class="address" autocomplete="off">
       <i data-icon="monitor"></i>
-      <input id="addr" inputmode="numeric" placeholder="Enter remote desk ID" spellcheck="false" title="Ctrl+L">
+      <input id="addr" inputmode="numeric" placeholder="Enter remote desk ID" spellcheck="false" title="Ctrl+L"><kbd class="addr-kbd no-tr">Ctrl L</kbd>
       <button type="submit" id="connectBtn" class="btn primary sm">Connect <i data-icon="arrow"></i></button>
     </form>
     <div id="tabStrip" class="tab-strip hidden"></div>
@@ -78,11 +78,23 @@
           <div class="home-hello">
             <div id="homeDate" class="eyebrow no-tr"></div>
             <h1 id="homeGreet">Hello</h1>
-            <p class="muted">Type the other PC's ID in the bar at the top to connect. To let someone into this PC, give them your ID, then click Accept when they connect.</p>
+            <p class="muted">Type an ID in the bar at the top, or pick a PC below.</p>
+          </div>
+        </div>
+        <div class="home-top">
+          <div class="quick-card">
+            <div class="quick-head"><span class="eyebrow"><i data-icon="bolt"></i> Quick connect</span><span class="muted tiny">One click to get back in</span></div>
+            <div id="quickList" class="quick-list"></div>
+            <div id="quickEmpty" class="quick-empty muted tiny hidden">PCs you help show up here for one-click reconnect.</div>
           </div>
           <div class="invite-card">
-            <span class="invite-ic"><i data-icon="rocket"></i></span>
-            <div class="invite-text"><b>Helping someone new?</b><span class="muted tiny">Send them the download link and the steps.</span></div>
+            <div class="invite-row"><span class="invite-ic"><i data-icon="rocket"></i></span>
+              <div class="invite-text"><b>Helping someone new?</b><span class="muted tiny">Send them the download link and the steps.</span></div></div>
+            <ol class="invite-steps">
+              <li><span>1</span>They open NovaDesk</li>
+              <li><span>2</span>You type their ID</li>
+              <li><span>3</span>They click Accept</li>
+            </ol>
             <button id="homeInvite" class="btn primary sm"><i data-icon="copy"></i> Copy invite</button>
           </div>
         </div>
@@ -92,7 +104,14 @@
           <div class="start-step"><span class="step-n">2</span><div><b>You type their ID</b><span class="muted tiny">The 9 digits on their screen, in the bar at the top.</span></div></div>
           <div class="start-step"><span class="step-n">3</span><div><b>They click Accept</b><span class="muted tiny">You see their screen and can fix things together.</span></div></div>
         </div>
-        <div class="section-head"><h2>Recent sessions</h2><span id="recentCount" class="muted tiny"></span>
+        <div class="partners">
+          <span class="partners-label">Partners</span>
+          <button class="partner jt" data-link="jifftweaks" title="jifftweaks.com"><span class="partner-logo no-tr">JT</span><span class="partner-text"><b class="no-tr">JiffTweaks</b><span class="no-tr">jifftweaks.com</span></span><i data-icon="external" class="ext"></i></button>
+          <button class="partner rx" data-link="revtechx" title="revtechx.com"><span class="partner-logo no-tr">RX</span><span class="partner-text"><b class="no-tr">RevTechX</b><span class="no-tr">revtechx.com</span></span><i data-icon="external" class="ext"></i></button>
+        </div>
+        <div class="home-cols">
+        <div class="home-main">
+        <div class="section-head"><h2>Recent sessions</h2><span id="recentCount" class="count-pill"></span>
           <label id="recentSearchBox" class="search hidden"><i data-icon="search"></i><input id="recentSearch" placeholder="Search name or ID" spellcheck="false" autocomplete="off"><kbd>/</kbd></label>
         </div>
         <div id="recentGrid" class="grid"></div>
@@ -101,6 +120,12 @@
           <i data-icon="monitor"></i>
           <p>No sessions yet</p>
           <span class="muted tiny">Desks you connect to show up here with a preview.</span>
+        </div>
+        </div>
+        <aside id="homeFeed" class="home-feed hidden">
+          <div class="section-head"><h2>Activity</h2><button id="feedAll" class="btn ghost sm head-btn">See all</button></div>
+          <div id="feedList" class="feed-list"></div>
+        </aside>
         </div>
       </section>
 
