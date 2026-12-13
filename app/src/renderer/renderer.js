@@ -203,7 +203,7 @@ function sessionCard(s) {
       <div class="go"><span>${icon('arrow')} Connect</span></div></div>
     ${s.fav ? `<div class="fav-badge">${icon('star')}</div>` : ''}
     <div class="card-body">
-      <div class="card-text"><div class="card-title">${esc(title)}</div><div class="card-sub">${presence[s.id] != null ? `<span class="presence ${presence[s.id] ? 'on' : ''}" title="${presence[s.id] ? 'Online' : 'Offline'}"></span>` : ''}${fmtId(s.id)} · <span>${ago(s.last)}</span></div>
+      <div class="card-text"><div class="card-title">${esc(title)}</div><div class="card-sub">${presence[s.id] != null ? `<span class="presence ${presence[s.id] ? 'on' : ''}" title="${presence[s.id] ? 'Online' : 'Offline'}"></span>` : ''}${fmtId(s.id)} · <span data-t="${s.last}">${ago(s.last)}</span></div>
         ${s.specs ? `<div class="card-specs no-tr" title="${esc(s.specs)}">${esc(s.specs)}</div>` : ''}
         ${s.notes ? `<div class="card-notes" title="${esc(s.notes.slice(0, 400))}">${icon('note')}<span>${esc(s.notes.split('\n')[0].slice(0, 120))}</span></div>` : ''}</div>
       <div class="card-actions">
@@ -224,13 +224,15 @@ function sessionCard(s) {
 const HUES = [212, 232, 258, 284, 318, 340, 188, 166, 24, 200];
 const hueOf = (id) => { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return HUES[h % HUES.length]; };
 // Rebuilding the cards (with their screenshots) is the slowest thing on the home screen,
-// so it only happens when something on them actually changed.
+// so it only happens when something on them actually changed. "5 min ago" texts are
+// updated in place once a minute (refreshAgo) instead.
 let sessDrawn = '';
+function refreshAgo() { document.querySelectorAll('.card [data-t]').forEach((el) => { const v = ago(+el.dataset.t); if (el.textContent !== v) el.textContent = v; }); }
 function renderSessions(force) {
   if (TAB) return;
   const list = sessions();
   const q = ($('recentSearch')?.value || '').trim().toLowerCase();
-  const key = JSON.stringify([q, setting('showThumbs'), Math.floor(Date.now() / 60000), list.map((s) => [s.id, s.last, s.fav, s.alias, s.name, s.thumb?.length, presence[s.id], s.specs, s.notes])]);
+  const key = JSON.stringify([q, setting('showThumbs'), list.map((s) => [s.id, s.last, s.fav, s.alias, s.name, s.thumb?.length, presence[s.id], s.specs, s.notes])]);
   if (!force && key === sessDrawn) return;
   sessDrawn = key;
   const shown = q ? list.filter((s) => [s.alias, s.name, s.id, fmtId(s.id), s.notes].some((v) => v && String(v).toLowerCase().includes(q.replace(/\s+/g, q.match(/^\d[\d\s]*$/) ? '' : ' ')))) : list;
@@ -1488,7 +1490,7 @@ function renderHome() {
   const hist = store.get('history', []), xfers = store.get('transfers', []);
   renderQuick();
   renderFeed(hist, xfers);
-  $('homeStart').classList.toggle('hidden', hist.length > 0);
+  $('homeStart').classList.add('hidden'); // the invite card shows the same three steps
   $('homeStats').classList.toggle('hidden', !hist.length);
   if (!hist.length) return;
   // six month buckets, oldest first; the last one is this month
@@ -2180,7 +2182,7 @@ async function init() {
   if (cfg.id) $('myId').textContent = fmtId(cfg.id);
   renderDesk();
   renderSessions();
-  setInterval(() => { if (!$('page-home').classList.contains('hidden')) { renderSessions(); renderHome(); } }, 60000);
+  setInterval(() => { if (!$('page-home').classList.contains('hidden')) { refreshAgo(); renderHome(); } else if (!$('page-favorites').classList.contains('hidden')) refreshAgo(); }, 60000);
   $('homeInvite').onclick = copyInvite;
   $('feedAll').onclick = () => showPage('history');
 

@@ -20,7 +20,7 @@
   sw.checked = enabled();
   sw.addEventListener('change', () => { store.set('xmas', sw.checked); sw.checked ? on() : off(); });
 
-  let built = false, snow, ctx, flakes = [], timer = 0, W = 0, H = 0, mo, asleep = false;
+  let built = false, snow, ctx, flakes = [], timer = 0, W = 0, H = 0, mo, asleep = false, lights = [], lastDraw = 0, lastTwinkle = 0;
   // The snow stops when nobody is using NovaDesk (no mouse or keys for a while): it fades away and
   // nothing runs any more until the mouse moves again, then it fades back in. NovaDesk often sits
   // open all day waiting for a connection, and drawing snow nobody watches costs CPU and battery.
@@ -50,6 +50,7 @@
     const colors = ['#ff3b4e', '#2bd46a', '#ffc83d', '#5b8cff', '#c06bff'];
     let path = 'M0 0';
     const bulbs = [];
+    lights = [];
     for (let i = 0; i < n; i++) {
       path += ` Q${i * span + span / 2} 11 ${(i + 1) * span} 0`;
       for (const f of [.3, .7]) {
@@ -58,8 +59,8 @@
         b.style.left = i * span + span * f + 'px';
         b.style.top = 2 * (1 - f) * f * 11 + 2 + 'px';
         b.style.setProperty('--c', colors[(i * 2 + (f > .5)) % colors.length]);
-        b.style.setProperty('--d', (1.1 + Math.random() * 1.4).toFixed(2) + 's');
-        b.style.setProperty('--dl', (-Math.random() * 2).toFixed(2) + 's');
+        b.style.rotate = (Math.random() * 16 - 8).toFixed(1) + 'deg';
+        lights.push({ el: b, sp: 6.283 / (2.2 + Math.random() * 2.8), ph: Math.random() * 6.283, o: -1 });
         bulbs.push(b);
       }
     }
@@ -72,7 +73,7 @@
   const area = () => document.querySelector('.content').getBoundingClientRect();
 
   const sizeSnow = () => {
-    const r = area(), dpr = Math.min(devicePixelRatio || 1, 2);
+    const r = area(), dpr = Math.min(devicePixelRatio || 1, 1.25); // soft dots: full resolution on scaled screens costs up to 4x for nothing
     Object.assign(snow.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
     snow.width = r.width * dpr; snow.height = r.height * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -82,12 +83,24 @@
   };
   // three sizes, each drawn in one go (one fill per size instead of one per flake)
   const mk = (any) => { const k = Math.floor(Math.random() * 3); return { x: Math.random() * W, y: any ? Math.random() * H : -6, k, r: 1 + k * .8 + Math.random() * .5, vy: .3 + Math.random() * .8, ph: Math.random() * 6.28, sw: .3 + Math.random() * .8 }; };
+  // The lights twinkle in small steps a few times a second, set from here: a CSS animation on every
+  // glowing bulb made the window redraw 60 times a second (most of the theme's CPU use).
+  const twinkle = (t) => {
+    if (t - lastTwinkle < 120) return;
+    lastTwinkle = t;
+    for (const l of lights) {
+      const o = Math.round((.35 + .65 * (.5 + .5 * Math.sin(t / 1000 * l.sp + l.ph))) * 10) / 10;
+      if (o !== l.o) { l.o = o; l.el.style.opacity = o; }
+    }
+  };
   const draw = (t, fade) => {
+    const step = Math.min(3, (t - (lastDraw || t - 33)) / 33); // the same speed at any frame rate
+    lastDraw = t;
     ctx.clearRect(0, 0, W, H);
     ctx.fillStyle = html.dataset.theme === 'light' ? '#93a9d6' : '#f2f6ff';
     for (const f of flakes) {
-      f.y += f.vy * 2;
-      f.x += Math.sin(t / 1000 * f.sw + f.ph) * .5;
+      f.y += f.vy * 2 * step;
+      f.x += Math.sin(t / 1000 * f.sw + f.ph) * .5 * step;
       if (f.y > H + 6) Object.assign(f, mk(false));
     }
     for (let k = 0; k < 3; k++) {
@@ -98,7 +111,7 @@
     }
     ctx.globalAlpha = 1;
   };
-  // ~30 fps while the window is in front, on the home pages and in use. In a session, minimized or
+  // ~25 fps while the window is in front, on the home pages and in use. In a session, minimized or
   // in the background it stops (the bulbs pause too) and only checks once a second whether to go on.
   // After NAP without input the snow fades out and it sleeps until the mouse moves.
   const tick = () => {
@@ -111,10 +124,11 @@
     const fade = Math.min(1, (now - wokeAt) / FADE_IN, out);
     html.classList.toggle('xm-idle', still || asleep);
     if (hide !== (snow.style.display === 'none')) snow.style.display = hide ? 'none' : '';
-    if (asleep) { ctx.clearRect(0, 0, W, H); return; }
-    if (still) { timer = setTimeout(tick, 1000); return; }
+    if (asleep) { ctx.clearRect(0, 0, W, H); lastDraw = 0; return; }
+    if (still) { lastDraw = 0; timer = setTimeout(tick, 1000); return; }
+    twinkle(now);
     draw(now, fade);
-    timer = setTimeout(tick, 33);
+    timer = setTimeout(tick, 40);
   };
   const wake = () => { if (calm || !html.classList.contains('xmas')) return; clearTimeout(timer); tick(); };
   const onInput = () => {

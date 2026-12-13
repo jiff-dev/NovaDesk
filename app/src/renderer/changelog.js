@@ -7,6 +7,15 @@
 (function (root) {
   const CHANGELOG = [
     {
+      version: '1.0.13',
+      date: '2026-12-13',
+      title: 'Lighter and smoother',
+      items: [
+        { icon: 'bolt', title: 'Half the CPU with the holiday theme on', text: 'The Christmas lights, snow and Santa hat now use about half as much CPU while NovaDesk sits open, and less on high-resolution screens. They look the same.' },
+        { icon: 'home', title: 'A calmer home screen', text: 'Your recent PCs are no longer redrawn every minute just to update "5 min ago", and new users no longer see the three steps twice.' },
+      ],
+    },
+    {
       version: '1.0.10',
       date: '2026-12-13',
       title: 'A fresh home screen',
