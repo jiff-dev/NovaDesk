@@ -13,7 +13,7 @@
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <link rel="apple-touch-icon" href="/assets/icon-512.png">
-  <meta name="theme-color" content="#0d0f14">
+  <meta name="theme-color" content="#111214">
   <meta name="robots" content="index, follow">
   <meta name="keywords" content="remote support, remote desktop, free remote desktop, help desk software, remote PC repair, remote access, AnyDesk alternative, TeamViewer alternative, Windows remote desktop, NovaDesk">
   <meta name="twitter:card" content="summary_large_image">
@@ -43,461 +43,266 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg: #06070c; --surface: #0f121a; --surface-2: #151924; --line: #222737; --line-2: #2e3547;
-      --text: #eef0f6; --muted: #9399ad; --accent: #5b8cff; --accent-2: #8a63ff; --pink: #e15cff; --ok: #32d583;
-      --grad: linear-gradient(135deg, var(--accent), var(--accent-2));
+      --bg: #111214; --surface: #16171a; --surface-2: #1c1d21; --surface-3: #26282d;
+      --line: #2a2c31; --line-2: #36383e; --text: #ececee; --muted: #8e9098;
+      --accent: #3d7cf2; --accent-h: #5089f5; --ok: #2fb67a;
     }
     * { box-sizing: border-box; }
     html { scroll-behavior: smooth; }
-    body { min-width: 1240px; margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 Inter, "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+    body { min-width: 1240px; margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 Inter, "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
     a { color: inherit; text-decoration: none; }
     img { max-width: 100%; height: auto; display: block; }
-    ::selection { background: rgba(138, 99, 255, .45); }
-    .wrap { width: 1160px; margin: 0 auto; position: relative; }
+    ::selection { background: rgba(61, 124, 242, .4); }
+    .wrap { width: 1120px; margin: 0 auto; }
     .muted { color: var(--muted); }
+    svg.ln { width: 20px; height: 20px; flex: none; }
 
-    #sky { position: fixed; inset: 0; z-index: -2; width: 100%; height: 100%; }
-    .aurora { position: fixed; inset: -20% -10% auto; height: 120vh; z-index: -1; pointer-events: none; filter: blur(90px); opacity: .55; }
-    .aurora span { position: absolute; border-radius: 50%; mix-blend-mode: screen; animation: drift 22s ease-in-out infinite alternate; }
-    .aurora span:nth-child(1) { width: 640px; height: 460px; left: 8%; top: 4%; background: #3b5bff; }
-    .aurora span:nth-child(2) { width: 560px; height: 420px; left: 48%; top: 0; background: #7a3dff; animation-duration: 27s; animation-delay: -6s; }
-    .aurora span:nth-child(3) { width: 420px; height: 360px; left: 70%; top: 22%; background: #c13bff; opacity: .6; animation-duration: 31s; animation-delay: -12s; }
-    @keyframes drift { 0% { transform: translate(0, 0) scale(1); } 50% { transform: translate(60px, 40px) scale(1.12); } 100% { transform: translate(-50px, 70px) scale(.95); } }
-    #progress { position: fixed; top: 0; left: 0; height: 2px; z-index: 60; width: 0; background: linear-gradient(90deg, var(--accent), var(--accent-2), var(--pink)); box-shadow: 0 0 14px rgba(138, 99, 255, .9); }
-    .glow { position: fixed; z-index: 70; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; pointer-events: none; border: 1.5px solid rgba(160, 175, 255, .55); box-shadow: 0 0 22px rgba(124, 110, 255, .45); transition: width .2s, height .2s, margin .2s, background .2s, border-color .2s; mix-blend-mode: screen; }
-    .glow.big { width: 64px; height: 64px; margin: -32px 0 0 -32px; background: rgba(124, 110, 255, .12); border-color: rgba(190, 160, 255, .8); }
-    .dot { position: fixed; z-index: 71; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; pointer-events: none; background: #fff; box-shadow: 0 0 10px #a99cff; }
-    .spark { position: fixed; z-index: 72; width: 6px; height: 6px; border-radius: 50%; pointer-events: none; }
+    nav { position: sticky; top: 0; z-index: 10; background: var(--bg); border-bottom: 1px solid var(--line); }
+    nav .wrap { display: flex; align-items: center; gap: 28px; height: 60px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; }
+    .brand img { width: 26px; height: 26px; }
+    .links { display: flex; gap: 4px; margin-left: auto; font-size: 14.5px; color: var(--muted); }
+    .links a { padding: 6px 11px; border-radius: 6px; }
+    .links a:hover { color: var(--text); background: var(--surface-2); }
 
-    .rel-badge { display: inline-flex; align-items: center; gap: 10px; margin-top: 14px; padding: 7px 14px 7px 12px; border-radius: 99px; font-size: 13.5px; color: var(--muted); background: rgba(255, 255, 255, .04); border: 1px solid var(--line-2); transition: border-color .2s, transform .2s, color .2s; }
-    .rel-badge[hidden] { display: none; }
-    .rel-badge:hover { color: var(--text); border-color: rgba(50, 213, 131, .5); transform: translateY(-1px); }
-    .rel-badge b { color: var(--text); font-weight: 700; }
-    .rel-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
-    .rel-badge.fresh .rel-dot { background: var(--ok); box-shadow: 0 0 0 0 rgba(50, 213, 131, .6); animation: relPulse 2s infinite; }
-    .rel-arrow { color: #a9b8ff; font-weight: 600; }
-    @keyframes relPulse { 70% { box-shadow: 0 0 0 9px rgba(50, 213, 131, 0); } 100% { box-shadow: 0 0 0 0 rgba(50, 213, 131, 0); } }
-    nav { position: sticky; top: 0; z-index: 40; backdrop-filter: blur(16px) saturate(1.4); background: rgba(6, 7, 12, .5); border-bottom: 1px solid rgba(255, 255, 255, .06); transition: background .3s; }
-    nav .wrap { display: flex; align-items: center; gap: 28px; height: 72px; transition: height .3s; }
-    nav.small { background: rgba(6, 7, 12, .82); }
-    nav.small .wrap { height: 58px; }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; letter-spacing: -.01em; }
-    .brand img { width: 30px; height: 30px; filter: drop-shadow(0 4px 14px rgba(106, 76, 255, .6)); transition: transform .5s cubic-bezier(.2, 1.6, .4, 1); }
-    .brand:hover img { transform: rotate(-360deg) scale(1.15); }
-    .links { display: flex; gap: 6px; margin-left: auto; font-size: 14.5px; color: var(--muted); }
-    .links a { position: relative; padding: 7px 13px; border-radius: 9px; transition: color .15s, background .2s; }
-    .links a:hover { color: var(--text); background: rgba(255, 255, 255, .05); }
-    .links a.cur { color: #fff; background: rgba(124, 110, 255, .16); }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 9px; font: 600 15px Inter, "Segoe UI", sans-serif; border-radius: 6px; padding: 11px 18px; cursor: pointer; border: 1px solid transparent; transition: background .15s, border-color .15s; }
+    .btn.primary { background: var(--accent); color: #fff; }
+    .btn.primary:hover { background: var(--accent-h); }
+    .btn.ghost { border-color: var(--line-2); color: var(--text); }
+    .btn.ghost:hover { background: var(--surface-2); }
+    .btn.sm { padding: 7px 14px; font-size: 14px; }
+    .btn svg.ln { width: 18px; height: 18px; }
 
-    .btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 10px; font-weight: 650; border-radius: 12px; padding: 12px 20px; transition: box-shadow .2s, filter .15s; cursor: pointer; border: 0; font-size: 15px; overflow: hidden; isolation: isolate; will-change: transform; }
-    .btn.primary { background: var(--grad); color: #fff; box-shadow: 0 10px 34px rgba(91, 140, 255, .4), inset 0 1px 0 rgba(255, 255, 255, .25); }
-    .btn.primary:hover { box-shadow: 0 16px 50px rgba(124, 92, 255, .65), inset 0 1px 0 rgba(255, 255, 255, .25); }
-    .btn.primary::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, .45) 48%, transparent 66%); transform: translateX(-120%); animation: shine 3.6s ease-in-out infinite; }
-    @keyframes shine { 0%, 55% { transform: translateX(-120%); } 85%, 100% { transform: translateX(120%); } }
-    .btn.ghost { border: 1px solid var(--line-2); color: var(--text); background: rgba(255, 255, 255, .03); }
-    .btn.ghost:hover { border-color: #4a5370; background: rgba(255, 255, 255, .07); }
-    .btn.sm { padding: 9px 15px; font-size: 14px; border-radius: 10px; }
-    .btn svg { width: 18px; height: 18px; }
-    .btn.big { padding: 17px 30px; font-size: 17px; border-radius: 15px; }
-    .halo { position: relative; display: inline-flex; border-radius: 17px; }
-    .halo::before { content: ""; position: absolute; inset: -3px; z-index: -1; border-radius: 18px; background: conic-gradient(from var(--ang, 0deg), var(--accent), var(--pink), var(--accent-2), var(--accent)); filter: blur(14px); opacity: .7; animation: spin 4s linear infinite; }
-    @property --ang { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
-    @keyframes spin { to { --ang: 360deg; } }
+    .hero { padding: 88px 0 0; }
+    .hero-top { display: grid; grid-template-columns: 1.15fr 1fr; gap: 64px; align-items: end; }
+    h1 { font-size: 56px; line-height: 1.06; letter-spacing: -.03em; margin: 0; font-weight: 700; }
+    .lead { font-size: 18.5px; color: var(--muted); margin: 0 0 26px; max-width: 520px; }
+    .cta { display: flex; gap: 12px; align-items: center; }
+    .meta { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 18px; font-size: 13.5px; color: var(--muted); }
+    .meta a:hover { color: var(--text); }
+    .online { display: inline-flex; align-items: center; gap: 8px; }
+    .online i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+    .online[hidden], .meta [hidden] { display: none; }
 
-    .hero { position: relative; padding: 78px 0 30px; text-align: center; }
-    .pill { display: inline-flex; align-items: center; gap: 10px; padding: 7px 16px 7px 12px; border-radius: 99px; border: 1px solid rgba(50, 213, 131, .3); background: rgba(50, 213, 131, .07); font-size: 14px; color: #bff3d6; }
-    .pill.quiet { padding-left: 16px; }
-    .pill.quiet .live { display: none; }
-    .pill b { color: #fff; font-variant-numeric: tabular-nums; }
-    .live { position: relative; width: 9px; height: 9px; border-radius: 50%; background: var(--ok); }
-    .live::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 2px solid var(--ok); animation: ping 1.8s cubic-bezier(0, 0, .2, 1) infinite; }
-    @keyframes ping { 75%, 100% { transform: scale(2.2); opacity: 0; } }
-    h1 { font-size: 84px; line-height: 1.02; letter-spacing: -.045em; margin: 24px auto 20px; font-weight: 850; max-width: 1000px; }
-    .ch { display: inline-block; opacity: 0; transform: translateY(.6em) rotate(8deg); filter: blur(8px); animation: chIn .8s cubic-bezier(.2, .9, .25, 1.2) forwards; animation-delay: calc(var(--i) * 32ms + .1s); }
-    @keyframes chIn { to { opacity: 1; transform: none; filter: none; } }
-    .rot { position: relative; display: inline-block; vertical-align: bottom; height: 1.1em; overflow: hidden; }
-    .rot span { display: block; background: linear-gradient(110deg, #7aa2ff, #a77bff 30%, #f07bff 50%, #a77bff 70%, #7aa2ff); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; padding-bottom: .08em; animation: sheen 5s linear infinite; }
-    .rot .in { animation: wordIn .7s cubic-bezier(.2, .9, .3, 1.2) both, sheen 5s linear infinite; }
-    @keyframes sheen { to { background-position: -220% 0; } }
-    @keyframes wordIn { from { transform: translateY(70%) rotateX(-60deg); opacity: 0; filter: blur(6px); } to { transform: none; opacity: 1; filter: none; } }
-    .lead { font-size: 20px; color: var(--muted); max-width: 680px; margin: 0 auto 36px; opacity: 0; animation: up 1s .7s ease-out forwards; }
-    .cta { display: flex; gap: 16px; justify-content: center; align-items: center; opacity: 0; animation: up 1s .9s ease-out forwards; }
-    .cta-sub { margin-top: 16px; font-size: 13.5px; color: var(--muted); opacity: 0; animation: up 1s 1.05s ease-out forwards; }
-    @keyframes up { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+    .shot-bar { display: flex; align-items: center; justify-content: space-between; margin: 64px 0 12px; font-size: 13.5px; color: var(--muted); }
+    .seg { display: inline-flex; padding: 2px; border: 1px solid var(--line-2); border-radius: 7px; }
+    .seg button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border: 0; border-radius: 5px; background: none; color: var(--muted); font: 500 13px Inter, sans-serif; cursor: pointer; }
+    .seg button:hover { color: var(--text); }
+    .seg button.on { background: var(--surface-3); color: var(--text); }
+    .seg svg.ln { width: 14px; height: 14px; }
+    .shot { position: relative; border: 1px solid var(--line-2); border-radius: 10px; overflow: hidden; background: var(--surface); }
+    .shot .light { position: absolute; inset: 0; opacity: 0; transition: opacity .25s; }
+    .shot.is-light .light { opacity: 1; }
+    .shot .light img { width: 100%; height: 100%; }
 
-    .stage { perspective: 1800px; margin: 70px auto 0; max-width: 1080px; opacity: 0; animation: rise 1.4s 1.1s cubic-bezier(.2, .8, .2, 1) forwards; }
-    @keyframes rise { from { opacity: 0; transform: translateY(80px) scale(.96); } to { opacity: 1; transform: none; } }
-    .tilt { position: relative; transform-style: preserve-3d; transform: rotateX(var(--rx, 14deg)) rotateY(var(--ry, 0deg)); transition: transform .5s cubic-bezier(.2, .8, .2, 1); animation: float 7s ease-in-out infinite; }
-    @keyframes float { 50% { translate: 0 -12px; } }
-    .shot { position: relative; border-radius: 18px; padding: 6px; background: linear-gradient(180deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, .02)); box-shadow: 0 60px 140px rgba(0, 0, 0, .7), 0 0 0 1px rgba(255, 255, 255, .05), 0 0 140px rgba(106, 76, 255, .3); }
-    .shot img { border-radius: 12px; }
-    .shot::after { content: ""; position: absolute; inset: 6px; border-radius: 12px; pointer-events: none; background: linear-gradient(115deg, transparent 40%, rgba(255, 255, 255, .07) 50%, transparent 60%); background-size: 250% 100%; animation: glare 7s ease-in-out infinite; }
-    @keyframes glare { 0%, 60% { background-position: 150% 0; } 100% { background-position: -50% 0; } }
-    .typed { position: absolute; z-index: 3; left: 20.9%; top: 1.8%; height: 2.9%; display: flex; align-items: center; padding-left: .2%; width: 13.9%; background: #141720; color: #eef0f6; font: 600 11px "JetBrains Mono", Consolas, monospace; letter-spacing: .05em; border-radius: 4px; opacity: 0; transition: opacity .2s, background .5s, color .5s; }
-    .typed.on { opacity: 1; }
-    .typed::after { content: ""; width: 1.5px; height: 12px; margin-left: 2px; background: #9fb8ff; animation: blink 1s steps(1) infinite; }
-    @keyframes blink { 50% { opacity: 0; } }
-    .demo-cursor { position: absolute; z-index: 5; width: 22px; height: 22px; left: 0; top: 0; pointer-events: none; transition: transform 1.1s cubic-bezier(.45, 0, .2, 1); filter: drop-shadow(0 3px 6px rgba(0, 0, 0, .6)); }
-    .ripple { position: absolute; z-index: 4; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; border: 2px solid rgba(122, 162, 255, .9); pointer-events: none; animation: rip .7s ease-out forwards; }
-    @keyframes rip { from { transform: scale(.2); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
-    .chip { position: absolute; z-index: 6; display: flex; align-items: center; gap: 9px; padding: 10px 14px; border-radius: 13px; background: rgba(16, 19, 27, .82); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, .09); box-shadow: 0 18px 40px rgba(0, 0, 0, .5); font-size: 13.5px; font-weight: 600; white-space: nowrap; transform: translateZ(60px); animation: bob 5s ease-in-out infinite; }
-    .chip i { width: 26px; height: 26px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 14px; }
-    .chip small { display: block; font-weight: 500; color: var(--muted); font-size: 11.5px; }
-    .chip.c1 { left: -70px; top: 22%; } .chip.c1 i { background: rgba(91, 140, 255, .2); }
-    .chip.c2 { right: -80px; top: 46%; animation-delay: -1.7s; } .chip.c2 i { background: rgba(50, 213, 131, .18); }
-    .chip.c3 { left: -40px; bottom: 9%; animation-delay: -3.2s; } .chip.c3 i { background: rgba(225, 92, 255, .18); }
-    @keyframes bob { 50% { translate: 0 -10px; } }
-    .mono { font-family: "JetBrains Mono", Consolas, monospace; font-variant-numeric: tabular-nums; }
+    .facts { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 56px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .facts div { padding: 26px 24px; border-left: 1px solid var(--line); }
+    .facts div:first-child { border-left: 0; padding-left: 0; }
+    .facts b { display: block; font-size: 30px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+    .facts span { color: var(--muted); font-size: 14.5px; }
 
-    .marquee { margin: 80px 0 0; padding: 18px 0; border-block: 1px solid rgba(255, 255, 255, .06); background: rgba(255, 255, 255, .015); overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
-    .marquee + .marquee { margin-top: 0; border-top: 0; }
-    .track { display: flex; gap: 48px; width: max-content; animation: scroll 38s linear infinite; }
-    .track.rev { animation-direction: reverse; animation-duration: 46s; }
-    .marquee:hover .track { animation-play-state: paused; }
-    .track span { display: inline-flex; align-items: center; gap: 12px; font-size: 15px; font-weight: 600; color: #c6cbe0; white-space: nowrap; transition: color .2s; }
-    .track span:hover { color: #fff; }
-    .track span::before { content: ""; width: 7px; height: 7px; border-radius: 2px; transform: rotate(45deg); background: var(--grad); }
-    @keyframes scroll { to { transform: translateX(-50%); } }
+    section { padding: 112px 0 0; }
+    .label { font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: .02em; margin-bottom: 10px; }
+    h2 { font-size: 38px; line-height: 1.12; letter-spacing: -.025em; margin: 0 0 14px; font-weight: 700; text-wrap: balance; }
+    .sec-head { max-width: 700px; margin-bottom: 40px; }
+    .sec-head p { color: var(--muted); font-size: 17px; margin: 0; }
 
-    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin: 70px auto 0; }
-    .stat { position: relative; padding: 26px 22px; border-radius: 18px; text-align: center; background: linear-gradient(180deg, rgba(255, 255, 255, .04), rgba(255, 255, 255, .01)); border: 1px solid var(--line); overflow: hidden; }
-    .stat::after { content: ""; position: absolute; left: -40%; top: 0; width: 40%; height: 100%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .06), transparent); animation: sweep 6s ease-in-out infinite; animation-delay: var(--d, 0s); }
-    @keyframes sweep { 0%, 70% { left: -40%; } 100% { left: 120%; } }
-    .stat b { display: block; font-size: 42px; font-weight: 850; letter-spacing: -.03em; background: linear-gradient(180deg, #fff, #b7c3ff); -webkit-background-clip: text; background-clip: text; color: transparent; font-variant-numeric: tabular-nums; }
-    .stat span { color: var(--muted); font-size: 14px; }
+    .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin-bottom: 20px; }
+    .tab { display: flex; align-items: center; gap: 9px; padding: 12px 16px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: 600 14.5px Inter, sans-serif; cursor: pointer; }
+    .tab:hover { color: var(--text); }
+    .tab.on { color: var(--text); border-bottom-color: var(--accent); }
+    .tab svg.ln { width: 18px; height: 18px; }
+    .pics { position: relative; aspect-ratio: 1440 / 900; border: 1px solid var(--line-2); border-radius: 10px; overflow: hidden; background: var(--surface); }
+    .pics picture { position: absolute; inset: 0; opacity: 0; transition: opacity .25s; }
+    .pics picture.on { opacity: 1; }
+    .pics img { width: 100%; height: 100%; }
+    .cap { display: flex; justify-content: space-between; align-items: flex-start; gap: 48px; margin-top: 20px; }
+    .cap p { display: none; max-width: 780px; margin: 0; color: var(--muted); font-size: 16px; }
+    .cap p.on { display: block; }
+    .cap p b { color: var(--text); font-weight: 600; }
+    .cap .btn { flex: none; }
 
-    section { padding: 120px 0 0; }
-    .eyebrow { display: inline-flex; align-items: center; gap: 8px; color: #9fb8ff; font-weight: 700; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; font-family: "JetBrains Mono", Consolas, monospace; }
-    .eyebrow::before { content: ""; width: 18px; height: 2px; border-radius: 2px; background: var(--grad); }
-    h2 { font-size: 52px; line-height: 1.06; letter-spacing: -.035em; margin: 14px 0 16px; font-weight: 850; }
-    h2 em { font-style: normal; background: linear-gradient(110deg, #7aa2ff, #c07bff 50%, #7aa2ff); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: sheen 6s linear infinite; }
-    .sec-head { max-width: 760px; margin-bottom: 50px; }
-    h2 { text-wrap: balance; }
-    .sec-head p { color: var(--muted); font-size: 18px; margin: 0; }
+    .features { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 48px; }
+    .feat { padding: 26px 0 30px; border-top: 1px solid var(--line); }
+    .feat h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; font-size: 16.5px; font-weight: 600; }
+    .feat h3 svg.ln { color: var(--muted); }
+    .feat h3 small { margin-left: auto; font-size: 12px; font-weight: 500; color: var(--muted); border: 1px solid var(--line-2); border-radius: 4px; padding: 0 6px; }
+    .feat p { margin: 0; color: var(--muted); font-size: 15px; }
 
-    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; perspective: 1200px; }
-    .card { position: relative; padding: 28px; border-radius: 20px; background: var(--surface); border: 1px solid var(--line); overflow: hidden; transform: rotateX(var(--cx, 0deg)) rotateY(var(--cy, 0deg)); transition: transform .2s ease-out, border-color .2s, box-shadow .3s; }
-    .card::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .3s; background: radial-gradient(420px circle at var(--x, 50%) var(--y, 50%), rgba(122, 140, 255, .18), transparent 45%); }
-    .card::after { content: ""; position: absolute; inset: 0; border-radius: 20px; padding: 1px; pointer-events: none; opacity: 0; transition: opacity .3s; background: conic-gradient(from var(--ang, 0deg), transparent 0 70%, #7aa2ff, #e15cff, transparent); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: spin 3s linear infinite; }
-    .card:hover { border-color: #3a4260; box-shadow: 0 30px 60px rgba(0, 0, 0, .45); }
-    .card:hover::before, .card:hover::after { opacity: 1; }
-    .ico { width: 50px; height: 50px; border-radius: 14px; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, rgba(91, 140, 255, .22), rgba(138, 99, 255, .12)); color: #b4c6ff; margin-bottom: 20px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08); transition: transform .5s cubic-bezier(.2, 1.6, .4, 1), box-shadow .3s; }
-    .card:hover .ico { transform: rotate(-10deg) scale(1.15); box-shadow: 0 0 30px rgba(124, 110, 255, .5); }
-    .ico svg { width: 30px; height: 30px; }
-    .card h3 { margin: 0 0 8px; font-size: 19px; letter-spacing: -.01em; }
-    .card p { margin: 0; color: var(--muted); font-size: 15px; }
-    .tag { position: absolute; top: 18px; right: 18px; padding: 3px 9px; border-radius: 99px; font-size: 11px; font-weight: 700; letter-spacing: .04em; color: #fff; background: var(--grad); animation: pulse 2.4s ease-in-out infinite; }
-    @keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(124, 110, 255, 0), 0 0 18px rgba(124, 110, 255, .6); } }
-
-    .p2p { position: relative; display: grid; grid-template-columns: 1fr 1.25fr; gap: 50px; align-items: center; padding: 44px; border-radius: 28px; border: 1px solid var(--line); background: radial-gradient(600px 260px at 70% 50%, rgba(91, 140, 255, .12), transparent 70%), var(--surface); overflow: hidden; }
-    .p2p h3 { font-size: 32px; letter-spacing: -.03em; margin: 0 0 12px; }
-    .p2p p { color: var(--muted); margin: 0 0 18px; font-size: 16.5px; }
+    .p2p { display: grid; grid-template-columns: 1fr 1fr; gap: 64px; align-items: center; padding: 40px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+    .p2p h2 { font-size: 30px; }
+    .p2p p { color: var(--muted); margin: 0 0 20px; }
     .p2p ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
-    .p2p li { display: flex; gap: 10px; align-items: center; font-weight: 600; font-size: 15px; }
-    .p2p li::before { content: "✓"; width: 22px; height: 22px; flex: none; border-radius: 7px; display: flex; align-items: center; justify-content: center; font-size: 12px; color: var(--ok); background: rgba(50, 213, 131, .14); }
-    .beam { position: relative; height: 300px; }
-    .beam svg { width: 100%; height: 100%; overflow: visible; }
-    .pc rect.screen { fill: #141826; stroke: #3b4462; stroke-width: 2; }
-    .pc text { fill: #c9d0e6; font: 700 14px Inter, sans-serif; text-anchor: middle; }
-    .pc .scan { fill: url(#scanGrad); animation: scanY 2.4s linear infinite; }
-    @keyframes scanY { from { transform: translateY(0); } to { transform: translateY(92px); } }
-    .wire { fill: none; stroke: url(#wireGrad); stroke-width: 2.5; stroke-dasharray: 6 10; animation: dash 1s linear infinite; }
-    .wire.back { animation-direction: reverse; opacity: .5; }
-    @keyframes dash { to { stroke-dashoffset: -32; } }
-    .lock { fill: #10131b; stroke: #6f7cff; stroke-width: 2; }
-    .lockring { fill: none; stroke: rgba(124, 110, 255, .5); stroke-width: 2; transform-origin: 50% 50%; transform-box: fill-box; animation: lockp 2.2s ease-out infinite; }
-    @keyframes lockp { from { transform: scale(.7); opacity: 1; } to { transform: scale(1.8); opacity: 0; } }
+    .p2p li { display: flex; gap: 10px; align-items: center; font-size: 15px; }
+    .p2p li svg.ln { width: 18px; height: 18px; color: var(--ok); }
+    .diagram svg { width: 100%; height: auto; display: block; }
 
-    .hero-pics { position: relative; }
-    .hp-light { position: absolute; inset: 0; opacity: 0; transition: opacity .5s ease; }
-    .hp-light img { width: 100%; height: 100%; }
-    .shot.light .hp-light { opacity: 1; }
-    .shot.light .typed { background: #fff; color: #1b1f2a; }
-    .shot.light .typed::after { background: #5b8cff; }
-    .chip.c4 { right: -58px; top: 8%; padding: 5px; animation: none; }
-    .theme-sw { display: flex; gap: 2px; }
-    .theme-sw button { display: flex; align-items: center; gap: 7px; padding: 7px 12px; border: 0; border-radius: 9px; background: none; color: var(--muted); font: 650 13px Inter, sans-serif; cursor: pointer; transition: background .25s, color .25s, box-shadow .25s; }
-    .theme-sw button:hover { color: var(--text); }
-    .theme-sw button.on { background: var(--grad); color: #fff; box-shadow: 0 6px 18px rgba(106, 76, 255, .45); }
-    .theme-sw svg { width: 15px; height: 15px; }
+    .steps { border-top: 1px solid var(--line); }
+    .step { display: grid; grid-template-columns: 70px 1fr 1.35fr; gap: 40px; align-items: start; padding: 40px 0; border-bottom: 1px solid var(--line); }
+    .step .n { font: 500 14px "JetBrains Mono", Consolas, monospace; color: var(--muted); padding-top: 4px; }
+    .step h3 { font-size: 22px; letter-spacing: -.015em; margin: 0 0 8px; font-weight: 600; }
+    .step p { color: var(--muted); margin: 0; font-size: 16px; }
+    .step .pic { border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; }
 
-    .desk-tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 18px; }
-    .dt { position: relative; display: flex; align-items: center; gap: 12px; padding: 15px 16px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; overflow: hidden; transition: border-color .25s, background .25s, transform .25s; }
-    .dt:hover { border-color: var(--line-2); transform: translateY(-2px); }
-    .dt.on { border-color: rgba(122, 140, 255, .55); background: radial-gradient(120% 140% at 0% 0%, rgba(91, 140, 255, .2), transparent 62%), var(--surface-2); box-shadow: 0 16px 40px rgba(40, 60, 160, .25); }
-    .dt svg { width: 30px; height: 30px; flex: none; transition: transform .4s cubic-bezier(.2, 1.6, .4, 1); }
-    .dt.on svg { transform: scale(1.12) rotate(-6deg); }
-    .dt b { display: block; font-size: 15px; letter-spacing: -.01em; }
-    .dt small { display: block; margin-top: 2px; color: var(--muted); font-size: 12.5px; line-height: 1.3; }
-    .dt .bar { position: absolute; left: 0; bottom: 0; width: 0; height: 3px; border-radius: 0 3px 3px 0; background: var(--grad); }
-    .dt.on .bar { animation: fillbar 7s linear forwards; animation-play-state: paused; }
-    .desk.playing .dt.on .bar { animation-play-state: running; }
-    .desk.playing:hover .dt.on .bar { animation-play-state: paused; }
-    @keyframes fillbar { to { width: 100%; } }
-    .desk-frame { position: relative; padding: 6px; border-radius: 20px; background: linear-gradient(180deg, rgba(255, 255, 255, .15), rgba(255, 255, 255, .02)); box-shadow: 0 50px 120px rgba(0, 0, 0, .6), 0 0 0 1px rgba(255, 255, 255, .05), 0 0 120px rgba(106, 76, 255, .22); }
-    .desk-pics { position: relative; aspect-ratio: 1440 / 900; border-radius: 14px; overflow: hidden; background: #0b0d14; }
-    .desk-pics picture { position: absolute; inset: 0; opacity: 0; transform: scale(1.02); transition: opacity .6s ease, transform 1s cubic-bezier(.2, .8, .2, 1); }
-    .desk-pics picture.on { opacity: 1; transform: none; }
-    .desk-pics img { width: 100%; height: 100%; }
-    .desk-note { position: absolute; z-index: 4; left: -40px; bottom: 60px; display: flex; align-items: center; gap: 11px; padding: 12px 16px 12px 12px; border-radius: 14px; background: rgba(16, 19, 27, .88); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, .1); box-shadow: 0 20px 44px rgba(0, 0, 0, .55); font-size: 14.5px; font-weight: 650; white-space: nowrap; opacity: 0; transform: translateY(16px) scale(.96); transition: opacity .35s, transform .5s cubic-bezier(.2, .8, .2, 1); pointer-events: none; }
-    .desk-note.on { opacity: 1; transform: none; transition-delay: .3s; }
-    .desk-note small { display: block; margin-top: 1px; color: var(--muted); font-size: 12px; font-weight: 500; }
-    .nd { width: 32px; height: 32px; flex: none; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 16px; font-style: normal; }
-    .nd-bad { background: rgba(255, 92, 108, .18); color: #ff8a96; font-weight: 850; }
-    .nd-ok { background: rgba(50, 213, 131, .18); color: var(--ok); }
-    .nd-blue { background: rgba(91, 140, 255, .2); }
-    .nd-pink { background: rgba(225, 92, 255, .18); }
-    .desk-cap { display: flex; align-items: center; justify-content: space-between; gap: 40px; margin-top: 26px; min-height: 56px; }
-    .desk-cap p { display: none; max-width: 800px; margin: 0; color: var(--muted); font-size: 16.5px; }
-    .desk-cap p.on { display: block; animation: up .6s ease-out; }
-    .desk-cap p b { color: var(--text); }
-    .desk-cap .btn { flex: none; }
-
-    .tour { display: grid; gap: 28px; }
-    .row { display: grid; grid-template-columns: 1fr 1.3fr; gap: 56px; align-items: center; padding: 36px; border-radius: 26px; background: linear-gradient(180deg, rgba(255, 255, 255, .03), rgba(255, 255, 255, .005)); border: 1px solid var(--line); }
-    .row:nth-child(even) .pic { order: -1; }
-    .num { width: 42px; height: 42px; border-radius: 12px; background: var(--grad); display: flex; align-items: center; justify-content: center; font-weight: 850; margin-bottom: 18px; box-shadow: 0 8px 24px rgba(106, 76, 255, .45); animation: pulse 2.8s ease-in-out infinite; }
-    .row h3 { font-size: 28px; letter-spacing: -.025em; margin: 0 0 10px; }
-    .row p { color: var(--muted); margin: 0; font-size: 16.5px; }
-    .pic { border-radius: 16px; overflow: hidden; border: 1px solid var(--line-2); box-shadow: 0 30px 70px rgba(0, 0, 0, .5); transform: translateY(var(--py, 0px)); transition: box-shadow .4s; }
-    .pic img { transition: transform .8s cubic-bezier(.2, .8, .2, 1); }
-    .row:hover .pic { box-shadow: 0 40px 90px rgba(0, 0, 0, .6), 0 0 60px rgba(106, 76, 255, .25); }
-    .row:hover .pic img { transform: scale(1.04); }
-
-    .reveal { opacity: 0; transform: translateY(46px) scale(.97); filter: blur(8px); transition: opacity 1s cubic-bezier(.2, .8, .2, 1), transform 1s cubic-bezier(.2, .8, .2, 1), filter 1s; transition-delay: var(--d, 0s); }
-    .reveal.on { opacity: 1; transform: none; filter: none; }
-    .card.reveal.on { transition: transform .2s ease-out, border-color .2s, box-shadow .3s, opacity 1s, filter 1s; }
-
-    .faq { max-width: 860px; }
-    details { border-bottom: 1px solid var(--line); padding: 22px 6px; transition: background .2s, padding .2s; border-radius: 10px; }
-    details:hover { background: rgba(255, 255, 255, .02); padding-left: 14px; }
-    details:first-of-type { border-top: 1px solid var(--line); }
-    summary { cursor: pointer; font-weight: 650; font-size: 17.5px; list-style: none; display: flex; justify-content: space-between; gap: 20px; transition: color .15s; }
-    summary:hover { color: #c3d1ff; }
+    .faq { max-width: 820px; border-top: 1px solid var(--line); }
+    details { border-bottom: 1px solid var(--line); padding: 20px 0; }
+    summary { cursor: pointer; font-weight: 600; font-size: 16.5px; list-style: none; display: flex; justify-content: space-between; gap: 20px; }
+    summary:hover { color: #fff; }
     summary::-webkit-details-marker { display: none; }
-    summary::after { content: "+"; color: var(--muted); font-size: 24px; line-height: 1; transition: transform .3s cubic-bezier(.2, 1.6, .4, 1); }
-    details[open] summary::after { transform: rotate(135deg); color: var(--accent); }
-    details[open] p { animation: open .4s ease-out; }
-    @keyframes open { from { opacity: 0; transform: translateY(-8px); } }
+    summary::after { content: "+"; color: var(--muted); font-weight: 400; font-size: 22px; line-height: 1; }
+    details[open] summary::after { content: "–"; }
     details p { color: var(--muted); margin: 12px 0 0; }
+    details a { color: var(--accent-h); }
 
-    .final { position: relative; margin: 130px auto 0; text-align: center; padding: 90px 24px; border-radius: 30px; overflow: hidden; border: 1px solid rgba(255, 255, 255, .08); background: radial-gradient(700px 300px at 50% 0%, rgba(138, 99, 255, .35), transparent 70%), radial-gradient(500px 260px at 15% 100%, rgba(91, 140, 255, .22), transparent 70%), var(--surface); }
-    .final::before { content: ""; position: absolute; inset: -50%; background: conic-gradient(from var(--ang, 0deg), transparent, rgba(124, 110, 255, .14), transparent 30%); animation: spin 12s linear infinite; }
-    .final > * { position: relative; }
-    .final h2 { margin-top: 0; font-size: 60px; }
-    .final p { color: var(--muted); margin: 0 0 36px; font-size: 18px; }
-    footer { margin-top: 100px; padding: 34px 0 44px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
-    footer .wrap { display: flex; gap: 16px; justify-content: space-between; align-items: center; }
-
-    .xmas .aurora span:nth-child(3) { background: #ff2d55; opacity: .55; }
-    .xmas .aurora span:nth-child(4) { width: 520px; height: 380px; left: 26%; top: 30%; background: #18b870; opacity: .32; animation-duration: 25s; animation-delay: -9s; }
-    #snow { position: fixed; inset: 0; z-index: 45; pointer-events: none; width: 100%; height: 100%; }
-    .lights { position: absolute; left: 0; right: 0; bottom: -20px; height: 30px; pointer-events: none; z-index: 2; }
-    .lights svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-    .bulb { position: absolute; width: 10px; height: 15px; margin-left: -5px; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background: var(--c); box-shadow: 0 0 10px 2px var(--c), 0 0 22px 4px var(--c); transform-origin: 50% -4px; animation: twk var(--d, 1.6s) ease-in-out infinite alternate; animation-delay: var(--dl, 0s); transition: filter .2s, scale .2s; }
-    .bulb::before { content: ""; position: absolute; left: 2px; top: -5px; width: 6px; height: 6px; border-radius: 2px; background: #3a4052; }
-    .bulb.hot { filter: brightness(1.7) saturate(1.3); scale: 1.35; }
-    @keyframes twk { 0% { opacity: 1; rotate: -8deg; } 60% { opacity: .95; } 100% { opacity: .35; box-shadow: 0 0 4px 1px var(--c); rotate: 8deg; } }
-    .brand { position: relative; }
-    .hat { position: absolute; left: -9px; top: -15px; width: 30px; height: 26px; pointer-events: none; transform-origin: 70% 90%; animation: hatw 3.2s ease-in-out infinite; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .4)); }
-    @keyframes hatw { 50% { rotate: -9deg; } }
-    .brand:hover .hat { animation-duration: .5s; }
-    .orn { position: absolute; top: 0; width: 2px; transform-origin: 50% 0; z-index: 3; cursor: grab; }
-    .orn .str { width: 1.5px; margin: 0 auto; background: linear-gradient(#ffffff22, #ffffff88); }
-    .orn .ball { position: absolute; left: 50%; width: var(--s); height: var(--s); margin-left: calc(var(--s) / -2); border-radius: 50%; background: radial-gradient(circle at 32% 28%, #fff 0 6%, transparent 22%), radial-gradient(circle at 40% 35%, var(--c), var(--c2) 72%); box-shadow: 0 10px 26px rgba(0, 0, 0, .45), 0 0 34px var(--g); }
-    .orn .ball::before { content: ""; position: absolute; left: 50%; top: -7px; width: 12px; height: 9px; margin-left: -6px; border-radius: 3px 3px 1px 1px; background: linear-gradient(90deg, #8b6a2b, #f1d27a, #8b6a2b); }
-    .orn .ball::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: repeating-linear-gradient(115deg, transparent 0 14px, rgba(255, 255, 255, .12) 14px 18px); }
-    .xm-banner { display: inline-flex; align-items: center; gap: 10px; margin: 0 0 16px; padding: 7px 16px; border-radius: 99px; font-size: 14px; font-weight: 600; color: #ffe1e6; border: 1px solid rgba(255, 70, 100, .35); background: linear-gradient(90deg, rgba(255, 45, 85, .14), rgba(24, 184, 112, .14)); box-shadow: 0 0 30px rgba(255, 45, 85, .15); animation: up 1s ease-out both; }
-    .xm-banner b { color: #fff; }
-    .xm-banner .tree { display: inline-block; animation: jig 1.4s ease-in-out infinite; }
-    @keyframes jig { 25% { rotate: -12deg; } 75% { rotate: 12deg; } }
-    .xm-break { display: block; }
-    .snowcap { position: absolute; left: 10px; right: 10px; top: -1px; height: 14px; z-index: 2; pointer-events: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 14' preserveAspectRatio='none'%3E%3Cpath d='M0 0h200v4c-6 0-8 7-14 7s-7-5-13-5-9 8-16 8-8-6-14-6-6 4-12 4-9-7-16-7-6 9-13 9-8-6-14-6-7 5-13 5-8-8-15-8-7 6-13 6-8-4-14-4-7 7-14 7S5 4 0 4z' fill='%23f4f7ff'/%3E%3C/svg%3E") top / 100% 100% no-repeat; filter: drop-shadow(0 2px 2px rgba(150, 170, 255, .35)); }
-    .stat, .row, .p2p, .final { position: relative; }
-    .sleigh { position: fixed; z-index: 46; left: 0; top: 0; pointer-events: none; font-size: 34px; white-space: nowrap; filter: drop-shadow(0 0 12px rgba(255, 220, 120, .6)); }
-    .sleigh span { display: inline-block; animation: gal .45s ease-in-out infinite alternate; }
-    .sleigh span:nth-child(2) { animation-delay: -.2s; }
-    @keyframes gal { to { translate: 0 -5px; } }
-    .gold { position: fixed; z-index: 46; width: 4px; height: 4px; border-radius: 50%; pointer-events: none; background: #ffd76a; box-shadow: 0 0 8px #ffcc4d; }
-    .emo { position: fixed; z-index: 72; pointer-events: none; font-size: 22px; }
-    .xm-ground { position: absolute; left: 0; right: 0; bottom: 0; height: 120px; pointer-events: none; }
-    .xm-ground .hill { position: absolute; left: -5%; right: -5%; bottom: -40px; height: 90px; border-radius: 50% 50% 0 0; background: linear-gradient(#f4f7ff, #c9d4ff); opacity: .12; }
-    .xm-ground .pine { position: absolute; bottom: 6px; font-size: var(--z); filter: drop-shadow(0 0 14px rgba(40, 220, 130, .35)); animation: sway 4s ease-in-out infinite alternate; transform-origin: 50% 100%; }
-    @keyframes sway { to { rotate: 3deg; } }
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after { animation: none !important; transition: none !important; }
-      .reveal, .ch, .lead, .cta, .cta-sub, .stage { opacity: 1 !important; transform: none !important; filter: none !important; }
-      #sky, .glow, .dot, #snow, .orn, .sleigh { display: none; }
-    }
+    .final { display: flex; align-items: center; justify-content: space-between; gap: 40px; margin-top: 120px; padding: 44px 48px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+    .final h2 { margin: 0 0 6px; font-size: 30px; }
+    .final p { color: var(--muted); margin: 0; }
+    footer { margin-top: 90px; padding: 28px 0 40px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+    footer .wrap { display: flex; gap: 22px; align-items: center; }
+    footer .brand { font-size: 14px; color: var(--text); }
+    footer .brand img { width: 20px; height: 20px; }
+    footer .sp { flex: 1; }
+    footer a:hover { color: var(--text); }
   </style>
 </head>
 <body>
-  <script>
-  (() => { const q = new URLSearchParams(location.search).get('xmas'), n = new Date(), m = n.getMonth(), d = n.getDate(); if (q === '1' || (q !== '0' && (m === 11 || (m === 0 && d <= 6)))) document.documentElement.classList.add('xmas'); })();
-  </script>
-  <canvas id="sky"></canvas>
-  <div class="aurora"><span></span><span></span><span></span></div>
-  <div id="progress"></div>
-  <div class="glow" id="glow"></div><div class="dot" id="dot"></div>
-
-  <nav id="nav">
+  <nav>
     <div class="wrap">
       <a class="brand" href="/"><img src="/assets/icon.svg" alt="">NovaDesk</a>
       <div class="links">
         <a href="#help">Help desk</a>
         <a href="#features">Features</a>
-        <a href="#private">Private</a>
-        <a href="#tour">Tour</a>
+        <a href="#private">Privacy</a>
+        <a href="#tour">How it works</a>
         <a href="#faq">FAQ</a>
         <a href="/changelog">Changelog</a>
         <a href="https://discord.gg/u35AAFswW7" target="_blank" rel="noopener">Discord</a>
       </div>
-      <a class="btn primary sm mag" href="/download">Download</a>
+      <a class="btn primary sm" href="/download">Download</a>
     </div>
   </nav>
 
   <header class="hero">
     <div class="wrap">
-      <span class="pill"><span class="live"></span><span id="livePill"><b id="liveNum">–</b> desks online right now</span><span class="muted" id="verPill"></span></span>
-      <h1><span id="h1a">Your PC, from</span><br><span class="rot" id="rot"><span>anywhere.</span></span></h1>
-      <p class="lead">Remote support for Windows, built for PC techs, tweakers and IT teams. Control a PC at up to 120 fps, see what's wrong at a glance, fix it in one click and talk them through it. No account, no passwords.</p>
-      <div class="cta">
-        <span class="halo"><a class="btn primary big mag burst" href="/download" id="dlMain">
-          <i data-ic="download" data-mono></i>
-          Download for Windows
-        </a></span>
-        <a class="btn ghost big mag" href="#help">See what's new in 1.0</a>
-      </div>
-      <div class="cta-sub" id="dlInfo">64-bit · Windows 10 &amp; 11 · updates itself automatically</div>
-      <a class="rel-badge" id="relBadge" href="/changelog" hidden><span class="rel-dot"></span><span id="relText"></span><span class="rel-arrow">What's new →</span></a>
-
-      <div class="stage">
-        <div class="tilt" id="tilt">
-          <div class="shot" id="shot">
-            <div class="hero-pics">
-              <picture><source srcset="/assets/app-home.webp" type="image/webp"><img src="/assets/app-home.jpg" alt="The NovaDesk home: your desk ID, quick connect, this month's numbers, your recent PCs and activity" width="1440" height="900"></picture>
-              <picture class="hp-light"><source data-srcset="/assets/app-home-light.webp" type="image/webp"><img data-src="/assets/app-home-light.jpg" alt="NovaDesk in the light theme" width="1440" height="900"></picture>
-            </div>
-            <div class="typed" id="typed"></div>
-            <svg class="demo-cursor" id="cursor" viewBox="0 0 24 24"><path d="M4 2l15 9.5-6.6 1.2 4 7.6-3 1.6-4-7.6L4 19z" fill="#fff" stroke="#0b0d14" stroke-width="1.4" stroke-linejoin="round"/></svg>
+      <div class="hero-top">
+        <h1>Remote support for Windows, made for people who fix PCs.</h1>
+        <div>
+          <p class="lead">Control a PC at up to 120 fps, see what's wrong at a glance, fix it in one click and talk them through it. No account, no passwords.</p>
+          <div class="cta">
+            <a class="btn primary" href="/download"><i data-ic="download" data-mono></i>Download for Windows</a>
+            <a class="btn ghost" href="/changelog">What's new</a>
           </div>
-          <div class="chip c1"><i>⚡</i><div><span class="mono" id="chipFps">60 fps · 12 ms</span><small>GPU encoded · H.264</small></div></div>
-          <div class="chip c2"><i>✓</i><div>Maria · Front desk connected<small>Accepted just now</small></div></div>
-          <div class="chip c3"><i>🖨️</i><div>Fix printing: done<small>6 stuck print jobs cleared</small></div></div>
-          <div class="chip c4"><div class="theme-sw" role="group" aria-label="App theme"><button class="on" type="button" data-t="dark"><i data-ic="moon" data-mono></i>Dark</button><button type="button" data-t="light"><i data-ic="sun" data-mono></i>Light</button></div></div>
+          <div class="meta">
+            <span id="dlInfo">64-bit · Windows 10 &amp; 11 · updates itself</span>
+            <a id="relBadge" href="/changelog" hidden></a>
+            <span class="online" id="online" hidden><i></i><span id="onlineText"></span></span>
+          </div>
         </div>
+      </div>
+
+      <div class="shot-bar">
+        <span>The home screen, with your recent PCs and this month's numbers.</span>
+        <div class="seg" role="group" aria-label="App theme"><button class="on" type="button" data-t="dark"><i data-ic="moon" data-mono></i>Dark</button><button type="button" data-t="light"><i data-ic="sun" data-mono></i>Light</button></div>
+      </div>
+      <div class="shot" id="shot">
+        <picture><source srcset="/assets/app-home.webp" type="image/webp"><img src="/assets/app-home.jpg" alt="The NovaDesk home: your desk ID, quick connect, this month's numbers, your recent PCs and activity" width="1440" height="900"></picture>
+        <picture class="light"><source data-srcset="/assets/app-home-light.webp" type="image/webp"><img data-src="/assets/app-home-light.jpg" alt="NovaDesk in the light theme" width="1440" height="900"></picture>
+      </div>
+
+      <div class="facts">
+        <div><b>120 fps</b><span>in Ultra mode, GPU encoded</span></div>
+        <div><b>14</b><span>one-click fixes, run as admin</span></div>
+        <div><b>0</b><span>passwords to read out</span></div>
+        <div><b>Free</b><span>no account, no ads</span></div>
       </div>
     </div>
   </header>
 
-  <div class="marquee"><div class="track" id="track1">
-    <span>60–120 fps</span><span>PC health at a glance</span><span>14 one-click fixes</span><span>Browse their files</span><span>Voice calls</span><span>Draw on their screen</span><span>Drag &amp; drop files</span><span>Copy &amp; paste files</span><span>Admin tools in one click</span>
-  </div></div>
-  <div class="marquee"><div class="track rev" id="track2">
-    <span>Session reports</span><span>They see everything you do</span><span>Notes for every PC</span><span>Several PCs in tabs</span><span>Chat with quick replies</span><span>No passwords</span><span>Encrypted, peer-to-peer</span><span>Light &amp; dark theme</span><span>8 languages</span><span>Auto updates</span><span>Free forever</span>
-  </div></div>
-
-  <div class="wrap">
-    <div class="stats">
-      <div class="stat reveal"><b data-count="120">0</b><span>fps in Ultra mode</span></div>
-      <div class="stat reveal" style="--d:.08s"><b data-count="14">0</b><span>one-click fixes</span></div>
-      <div class="stat reveal" style="--d:.16s"><b data-count="0">0</b><span>passwords to read out</span></div>
-      <div class="stat reveal" style="--d:.24s"><b data-count="0" data-suffix=" €">0 €</b><span>no account, no ads</span></div>
-    </div>
-  </div>
-
   <section id="help">
     <div class="wrap">
-      <div class="sec-head reveal">
-        <div class="eyebrow scramble">New in 1.0</div>
-        <h2>A whole help desk, <em>right beside their screen.</em></h2>
-        <p>Open the panel from the session toolbar to see what's wrong, fix it, grab files, talk and point at things, without ever leaving the session.</p>
+      <div class="sec-head">
+        <div class="label">New in 1.0</div>
+        <h2>A help desk right beside their screen.</h2>
+        <p>Open the side panel from the session toolbar to see what's wrong, fix it, grab files, talk and point at things, without leaving the session.</p>
       </div>
-      <div class="desk reveal" id="desk">
-        <div class="desk-tabs" role="tablist">
-          <button class="dt on" type="button" role="tab" aria-selected="true"><i data-ic="pulse"></i><span><b>PC health</b><small>What's wrong, live</small></span><span class="bar"></span></button>
-          <button class="dt" type="button" role="tab" aria-selected="false"><i data-ic="bolt"></i><span><b>One-click fixes</b><small>14 repairs, as admin</small></span><span class="bar"></span></button>
-          <button class="dt" type="button" role="tab" aria-selected="false"><i data-ic="folder"></i><span><b>Their files</b><small>Browse and move files</small></span><span class="bar"></span></button>
-          <button class="dt" type="button" role="tab" aria-selected="false"><i data-ic="phone"></i><span><b>Call &amp; draw</b><small>Talk, circle, point</small></span><span class="bar"></span></button>
-          <button class="dt" type="button" role="tab" aria-selected="false"><i data-ic="report"></i><span><b>Reports</b><small>Every session written up</small></span><span class="bar"></span></button>
+      <div class="tabs" role="tablist" id="tabs">
+        <button class="tab on" type="button" role="tab" aria-selected="true"><i data-ic="pulse" data-mono></i>PC health</button>
+        <button class="tab" type="button" role="tab" aria-selected="false"><i data-ic="bolt" data-mono></i>One-click fixes</button>
+        <button class="tab" type="button" role="tab" aria-selected="false"><i data-ic="folder" data-mono></i>Their files</button>
+        <button class="tab" type="button" role="tab" aria-selected="false"><i data-ic="phone" data-mono></i>Call &amp; draw</button>
+        <button class="tab" type="button" role="tab" aria-selected="false"><i data-ic="report" data-mono></i>Reports</button>
+      </div>
+      <div class="pics" id="pics">
+        <picture class="on"><source srcset="/assets/app-pc.webp" type="image/webp"><img src="/assets/app-pc.jpg" alt="The PC panel: problems found, live CPU and memory, hardware" width="1440" height="900" loading="lazy"></picture>
+        <picture><source srcset="/assets/app-fixes.webp" type="image/webp"><img src="/assets/app-fixes.jpg" alt="The Fixes panel: a system file check running, finished fixes and the fix list" width="1440" height="900" loading="lazy"></picture>
+        <picture><source srcset="/assets/app-files.webp" type="image/webp"><img src="/assets/app-files.jpg" alt="Browsing the Documents folder of the other PC" width="1440" height="900" loading="lazy"></picture>
+        <picture><source srcset="/assets/app-call.webp" type="image/webp"><img src="/assets/app-call.jpg" alt="On a voice call while circling a print job on their screen" width="1440" height="900" loading="lazy"></picture>
+        <picture><source srcset="/assets/app-report.webp" type="image/webp"><img src="/assets/app-report.jpg" alt="A session report with what was found, the fixes, files, the call and the chat" width="1440" height="900" loading="lazy"></picture>
+      </div>
+      <div class="cap" id="cap">
+        <div>
+          <p class="on"><b>PC health.</b> Connect and see straight away what's wrong: a nearly full disk, a restart waiting for updates, antivirus off, a worn-out battery, each with its fix. Live CPU and memory, the apps using them, startup apps and the full specs are one click away.</p>
+          <p><b>One-click fixes.</b> Fourteen repairs a tech would otherwise type by hand: temp files, DNS, printing, Windows Update, SFC, DISM, chkdsk, a virus scan and more. They run as admin with live output, and the results stay at the top.</p>
+          <p><b>Their files.</b> Browse every folder and drive on the other PC. Download, upload, make folders, rename and delete, without asking anyone to find anything.</p>
+          <p><b>Call and draw.</b> Call the person you're helping right from the session and talk them through it. Circle a button or ping a spot, and your marks show up on their screen.</p>
+          <p><b>Reports.</b> Every session is written up for you: what you found, the fixes and how they went, the files, the call and the chat. Copy it into a ticket or save it as a file.</p>
         </div>
-        <div class="desk-frame">
-          <div class="desk-pics">
-            <picture class="on"><source srcset="/assets/app-pc.webp" type="image/webp"><img src="/assets/app-pc.jpg" alt="The PC panel: problems found, live CPU and memory, hardware" width="1440" height="900" loading="lazy"></picture>
-            <picture><source srcset="/assets/app-fixes.webp" type="image/webp"><img src="/assets/app-fixes.jpg" alt="The Fixes panel: a system file check running, finished fixes and the fix list" width="1440" height="900" loading="lazy"></picture>
-            <picture><source srcset="/assets/app-files.webp" type="image/webp"><img src="/assets/app-files.jpg" alt="Browsing the Documents folder of the other PC" width="1440" height="900" loading="lazy"></picture>
-            <picture><source srcset="/assets/app-call.webp" type="image/webp"><img src="/assets/app-call.jpg" alt="On a voice call while circling a print job on their screen" width="1440" height="900" loading="lazy"></picture>
-            <picture><source srcset="/assets/app-report.webp" type="image/webp"><img src="/assets/app-report.jpg" alt="A session report with what was found, the fixes, files, the call and the chat" width="1440" height="900" loading="lazy"></picture>
-          </div>
-          <div class="desk-note on"><i class="nd nd-bad">!</i><div>C: is almost full · 8.1 GB free<small>Found the moment you connect</small></div></div>
-          <div class="desk-note"><i class="nd nd-ok">✓</i><div>Clean temp files: freed 18 GB<small>Fix printing: 6 stuck jobs cleared</small></div></div>
-          <div class="desk-note"><i class="nd nd-blue">📁</i><div>2 files downloaded · 1.4 MB<small>Invoice March.pdf, Shipping labels.docx</small></div></div>
-          <div class="desk-note"><i class="nd nd-ok">📞</i><div>On a call with Maria<small>She answered with one click</small></div></div>
-          <div class="desk-note"><i class="nd nd-pink">📝</i><div>Report saved<small>Fixes, files, call and chat in one place</small></div></div>
-        </div>
-        <div class="desk-cap">
-          <div>
-            <p class="on"><b>PC health.</b> Connect and see straight away what's wrong: a nearly full disk, a restart waiting for updates, antivirus off, a worn-out battery, each with its fix. Live CPU and memory, the apps using them, startup apps and the full specs are one click away.</p>
-            <p><b>One-click fixes.</b> Fourteen repairs a tech would otherwise type by hand: temp files, DNS, printing, Windows Update, SFC, DISM, chkdsk, a virus scan and more. They run as admin with live output, and the results stay at the top.</p>
-            <p><b>Their files.</b> Browse every folder and drive on the other PC. Download, upload, make folders, rename and delete, without asking anyone to find anything.</p>
-            <p><b>Call and draw.</b> Call the person you're helping right from the session and talk them through it. Circle a button or ping a spot, and your marks show up on their screen.</p>
-            <p><b>Reports.</b> Every session is written up for you: what you found, the fixes and how they went, the files, the call and the chat. Copy it into a ticket or save it as a file.</p>
-          </div>
-          <a class="btn ghost mag" href="/changelog">Everything new in 1.0 →</a>
-        </div>
+        <a class="btn ghost sm" href="/changelog">Everything new in 1.0</a>
       </div>
     </div>
   </section>
 
   <section id="features">
     <div class="wrap">
-      <div class="sec-head reveal">
-        <div class="eyebrow scramble">Features</div>
-        <h2>Everything you need to <em>fix a PC.</em></h2>
-        <p>Built for techs, tweakers and support teams who fix PCs for a living: smooth video, real tools, files that just move, and a panel that shows you what's wrong.</p>
+      <div class="sec-head">
+        <div class="label">Features</div>
+        <h2>Everything you need to fix a PC.</h2>
+        <p>For techs, tweakers and support teams: smooth video, real tools, files that just move, and a panel that shows you what's wrong.</p>
       </div>
-      <div class="grid">
-        <div class="card reveal"><span class="tag">1.0</span><div class="ico"><i data-ic="pulse"></i></div><h3>PC health at a glance</h3><p>Connect and see what's wrong right away: a full disk, a restart waiting for updates, antivirus off, a worn-out battery. Each problem comes with its fix.</p></div>
-        <div class="card reveal" style="--d:.07s"><span class="tag">1.0</span><div class="ico"><i data-ic="bolt"></i></div><h3>14 one-click fixes</h3><p>Clean temp files, flush DNS, fix printing or Windows Update, repair system files with SFC and DISM, check the disk. As admin, with live output.</p></div>
-        <div class="card reveal" style="--d:.14s"><span class="tag">1.0</span><div class="ico"><i data-ic="folder"></i></div><h3>Browse their files</h3><p>Look through the folders and drives of the other PC, download and upload, make folders, rename and delete. No more asking them to find a file.</p></div>
-        <div class="card reveal"><span class="tag">1.0</span><div class="ico"><i data-ic="phone"></i></div><h3>Voice calls</h3><p>Call the person you're helping right from the session. It rings on their side and they answer with one click. No phone, no other app.</p></div>
-        <div class="card reveal" style="--d:.07s"><span class="tag">1.0</span><div class="ico"><i data-ic="pen"></i></div><h3>Draw on their screen</h3><p>Circle a button or ping a spot: your marks show up on their screen and fade away after a few seconds.</p></div>
-        <div class="card reveal" style="--d:.14s"><span class="tag">1.0</span><div class="ico"><i data-ic="report"></i></div><h3>Reports and notes</h3><p>Every session gets a report: what you found, which fixes ran, the files and the chat. Keep notes on each PC for next time.</p></div>
-        <div class="card reveal"><div class="ico"><i data-ic="activity"></i></div><h3>Smooth 60–120 fps</h3><p>GPU video encoding, no buffering and a separate fast lane for the mouse. It feels like sitting at the PC.</p></div>
-        <div class="card reveal" style="--d:.07s"><div class="ico"><i data-ic="wrench"></i></div><h3>Admin tools + restart</h3><p>Task Manager, Services, regedit or PowerShell open as admin on their PC. Restart it and NovaDesk reconnects you on its own.</p></div>
-        <div class="card reveal" style="--d:.14s"><div class="ico"><i data-ic="clipboard"></i></div><h3>Files that just move</h3><p>Drag files onto their screen, or Ctrl+C on one PC and Ctrl+V on the other. Both ways, for text, files and whole folders.</p></div>
-        <div class="card reveal"><div class="ico"><i data-ic="keyboard"></i></div><h3>Every shortcut works</h3><p>Win+R, Alt+Tab, the Windows key and even Discord hotkeys go to the remote PC, not yours.</p></div>
-        <div class="card reveal" style="--d:.07s"><div class="ico"><i data-ic="monitor"></i></div><h3>Tabs, monitors, chat</h3><p>Help several PCs at once in tabs, switch between all their monitors, and chat with quick replies while you work.</p></div>
-        <div class="card reveal" style="--d:.14s"><div class="ico"><i data-ic="eye"></i></div><h3>They see everything</h3><p>Nobody gets in without Accept. The person you help gets a live list of what you do, and moving their own mouse pauses you.</p></div>
+      <div class="features">
+        <div class="feat"><h3><i data-ic="pulse" data-mono></i>PC health at a glance<small>1.0</small></h3><p>Connect and see what's wrong right away: a full disk, a restart waiting for updates, antivirus off, a worn-out battery. Each problem comes with its fix.</p></div>
+        <div class="feat"><h3><i data-ic="bolt" data-mono></i>14 one-click fixes<small>1.0</small></h3><p>Clean temp files, flush DNS, fix printing or Windows Update, repair system files with SFC and DISM, check the disk. As admin, with live output.</p></div>
+        <div class="feat"><h3><i data-ic="folder" data-mono></i>Browse their files<small>1.0</small></h3><p>Look through the folders and drives of the other PC, download and upload, make folders, rename and delete. No more asking them to find a file.</p></div>
+        <div class="feat"><h3><i data-ic="phone" data-mono></i>Voice calls<small>1.0</small></h3><p>Call the person you're helping right from the session. It rings on their side and they answer with one click. No phone, no other app.</p></div>
+        <div class="feat"><h3><i data-ic="pen" data-mono></i>Draw on their screen<small>1.0</small></h3><p>Circle a button or ping a spot: your marks show up on their screen and fade away after a few seconds.</p></div>
+        <div class="feat"><h3><i data-ic="report" data-mono></i>Reports and notes<small>1.0</small></h3><p>Every session gets a report: what you found, which fixes ran, the files and the chat. Keep notes on each PC for next time.</p></div>
+        <div class="feat"><h3><i data-ic="activity" data-mono></i>Smooth 60–120 fps</h3><p>GPU video encoding, no buffering and a separate fast lane for the mouse. It feels like sitting at the PC.</p></div>
+        <div class="feat"><h3><i data-ic="wrench" data-mono></i>Admin tools and restart</h3><p>Task Manager, Services, regedit or PowerShell open as admin on their PC. Restart it and NovaDesk reconnects you on its own.</p></div>
+        <div class="feat"><h3><i data-ic="clipboard" data-mono></i>Files that just move</h3><p>Drag files onto their screen, or Ctrl+C on one PC and Ctrl+V on the other. Both ways, for text, files and whole folders.</p></div>
+        <div class="feat"><h3><i data-ic="keyboard" data-mono></i>Every shortcut works</h3><p>Win+R, Alt+Tab, the Windows key and even Discord hotkeys go to the remote PC, not yours.</p></div>
+        <div class="feat"><h3><i data-ic="monitor" data-mono></i>Tabs, monitors, chat</h3><p>Help several PCs at once in tabs, switch between all their monitors, and chat with quick replies while you work.</p></div>
+        <div class="feat"><h3><i data-ic="eye" data-mono></i>They see everything</h3><p>Nobody gets in without Accept. The person you help gets a live list of what you do, and moving their own mouse pauses you.</p></div>
       </div>
     </div>
   </section>
 
   <section id="private">
     <div class="wrap">
-      <div class="p2p reveal">
+      <div class="p2p">
         <div>
-          <div class="eyebrow scramble">Peer to peer</div>
-          <h3>Straight from PC to PC.</h3>
+          <div class="label">Peer to peer</div>
+          <h2>Straight from PC to PC.</h2>
           <p>Our server only introduces the two PCs. Your screen, sound, keystrokes and files never pass through it.</p>
-          <ul><li>Encrypted end to end</li><li>No account, nothing stored about you</li><li>Nobody gets in without Accept</li></ul>
+          <ul>
+            <li><i data-ic="check" data-mono></i>Encrypted end to end</li>
+            <li><i data-ic="check" data-mono></i>No account, nothing stored about you</li>
+            <li><i data-ic="check" data-mono></i>Nobody gets in without Accept</li>
+          </ul>
         </div>
-        <div class="beam">
-          <svg viewBox="0 0 560 300">
-            <defs>
-              <linearGradient id="wireGrad" x1="0" x2="1"><stop offset="0" stop-color="#5b8cff"/><stop offset=".5" stop-color="#e15cff"/><stop offset="1" stop-color="#8a63ff"/></linearGradient>
-              <linearGradient id="scanGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgba(122,162,255,0)"/><stop offset="1" stop-color="rgba(122,162,255,.35)"/></linearGradient>
-              <filter id="soft"><feGaussianBlur stdDeviation="3"/></filter>
-            </defs>
-            <path class="wire" d="M150 150 C 250 70, 310 70, 410 150"/>
-            <path class="wire back" d="M150 160 C 250 240, 310 240, 410 160"/>
-            <circle r="6" fill="#9fb8ff" filter="url(#soft)"><animateMotion dur="1.6s" repeatCount="indefinite" path="M150 150 C 250 70, 310 70, 410 150"/></circle>
-            <circle r="5" fill="#f0a6ff"><animateMotion dur="1.6s" begin=".8s" repeatCount="indefinite" path="M150 150 C 250 70, 310 70, 410 150"/></circle>
-            <circle r="5" fill="#7aa2ff"><animateMotion dur="2s" repeatCount="indefinite" path="M410 160 C 310 240, 250 240, 150 160"/></circle>
-            <circle r="4" fill="#c5b3ff"><animateMotion dur="2s" begin="1s" repeatCount="indefinite" path="M410 160 C 310 240, 250 240, 150 160"/></circle>
-            <g transform="translate(280 106)"><circle class="lockring" r="20"/><circle class="lock" r="20"/><path d="M-6 0v-4a6 6 0 0 1 12 0v4M-9 0h18v12h-18z" fill="none" stroke="#b4c6ff" stroke-width="2" stroke-linejoin="round"/></g>
-            <g class="pc" transform="translate(20 90)"><rect class="screen" width="140" height="96" rx="10"/><clipPath id="c1"><rect width="140" height="96" rx="10"/></clipPath><g clip-path="url(#c1)"><rect class="scan" y="-20" width="140" height="20"/></g><path d="M50 106h40M70 96v10" stroke="#3b4462" stroke-width="3" stroke-linecap="round"/><text x="70" y="140">Your PC</text></g>
-            <g class="pc" transform="translate(400 90)"><rect class="screen" width="140" height="96" rx="10"/><clipPath id="c2"><rect width="140" height="96" rx="10"/></clipPath><g clip-path="url(#c2)"><rect class="scan" y="-20" width="140" height="20" style="animation-delay:-1.2s"/></g><path d="M50 106h40M70 96v10" stroke="#3b4462" stroke-width="3" stroke-linecap="round"/><text x="70" y="140">Their PC</text></g>
+        <div class="diagram">
+          <svg viewBox="0 0 520 220" fill="none" font-family="Inter, sans-serif" font-size="13">
+            <rect x="20" y="70" width="130" height="84" rx="6" stroke="#36383e" stroke-width="1.5" fill="#1c1d21"/>
+            <path d="M65 170h40M85 154v16" stroke="#36383e" stroke-width="1.5"/>
+            <text x="85" y="196" fill="#8e9098" text-anchor="middle">Your PC</text>
+            <rect x="370" y="70" width="130" height="84" rx="6" stroke="#36383e" stroke-width="1.5" fill="#1c1d21"/>
+            <path d="M415 170h40M435 154v16" stroke="#36383e" stroke-width="1.5"/>
+            <text x="435" y="196" fill="#8e9098" text-anchor="middle">Their PC</text>
+            <path d="M150 112h220" stroke="#3d7cf2" stroke-width="1.5"/>
+            <rect x="222" y="97" width="76" height="30" rx="4" fill="#16171a" stroke="#36383e"/>
+            <text x="260" y="117" fill="#ececee" text-anchor="middle">encrypted</text>
+            <rect x="215" y="8" width="90" height="34" rx="6" stroke="#36383e" stroke-dasharray="3 3"/>
+            <text x="260" y="30" fill="#8e9098" text-anchor="middle">ID server</text>
+            <path d="M85 70V25h130M435 70V25H305" stroke="#36383e" stroke-dasharray="3 3"/>
           </svg>
         </div>
       </div>
@@ -506,26 +311,30 @@
 
   <section id="tour">
     <div class="wrap">
-      <div class="sec-head reveal">
-        <div class="eyebrow scramble">Tour</div>
-        <h2>From ID to <em>in control</em> in seconds.</h2>
+      <div class="sec-head">
+        <div class="label">How it works</div>
+        <h2>From ID to in control in seconds.</h2>
         <p>Install NovaDesk on both PCs. That's the only setup.</p>
       </div>
-      <div class="tour">
-        <div class="row reveal">
-          <div><div class="num">1</div><h3>Type their ID</h3><p>Every PC gets a 9-digit ID. Type it in the bar at the top and press Connect. Your recent PCs show up with a live green dot, their specs and your notes.</p></div>
+      <div class="steps">
+        <div class="step">
+          <div class="n">01</div>
+          <div><h3>Type their ID</h3><p>Every PC gets a 9-digit ID. Type it in the bar at the top and press Connect. Your recent PCs show up with a green dot when they're online, their specs and your notes.</p></div>
           <div class="pic"><picture><source srcset="/assets/app-home.webp" type="image/webp"><img src="/assets/app-home.jpg" alt="NovaDesk home with this month's numbers and recent PCs" width="1440" height="900" loading="lazy"></picture></div>
         </div>
-        <div class="row reveal">
-          <div><div class="num">2</div><h3>They click Accept</h3><p>The other PC sees who's connecting and what they'll be able to do. One click and you're in. No passwords to read out over the phone.</p></div>
+        <div class="step">
+          <div class="n">02</div>
+          <div><h3>They click Accept</h3><p>The other PC sees who's connecting and what they'll be able to do. One click and you're in. No passwords to read out over the phone.</p></div>
           <div class="pic"><picture><source srcset="/assets/app-incoming.webp" type="image/webp"><img src="/assets/app-incoming.jpg" alt="The incoming connection popup with Accept and Dismiss" width="1180" height="760" loading="lazy"></picture></div>
         </div>
-        <div class="row reveal">
-          <div><div class="num">3</div><h3>They see everything you do</h3><p>While you work, the person you help sees a live list: the files you copy, the fixes you run, the apps you close. They can chat, answer your call or end the session any time.</p></div>
+        <div class="step">
+          <div class="n">03</div>
+          <div><h3>They see everything you do</h3><p>While you work, the person you help sees a live list: the files you copy, the fixes you run, the apps you close. They can chat, answer your call or end the session any time.</p></div>
           <div class="pic"><picture><source srcset="/assets/app-activity.webp" type="image/webp"><img src="/assets/app-activity.jpg" alt="The shared PC with the live list of what the technician is doing" width="1180" height="760" loading="lazy"></picture></div>
         </div>
-        <div class="row reveal">
-          <div><div class="num">4</div><h3>Every session is written up</h3><p>History keeps every session in and out with its report: what was wrong, what you fixed, the files and the chat. Copy it into an invoice or a ticket in one click.</p></div>
+        <div class="step">
+          <div class="n">04</div>
+          <div><h3>Every session is written up</h3><p>History keeps every session in and out with its report: what was wrong, what you fixed, the files and the chat. Copy it into an invoice or a ticket in one click.</p></div>
           <div class="pic"><picture><source srcset="/assets/app-history.webp" type="image/webp"><img src="/assets/app-history.jpg" alt="Session history with reports" width="1440" height="900" loading="lazy"></picture></div>
         </div>
       </div>
@@ -534,11 +343,11 @@
 
   <section id="faq">
     <div class="wrap">
-      <div class="sec-head reveal">
-        <div class="eyebrow scramble">FAQ</div>
+      <div class="sec-head">
+        <div class="label">FAQ</div>
         <h2>Questions</h2>
       </div>
-      <div class="faq reveal">
+      <div class="faq">
         <details>
           <summary>Windows says "Windows protected your PC". Is that normal?</summary>
           <p>Yes. NovaDesk isn't code-signed yet, so SmartScreen doesn't recognise it. Click <b>More info</b>, then <b>Run anyway</b>. You only see this once.</p>
@@ -581,7 +390,7 @@
         </details>
         <details>
           <summary>Found a bug or need help?</summary>
-          <p>Join our <a href="https://discord.gg/u35AAFswW7" target="_blank" rel="noopener" style="color:var(--accent)">Discord</a>. In the app, <b>Settings → Report a bug</b> copies your app version and Windows details so you can paste them there.</p>
+          <p>Join our <a href="https://discord.gg/u35AAFswW7" target="_blank" rel="noopener">Discord</a>. In the app, <b>Settings → Report a bug</b> copies your app version and Windows details so you can paste them there.</p>
         </details>
         <details>
           <summary>Does it work on Mac or Linux?</summary>
@@ -589,434 +398,71 @@
         </details>
         <details>
           <summary>Is there a version without installing?</summary>
-          <p>Yes: the <a href="/download/portable" style="color:var(--accent)">portable version</a> runs without installing. It doesn't update itself and can't control admin windows.</p>
+          <p>Yes: the <a href="/download/portable">portable version</a> runs without installing. It doesn't update itself and can't control admin windows.</p>
         </details>
       </div>
     </div>
   </section>
 
   <div class="wrap">
-    <div class="final reveal">
-      <h2>Ready when <em>you</em> are.</h2>
-      <p>Install on your PC and your client's. Start helping in under a minute.</p>
-      <span class="halo"><a class="btn primary big mag burst" href="/download">
-        <i data-ic="download" data-mono></i>
-        Download for Windows
-      </a></span>
+    <div class="final">
+      <div>
+        <h2>Ready when you are.</h2>
+        <p>Install it on your PC and your client's. Start helping in under a minute.</p>
+      </div>
+      <a class="btn primary" href="/download"><i data-ic="download" data-mono></i>Download for Windows</a>
     </div>
   </div>
 
   <footer>
     <div class="wrap">
-      <div class="brand" style="font-size:15px"><img src="/assets/icon.svg" alt="" style="width:24px;height:24px">NovaDesk</div>
-      <div style="display:flex;gap:22px;align-items:center"><a href="https://discord.gg/u35AAFswW7" target="_blank" rel="noopener" style="color:var(--text)">Discord · Help &amp; bug reports</a><span id="footVer">Free remote desktop for Windows</span></div>
+      <span class="brand"><img src="/assets/icon.svg" alt="">NovaDesk</span>
+      <span id="footVer">Free remote desktop for Windows</span>
+      <span class="sp"></span>
+      <a href="/changelog">Changelog</a>
+      <a href="/download/portable">Portable version</a>
+      <a href="https://discord.gg/u35AAFswW7" target="_blank" rel="noopener">Discord · help and bug reports</a>
     </div>
   </footer>
 
   <script>
   (() => {
-    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const $ = (id) => document.getElementById(id);
-    let mx = -999, my = -999;
 
-    const sky = $('sky'), g = sky.getContext('2d');
-    let W, H, stars = [], shots = [];
-    const size = () => {
-      const dpr = Math.min(devicePixelRatio || 1, 2);
-      W = innerWidth; H = innerHeight;
-      sky.width = W * dpr; sky.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      stars = Array.from({ length: Math.round((W * H) / 5200) }, () => ({ x: Math.random() * W, y: Math.random() * H, vx: (Math.random() - .5) * .08, vy: (Math.random() - .5) * .08, r: Math.random() * 1.3 + .2, p: Math.random() * 6.28, s: .4 + Math.random() * 1.6 }));
-    };
-    size(); addEventListener('resize', size);
-    const frame = (t) => {
-      g.clearRect(0, 0, W, H);
-      const near = [];
-      for (const st of stars) {
-        st.x = (st.x + st.vx + W) % W; st.y = (st.y + st.vy + H) % H;
-        const dx = st.x - mx, dy = st.y - my, d2 = dx * dx + dy * dy;
-        if (d2 < 32000) { st.x += dx * .004; st.y += dy * .004; near.push(st); }
-        const a = .35 + .65 * Math.abs(Math.sin(st.p + t / 1000 * st.s));
-        g.globalAlpha = a; g.fillStyle = '#dfe6ff';
-        g.beginPath(); g.arc(st.x, st.y, st.r + (d2 < 32000 ? .6 : 0), 0, 6.283); g.fill();
-      }
-      g.lineWidth = 1;
-      for (let i = 0; i < near.length; i++) {
-        const s1 = near[i];
-        const dm = Math.hypot(s1.x - mx, s1.y - my);
-        g.globalAlpha = Math.max(0, 1 - dm / 180) * .55; g.strokeStyle = '#a99cff';
-        g.beginPath(); g.moveTo(mx, my); g.lineTo(s1.x, s1.y); g.stroke();
-        for (let j = i + 1; j < near.length; j++) {
-          const s2 = near[j], d = Math.hypot(s1.x - s2.x, s1.y - s2.y);
-          if (d < 90) { g.globalAlpha = (1 - d / 90) * .35; g.strokeStyle = '#7aa2ff'; g.beginPath(); g.moveTo(s1.x, s1.y); g.lineTo(s2.x, s2.y); g.stroke(); }
-        }
-      }
-      if (Math.random() < .008 && shots.length < 3) shots.push({ x: Math.random() * W * .8 + W * .2, y: Math.random() * H * .4, v: 9 + Math.random() * 7, life: 1 });
-      for (const sh of shots) {
-        sh.x -= sh.v; sh.y += sh.v * .45; sh.life -= .016;
-        const grd = g.createLinearGradient(sh.x, sh.y, sh.x + 140, sh.y - 63);
-        grd.addColorStop(0, `rgba(220,226,255,${sh.life})`); grd.addColorStop(1, 'rgba(220,226,255,0)');
-        g.globalAlpha = 1; g.strokeStyle = grd; g.lineWidth = 1.8;
-        g.beginPath(); g.moveTo(sh.x, sh.y); g.lineTo(sh.x + 140, sh.y - 63); g.stroke();
-        g.fillStyle = `rgba(255,255,255,${sh.life})`; g.beginPath(); g.arc(sh.x, sh.y, 1.6, 0, 6.283); g.fill();
-      }
-      shots = shots.filter((s) => s.life > 0);
-      if (!calm) requestAnimationFrame(frame);
-    };
-    requestAnimationFrame(frame);
-
-    const glow = $('glow'), dot = $('dot');
-    let gx = -100, gy = -100;
-    addEventListener('pointermove', (e) => { mx = e.clientX; my = e.clientY; dot.style.transform = `translate(${mx}px, ${my}px)`; }, { passive: true });
-    addEventListener('pointerleave', () => { mx = my = -999; });
-    const follow = () => { gx += (mx - gx) * .18; gy += (my - gy) * .18; glow.style.transform = `translate(${gx}px, ${gy}px)`; if (!calm) requestAnimationFrame(follow); };
-    follow();
-    document.querySelectorAll('a, button, summary, .card').forEach((el) => {
-      el.addEventListener('pointerenter', () => glow.classList.add('big'));
-      el.addEventListener('pointerleave', () => glow.classList.remove('big'));
-    });
-    addEventListener('pointerdown', (e) => {
-      for (let i = 0; i < 8; i++) {
-        const s = document.createElement('span'); s.className = 'spark';
-        const a = (i / 8) * 6.283, d = 26 + Math.random() * 20;
-        s.style.left = e.clientX + 'px'; s.style.top = e.clientY + 'px';
-        s.style.background = ['#7aa2ff', '#c07bff', '#e15cff'][i % 3];
-        document.body.append(s);
-        s.animate([{ transform: 'translate(-50%,-50%) scale(1)', opacity: 1 }, { transform: `translate(calc(-50% + ${Math.cos(a) * d}px), calc(-50% + ${Math.sin(a) * d}px)) scale(0)`, opacity: 0 }], { duration: 550, easing: 'cubic-bezier(.2,.8,.2,1)' }).onfinish = () => s.remove();
-      }
-    });
-
-    const nav = $('nav'), links = [...document.querySelectorAll('.links a[href^="#"]')];
-    const onScroll = () => {
-      const h = document.documentElement.scrollHeight - innerHeight;
-      $('progress').style.width = (h > 0 ? (scrollY / h) * 100 : 0) + '%';
-      nav.classList.toggle('small', scrollY > 40);
-      let cur = null;
-      for (const a of links) { const sec = document.querySelector(a.getAttribute('href')); if (sec && sec.getBoundingClientRect().top < innerHeight * .4) cur = a; }
-      links.forEach((a) => a.classList.toggle('cur', a === cur));
-      document.querySelectorAll('.pic').forEach((p) => { const r = p.getBoundingClientRect(); p.style.setProperty('--py', ((r.top + r.height / 2 - innerHeight / 2) * -.06).toFixed(1) + 'px'); });
-      const pr = Math.min(1, Math.max(0, scrollY / 380));
-      if (!stage.matches(':hover')) tilt.style.setProperty('--rx', (14 - pr * 8).toFixed(2) + 'deg');
-    };
-
-    const h1a = $('h1a');
-    h1a.innerHTML = [...h1a.textContent].map((c, i) => c === ' ' ? ' ' : `<span class="ch" style="--i:${i}">${c}</span>`).join('');
-    const words = ['anywhere.', 'the help desk.', 'the office.', 'your workshop.', 'another country.', 'the server room.'];
-    if (document.documentElement.classList.contains('xmas')) words.splice(2, 0, "grandma's house.", 'the Christmas party.');
-    let wi = 0;
-    if (!calm) setInterval(() => {
-      wi = (wi + 1) % words.length;
-      const s = document.createElement('span'); s.className = 'in'; s.textContent = words[wi];
-      $('rot').replaceChildren(s);
-    }, 2600);
-
-    document.querySelectorAll('.mag').forEach((b) => {
-      b.addEventListener('pointermove', (e) => { const r = b.getBoundingClientRect(); b.style.transform = `translate(${(e.clientX - r.left - r.width / 2) * .22}px, ${(e.clientY - r.top - r.height / 2) * .32}px)`; });
-      b.addEventListener('pointerleave', () => { b.style.transition = 'transform .5s cubic-bezier(.2,1.6,.4,1), box-shadow .2s'; b.style.transform = ''; setTimeout(() => (b.style.transition = ''), 500); });
-    });
-    document.querySelectorAll('.burst').forEach((b) => b.addEventListener('click', (e) => {
-      const r = b.getBoundingClientRect();
-      for (let i = 0; i < 36; i++) {
-        const s = document.createElement('span'); s.className = 'spark';
-        const a = Math.random() * 6.283, d = 60 + Math.random() * 140, sz = 4 + Math.random() * 6;
-        s.style.cssText = `left:${r.left + r.width / 2}px;top:${r.top + r.height / 2}px;width:${sz}px;height:${sz}px;background:${['#7aa2ff', '#c07bff', '#e15cff', '#fff'][i % 4]};box-shadow:0 0 10px currentColor`;
-        document.body.append(s);
-        s.animate([{ transform: 'translate(-50%,-50%)', opacity: 1 }, { transform: `translate(calc(-50% + ${Math.cos(a) * d}px), calc(-50% + ${Math.sin(a) * d + 40}px)) rotate(${Math.random() * 360}deg)`, opacity: 0 }], { duration: 900 + Math.random() * 500, easing: 'cubic-bezier(.15,.8,.3,1)' }).onfinish = () => s.remove();
-      }
-    }));
-
-    const stage = document.querySelector('.stage'), tilt = $('tilt');
-    stage.addEventListener('pointermove', (e) => {
-      const r = stage.getBoundingClientRect();
-      const x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
-      tilt.style.setProperty('--ry', (x * 10).toFixed(2) + 'deg');
-      tilt.style.setProperty('--rx', (6 - y * 8).toFixed(2) + 'deg');
-    });
-    stage.addEventListener('pointerleave', () => { tilt.style.setProperty('--ry', '0deg'); tilt.style.setProperty('--rx', '6deg'); });
-    addEventListener('scroll', onScroll, { passive: true }); onScroll();
-
-    document.querySelectorAll('.card').forEach((c) => {
-      c.addEventListener('pointermove', (e) => {
-        const r = c.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-        c.style.setProperty('--x', x + 'px'); c.style.setProperty('--y', y + 'px');
-        c.style.setProperty('--cy', ((x / r.width - .5) * 12).toFixed(2) + 'deg');
-        c.style.setProperty('--cx', ((.5 - y / r.height) * 12).toFixed(2) + 'deg');
-      });
-      c.addEventListener('pointerleave', () => { c.style.setProperty('--cx', '0deg'); c.style.setProperty('--cy', '0deg'); });
-    });
-
-    const shot = $('shot'), cur = $('cursor'), typed = $('typed');
-    const at = (px, py) => { cur.style.transform = `translate(${px * shot.clientWidth}px, ${py * shot.clientHeight}px)`; };
-    const click = (px, py) => {
-      const r = document.createElement('div'); r.className = 'ripple';
-      r.style.left = px * shot.clientWidth + 4 + 'px'; r.style.top = py * shot.clientHeight + 4 + 'px';
-      shot.append(r); setTimeout(() => r.remove(), 800);
-    };
-    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-    const demo = async () => {
-      for (;;) {
-        at(.272, .032); await wait(1200); click(.272, .032); typed.textContent = ''; typed.classList.add('on'); await wait(300);
-        const id = String(100000000 + Math.floor(Math.random() * 899999999)).replace(/(\d{3})(?=\d)/g, '$1 ');
-        for (const ch of id) { typed.textContent += ch; await wait(ch === ' ' ? 60 : 95); }
-        await wait(350); at(.384, .032); await wait(1150); click(.384, .032); await wait(700);
-        typed.classList.remove('on');
-        for (const [px, py] of [[.3, .52], [.49, .52], [.68, .27], [.085, .38]]) { at(px, py); await wait(1250); click(px, py); await wait(500); }
-      }
-    };
-    if (!calm) { at(.5, .5); demo(); }
-    if (!calm) setInterval(() => { $('chipFps').textContent = `${58 + Math.round(Math.random() * 3)} fps · ${9 + Math.round(Math.random() * 7)} ms`; }, 1200);
-
-    const scramble = (el) => {
-      const final = el.textContent, glyphs = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#%&*+<>';
-      let f = 0;
-      const step = () => {
-        el.textContent = [...final].map((c, i) => (c === ' ' || i < f / 2 ? c : glyphs[(Math.random() * glyphs.length) | 0])).join('');
-        if (f++ < final.length * 2) requestAnimationFrame(step); else el.textContent = final;
-      };
-      step();
-    };
-    const countUp = (el) => {
-      const to = Number(el.dataset.count), suf = el.dataset.suffix ?? '', t0 = performance.now(), dur = 1400;
-      const step = (t) => { const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3); el.textContent = Math.round(to * e) + suf; if (k < 1) requestAnimationFrame(step); };
-      requestAnimationFrame(step);
-    };
-    const io = new IntersectionObserver((es) => es.forEach((e) => {
-      if (!e.isIntersecting) return;
-      e.target.classList.add('on');
-      e.target.querySelectorAll('[data-count]').forEach(countUp);
-      e.target.querySelectorAll('.scramble').forEach(scramble);
-      io.unobserve(e.target);
-    }), { threshold: .15 });
-    document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
-
-    document.querySelectorAll('.theme-sw button').forEach((b) => b.addEventListener('click', () => {
+    const shot = $('shot');
+    document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => {
       const light = b.dataset.t === 'light';
-      document.querySelectorAll('.theme-sw button').forEach((x) => x.classList.toggle('on', x === b));
-      if (light) document.querySelectorAll('.hp-light [data-srcset], .hp-light [data-src]').forEach((el) => {
-        if (el.dataset.srcset) { el.srcset = el.dataset.srcset; el.removeAttribute('data-srcset'); }
-        if (el.dataset.src) { el.src = el.dataset.src; el.removeAttribute('data-src'); }
-      });
-      $('shot').classList.toggle('light', light);
+      shot.querySelectorAll('.light [data-srcset]').forEach((s) => { s.srcset = s.dataset.srcset; s.removeAttribute('data-srcset'); });
+      shot.querySelectorAll('.light [data-src]').forEach((s) => { s.src = s.dataset.src; s.removeAttribute('data-src'); });
+      document.querySelectorAll('.seg button').forEach((x) => x.classList.toggle('on', x === b));
+      shot.classList.toggle('is-light', light);
     }));
 
-    const desk = $('desk');
-    if (desk) {
-      const tabs = [...desk.querySelectorAll('.dt')], groups = [desk.querySelectorAll('.desk-pics picture'), desk.querySelectorAll('.desk-note'), desk.querySelectorAll('.desk-cap p')];
-      const show = (i) => {
-        tabs.forEach((t, k) => { t.classList.toggle('on', k === i); t.setAttribute('aria-selected', String(k === i)); });
-        groups.forEach((g) => g.forEach((el, k) => el.classList.toggle('on', k === i)));
-        const bar = tabs[i].querySelector('.bar');
-        bar.style.animation = 'none'; void bar.offsetWidth; bar.style.animation = '';
-      };
-      tabs.forEach((t, i) => {
-        t.addEventListener('click', () => show(i));
-        t.querySelector('.bar').addEventListener('animationend', () => show((i + 1) % tabs.length));
-      });
-      new IntersectionObserver((es) => es.forEach((e) => desk.classList.toggle('playing', e.isIntersecting)), { threshold: .35 }).observe(desk);
-    }
+    const tabs = [...document.querySelectorAll('#tabs .tab')], pics = [...document.querySelectorAll('#pics picture')], caps = [...document.querySelectorAll('#cap p')];
+    tabs.forEach((t, i) => t.addEventListener('click', () => {
+      tabs.forEach((x, k) => { x.classList.toggle('on', k === i); x.setAttribute('aria-selected', k === i); });
+      pics.forEach((x, k) => x.classList.toggle('on', k === i));
+      caps.forEach((x, k) => x.classList.toggle('on', k === i));
+    }));
 
-    for (const id of ['track1', 'track2']) { const t = $(id); t.innerHTML += t.innerHTML; }
-
-    let shown = 0;
+    const ago = (s) => s < 3600 ? Math.max(1, Math.round(s / 60)) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : Math.round(s / 86400) === 1 ? 'yesterday' : Math.round(s / 86400) + ' days ago';
     const live = () => fetch('/api/live', { cache: 'no-store' }).then((r) => r.json()).then((d) => {
-      const n = Number(d.online) || 0, from = shown, t0 = performance.now();
-      $('livePill').parentElement.classList.toggle('quiet', !n);
-      if (!n) { $('livePill').textContent = 'Free for everyone'; shown = 0; return; }
-      $('livePill').innerHTML = `<b id="liveNum">${from}</b> desk${n === 1 ? '' : 's'} online right now`;
-      const step = (t) => { const k = Math.min(1, (t - t0) / 900); $('liveNum').textContent = Math.round(from + (n - from) * k); if (k < 1) requestAnimationFrame(step); };
-      requestAnimationFrame(step); shown = n;
+      const n = Number(d.online) || 0;
+      $('online').hidden = !n;
+      $('onlineText').textContent = n + (n === 1 ? ' desk' : ' desks') + ' online now';
     }).catch(() => {});
-    live(); setInterval(live, 15000);
+    live(); setInterval(live, 30000);
     fetch('/api/latest').then((r) => (r.ok ? r.json() : null)).then((v) => {
       if (!v || !v.version) return;
       const mb = v.size ? ' · ' + Math.round(v.size / 1048576) + ' MB' : '';
-      $('verPill').textContent = ' · v' + v.version;
-      $('dlInfo').textContent = 'Version ' + v.version + mb + ' · 64-bit · Windows 10 & 11 · updates itself automatically';
-      $('footVer').textContent = 'Latest version ' + v.version;
+      $('dlInfo').textContent = 'Version ' + v.version + mb + ' · Windows 10 & 11 · updates itself';
+      $('footVer').textContent = 'Version ' + v.version;
       const s = (Date.now() - Date.parse(v.published)) / 1000;
       if (isFinite(s) && s >= 0) {
-        const ago = s < 3600 ? Math.max(1, Math.round(s / 60)) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : Math.round(s / 86400) === 1 ? 'yesterday' : Math.round(s / 86400) + ' days ago';
-        $('relText').innerHTML = 'v' + v.version + ' · updated <b>' + ago + '</b>';
+        $('relBadge').textContent = 'Updated ' + ago(s);
         $('relBadge').hidden = false;
-        $('relBadge').classList.toggle('fresh', s < 3 * 86400);
-        $('footVer').innerHTML = '<a href="/changelog">Latest version ' + v.version + ' · updated ' + ago + '</a>';
       }
     }).catch(() => {});
-  })();
-  </script>
-  <script>
-  (() => {
-    const html = document.documentElement;
-    if (!html.classList.contains('xmas')) return;
-    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const now = new Date(), m = now.getMonth(), d = now.getDate();
-
-    document.querySelector('.aurora').append(document.createElement('span'));
-
-    let text;
-    if (m === 11 && d < 24) { const n = 25 - d; text = `<b>${n} day${n === 1 ? '' : 's'}</b> to Christmas · fix the family PC from anywhere`; }
-    else if (m === 11 && d === 24) text = '<b>Christmas Eve!</b> Fix the family PC from anywhere';
-    else if (m === 11 && d <= 26) text = '<b>Merry Christmas!</b> 🎁 From the NovaDesk team';
-    else if (m === 11) text = '<b>Happy New Year</b> is almost here 🎆';
-    else text = '<b>Happy New Year!</b> 🎆 From the NovaDesk team';
-    const ban = document.createElement('div');
-    ban.className = 'xm-banner';
-    ban.innerHTML = `<span class="tree">🎄</span><span>${text}</span>`;
-    const pill = document.querySelector('.hero .pill');
-    pill.before(ban);
-    ban.after(Object.assign(document.createElement('span'), { className: 'xm-break' }));
-
-    const hat = `<svg class="hat" viewBox="0 0 30 26"><path d="M3 20 C6 9, 14 2, 24 4 C27 5, 28 9, 26 12 C23 9, 19 10, 17 14 L16 20 Z" fill="#e8243f"/><path d="M3 20 C6 9, 14 2, 24 4" fill="none" stroke="#ff6b80" stroke-width="1.5" opacity=".6"/><rect x="1" y="18" width="18" height="6" rx="3" fill="#f4f7ff"/><circle cx="26" cy="13" r="3.6" fill="#f4f7ff"/></svg>`;
-    document.querySelectorAll('.brand').forEach((b) => b.insertAdjacentHTML('afterbegin', hat));
-
-    const nav = document.getElementById('nav');
-    const lights = document.createElement('div');
-    lights.className = 'lights';
-    nav.append(lights);
-    const colors = ['#ff3b4e', '#2bd46a', '#ffc83d', '#5b8cff', '#c06bff'];
-    const bulbs = [];
-    const buildLights = () => {
-      const W = innerWidth, span = 64, n = Math.ceil(W / span) + 1;
-      let path = 'M0 0';
-      lights.innerHTML = '';
-      bulbs.length = 0;
-      for (let i = 0; i < n; i++) path += ` Q${i * span + span / 2} 16 ${(i + 1) * span} 0`;
-      lights.insertAdjacentHTML('afterbegin', `<svg><path d="${path}" fill="none" stroke="#2c3244" stroke-width="2"/></svg>`);
-      for (let i = 0; i < n; i++) {
-        for (const f of [.3, .7]) {
-          const x = i * span + span * f, t = f, y = 2 * (1 - t) * t * 16;
-          const b = document.createElement('span');
-          b.className = 'bulb';
-          b.style.cssText = `left:${x}px;top:${y + 2}px;--c:${colors[(i * 2 + (f > .5)) % colors.length]};--d:${1.1 + Math.random() * 1.4}s;--dl:${-Math.random() * 2}s`;
-          lights.append(b); bulbs.push(b);
-        }
-      }
-    };
-    buildLights();
-    addEventListener('resize', buildLights);
-    addEventListener('pointermove', (e) => {
-      if (e.clientY > 120) { bulbs.forEach((b) => b.classList.remove('hot')); return; }
-      for (const b of bulbs) { const r = b.getBoundingClientRect(); b.classList.toggle('hot', Math.abs(r.left - e.clientX) < 70 && Math.abs(r.top - e.clientY) < 60); }
-    }, { passive: true });
-
-    document.querySelectorAll('.card, .stat, .row, .p2p, .final, .chip').forEach((el) => el.insertAdjacentHTML('afterbegin', '<i class="snowcap"></i>'));
-
-    const final = document.querySelector('.final');
-    final.insertAdjacentHTML('beforeend', `<div class="xm-ground"><div class="hill"></div><span class="pine" style="left:4%;--z:70px">🎄</span><span class="pine" style="left:10%;--z:46px;animation-delay:-1s">🎄</span><span class="pine" style="right:10%;--z:50px;animation-delay:-2s">🎄</span><span class="pine" style="right:3%;--z:76px;animation-delay:-3s">🎄</span><span class="pine" style="left:16%;--z:30px;animation-delay:-1.5s">🎁</span><span class="pine" style="right:16%;--z:32px;animation-delay:-.5s">🎁</span></div>`);
-
-    const fv = document.getElementById('footVer');
-    fv.insertAdjacentHTML('afterend', '<span>🎄 Merry Christmas &amp; Happy New Year</span>');
-
-    document.querySelectorAll('.burst').forEach((b) => b.addEventListener('click', () => {
-      const r = b.getBoundingClientRect();
-      const em = ['❄️', '🎁', '⭐', '🎄', '✨', '🔔'];
-      for (let i = 0; i < 16; i++) {
-        const s = document.createElement('span');
-        s.className = 'emo'; s.textContent = em[i % em.length];
-        s.style.left = r.left + r.width / 2 + 'px'; s.style.top = r.top + r.height / 2 + 'px';
-        document.body.append(s);
-        const a = -Math.PI / 2 + (Math.random() - .5) * 2.4, v = 160 + Math.random() * 180;
-        s.animate([
-          { transform: 'translate(-50%,-50%) scale(.4)', opacity: 1 },
-          { transform: `translate(calc(-50% + ${Math.cos(a) * v * .6}px), calc(-50% + ${Math.sin(a) * v}px)) scale(1.2) rotate(${(Math.random() - .5) * 120}deg)`, opacity: 1, offset: .55 },
-          { transform: `translate(calc(-50% + ${Math.cos(a) * v}px), calc(-50% + ${Math.sin(a) * v * .4 + 160}px)) scale(.9)`, opacity: 0 },
-        ], { duration: 1400 + Math.random() * 600, easing: 'cubic-bezier(.2,.7,.4,1)' }).onfinish = () => s.remove();
-      }
-    }));
-
-    if (calm) return;
-
-    const hero = document.querySelector('.hero');
-    const ornSpec = [[4, 210, 46, '#ff3b4e', '#8a0f22'], [10, 120, 34, '#ffc83d', '#9a6a00'], [16, 60, 26, '#2bd46a', '#0c6a36'], [84, 70, 28, '#5b8cff', '#1c3aa8'], [90, 150, 38, '#ff3b4e', '#8a0f22'], [96, 230, 44, '#c06bff', '#5a1d9a']];
-    const orns = ornSpec.map(([x, len, s, c, c2]) => {
-      const o = document.createElement('div');
-      o.className = 'orn';
-      o.style.left = x + '%';
-      o.innerHTML = `<div class="str" style="height:${len}px"></div><div class="ball" style="top:${len + 6}px;--s:${s}px;--c:${c};--c2:${c2};--g:${c}55"></div>`;
-      hero.append(o);
-      return { el: o, len: len + s / 2, a: (Math.random() - .5) * .2, v: 0 };
-    });
-    let lastX = null, lastY = null;
-    addEventListener('pointermove', (e) => {
-      const vx = lastX === null ? 0 : e.clientX - lastX;
-      lastX = e.clientX; lastY = e.clientY;
-      for (const o of orns) {
-        const r = o.el.querySelector('.ball').getBoundingClientRect();
-        const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
-        if (dx * dx + dy * dy < 3600) o.v += vx * .0025;
-      }
-    }, { passive: true });
-
-    const snow = document.createElement('canvas');
-    snow.id = 'snow';
-    document.body.append(snow);
-    const g = snow.getContext('2d');
-    let W, H, flakes = [], mx = -999, my = -999, wind = 0;
-    const size = () => {
-      const dpr = Math.min(devicePixelRatio || 1, 2);
-      W = innerWidth; H = innerHeight;
-      snow.width = W * dpr; snow.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      flakes = Array.from({ length: Math.round(W * H / 9000) }, () => mk(true));
-    };
-    const mk = (any) => ({ x: Math.random() * W, y: any ? Math.random() * H : -10, r: Math.random() < .12 ? 3 + Math.random() * 2.5 : .8 + Math.random() * 2, vy: .4 + Math.random() * 1.1, ph: Math.random() * 6.28, sw: .3 + Math.random() * .9, rot: Math.random() * 6.28, vx: 0 });
-    size(); addEventListener('resize', size);
-    addEventListener('pointermove', (e) => { mx = e.clientX; my = e.clientY; }, { passive: true });
-    let lastScroll = scrollY, scrollV = 0;
-    const flake = (f) => {
-      g.save(); g.translate(f.x, f.y); g.rotate(f.rot);
-      g.strokeStyle = 'rgba(240,245,255,.9)'; g.lineWidth = 1.2; g.beginPath();
-      for (let k = 0; k < 6; k++) { g.moveTo(0, 0); g.lineTo(0, f.r * 2); g.moveTo(0, f.r * 1.2); g.lineTo(f.r * .6, f.r * 1.6); g.moveTo(0, f.r * 1.2); g.lineTo(-f.r * .6, f.r * 1.6); g.rotate(Math.PI / 3); }
-      g.stroke(); g.restore();
-    };
-    const loop = (t) => {
-      scrollV = scrollV * .9 + (scrollY - lastScroll) * .1; lastScroll = scrollY;
-      wind += ((mx > 0 ? (mx / W - .5) * 1.4 : Math.sin(t / 4000) * .4) - wind) * .02;
-      g.clearRect(0, 0, W, H);
-      for (const f of flakes) {
-        const dx = f.x - mx, dy = f.y - my, d2 = dx * dx + dy * dy;
-        if (d2 < 8100) { const k = (1 - Math.sqrt(d2) / 90) * .9; f.vx += dx / 90 * k; f.y += dy / 90 * k; }
-        f.vx *= .94;
-        f.x += wind * f.vy + Math.sin(t / 1000 * f.sw + f.ph) * .4 + f.vx;
-        f.y += f.vy - scrollV * .25 * f.vy;
-        f.rot += .004 * f.sw;
-        if (f.y > H + 10) Object.assign(f, mk(false));
-        if (f.y < -20) f.y = H + 5;
-        if (f.x > W + 10) f.x = -10; else if (f.x < -10) f.x = W + 10;
-        if (f.r > 3) flake(f);
-        else { g.globalAlpha = .55 + f.r * .15; g.fillStyle = '#f2f6ff'; g.beginPath(); g.arc(f.x, f.y, f.r, 0, 6.283); g.fill(); g.globalAlpha = 1; }
-      }
-      for (const o of orns) {
-        o.v += -Math.sin(o.a) * (9.8 / o.len) * .016 * 3;
-        o.v *= .992; o.a += o.v;
-        o.el.style.transform = `rotate(${o.a}rad)`;
-      }
-      requestAnimationFrame(loop);
-    };
-    requestAnimationFrame(loop);
-
-    const fly = () => {
-      const s = document.createElement('div');
-      s.className = 'sleigh';
-      s.innerHTML = '<span>🦌</span><span>🦌</span><span>🛷</span>';
-      document.body.append(s);
-      const y0 = 110 + Math.random() * 120, dur = 9000, t0 = performance.now();
-      const step = (t) => {
-        const k = (t - t0) / dur;
-        if (k >= 1) { s.remove(); return; }
-        const x = innerWidth + 40 - k * (innerWidth + 300), y = y0 + Math.sin(k * 9) * 18 - k * 60;
-        s.style.transform = `translate(${x}px, ${y}px) rotate(${Math.cos(k * 9) * -4}deg)`;
-        if (Math.random() < .45) {
-          const p = document.createElement('span');
-          p.className = 'gold';
-          p.style.left = x + 120 + 'px'; p.style.top = y + 30 + 'px';
-          document.body.append(p);
-          p.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: `translate(${Math.random() * 30}px, ${20 + Math.random() * 40}px) scale(.2)` }], { duration: 1200 }).onfinish = () => p.remove();
-        }
-        requestAnimationFrame(step);
-      };
-      requestAnimationFrame(step);
-    };
-    setTimeout(fly, 3500);
-    setInterval(fly, 24000);
   })();
   </script>
 </body>
