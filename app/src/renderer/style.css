@@ -1010,3 +1010,92 @@ body.hide-stats #stats, body.hide-stats #hostStats { display: none; }
 :root[data-theme="light"] .overlay { background: radial-gradient(800px 400px at 50% 40%, rgba(91, 140, 255, .12), transparent), var(--bg); }
 :root[data-theme="light"] ::-webkit-scrollbar-thumb { background-color: #c3cad7; }
 :root[data-theme="light"] .news.big .eyebrow { color: #4f5bd5; }
+
+/* ================================================================ 1.1 look: flat and quiet
+   One solid accent, neutral greys, 1px lines, small corners, no glows or colour washes.
+   Kept as one layer at the end so the older rules above stay readable. */
+:root {
+  --bg: #111214; --surface: #16171a; --surface-2: #1c1d21; --surface-3: #26282d;
+  --line: #2a2c31; --line-2: #36383e; --text: #ececee; --muted: #8e9098;
+  --accent: #3d7cf2; --accent-2: var(--accent); --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+  --ok: #2fb67a; --warn: #e0a83a; --bad: #e5484d; --radius: 8px;
+}
+:root[data-theme="light"] {
+  --bg: #f3f3f4; --surface: #fafafa; --surface-2: #ffffff; --surface-3: #ececee;
+  --line: #e3e3e6; --line-2: #d2d2d7; --text: #17181b; --muted: #5f6169;
+  --ok: #17865a; --warn: #a86f00; --bad: #cc2f3c;
+}
+/* icons: one colour, taking the text colour around them */
+:root svg.ic [class^='f-']:not(.f-d) { fill: currentColor; } :root svg.ic [class^='s-'] { stroke: currentColor; } :root svg.ic [class^='fs-'] { fill: currentColor; stroke: currentColor; } :root svg.ic :is(.f-w, .fs-w, .s-w) { opacity: .4; } :root svg.ic .R { display: none; }
+:root svg.ic .f-d { fill: var(--surface-2); }
+.fav-badge i[data-icon], .quick-fav i[data-icon], .icon-btn.on i[data-icon] { color: var(--warn); }
+.help-link .discord-tile svg.ic * { fill: #fff !important; stroke: #fff !important; opacity: 1 !important; }
+i[data-icon] { color: var(--muted); }
+.btn i[data-icon], .nav-item.active i[data-icon], .address i[data-icon], .row-icon i[data-icon], .feed-ic i[data-icon] { color: inherit; }
+.nav-item:hover i[data-icon] { color: var(--text); }
+.nav-item.active i[data-icon] { color: var(--accent); filter: none; }
+/* surfaces and lines */
+.content, :root[data-theme="light"] .content { background: var(--surface); }
+.titlebar, .sidebar { background: var(--bg); }
+.desk, .desk:is(*) { background: var(--surface-2); border-radius: 10px; }
+.desk-id, :root[data-theme="light"] .desk-id { background: none; -webkit-background-clip: initial; background-clip: initial; color: var(--text); }
+.card, .stat, .quick-card, .invite-card, .feed-list, .list-row, .start-step, .panel, .partner, .about-card, .help-link, .dialog, .pc-hero, .host-ring, .fix-run { border-radius: 10px; box-shadow: none; }
+.card:hover, :root[data-theme="light"] .card:hover { transform: none; box-shadow: none; border-color: var(--line-2); }
+.stat, .quick-card, .invite-card, :root[data-theme="light"] .invite-card { background: var(--surface-2); border-color: var(--line); }
+.stat:hover, .quick-item:hover, .partner:hover { transform: none; }
+.stat-ic, .invite-ic, :root[data-theme="light"] .invite-ic { background: var(--surface-3); color: var(--text); }
+.stat-ic i[data-icon], .invite-ic i[data-icon] { color: var(--text); }
+.mspark span { background: var(--line-2); border-radius: 1px; }
+.mspark span.now { background: var(--accent); box-shadow: none; }
+.btn { border-radius: 6px; }
+.btn.primary { background: var(--accent); box-shadow: none; }
+.btn.primary:hover { filter: brightness(1.08); }
+.address { border-radius: 7px; background: var(--surface); }
+.address:focus-within, input:focus, textarea:focus, select:focus { box-shadow: none; }
+.go span, .mon-btn.active, .msg.mine .bubble, .fix:hover .fix-go:not(:disabled), .progress > div, .bar > div { background: var(--accent); }
+.step-n, .invite-steps li span { background: none; color: var(--text); border: 1px solid var(--line-2); box-shadow: none; font-weight: 600; }
+.presence.on { box-shadow: none; }
+.nav-item { border-radius: 6px; }
+.nav-item.active { background: var(--surface-3); color: var(--text); }
+.nav-item.active::before { display: none; }
+.nav-item.active .nav-count, :root[data-theme="light"] .nav-item.active .nav-count { background: var(--surface-2); color: var(--text); }
+.nav-label .nav-count { background: none; color: var(--ok); padding: 0 2px; }
+.quick-item { border-radius: 8px; background: transparent; }
+.quick-item:hover { background: var(--surface-3); border-color: var(--line-2); }
+.quick-av { border-radius: 7px; background: hsl(var(--hue, 220) 30% 34%); }
+:root[data-theme="light"] .quick-av { background: hsl(var(--hue, 220) 32% 46%); }
+.thumb, :root[data-theme="light"] .thumb { background: var(--surface-3); }
+.thumb-ph, :root[data-theme="light"] .thumb-ph { background: var(--surface-3); }
+.thumb-ph span { background: hsl(var(--hue, 220) 30% 34%); box-shadow: none; border-radius: 10px; color: #fff; }
+.avatar, .tb-avatar { background: hsl(var(--hue, 220) 30% 34%); box-shadow: none; }
+.help-link, .help-link:hover { background: var(--surface-2); border-color: var(--line); }
+.help-link:hover { border-color: var(--line-2); }
+.help-link .discord-tile { background: #5865f2; border-radius: 6px; }
+.help-link .discord-tile i[data-icon] { color: #fff; }
+.partner-logo { border-radius: 6px; }
+.partner.jt .partner-logo { background: #1c74d9; }
+.partner.rx .partner-logo { background: #c8283f; }
+.partner.jt:hover, .partner.rx:hover { background: var(--surface-3); border-color: var(--line-2); }
+.count-pill { border-radius: 4px; }
+.section-head .search, .search { border-radius: 7px; }
+.section-head .search:focus-within { box-shadow: none; width: 250px; }
+.feed-list { padding: 4px 0; }
+.feed-item { border-radius: 0; padding: 10px 14px; }
+.feed-item + .feed-item { border-top: 1px solid var(--line); }
+.feed-item:hover { background: none; }
+.feed-ic, .row-icon { background: var(--surface-3); color: var(--muted); border-radius: 7px; }
+.feed-item.in .feed-ic, .feed-item.sent .feed-ic, .feed-item.got .feed-ic, .row-icon.blue, .row-icon.amber, .row-icon.green, :root[data-theme="light"] .row-icon.blue, :root[data-theme="light"] .feed-ic { background: var(--surface-3); color: var(--muted); }
+.home-hello h1 { font-size: 24px; font-weight: 650; letter-spacing: -.02em; }
+.eyebrow, h3, .nav-label, .partners-label { letter-spacing: .06em; }
+.health-head.ok, .health-head.warn, :root[data-theme="light"] .health-head.ok { background: var(--surface-2); }
+.pc-hero, .fix-run, .proc { background: var(--surface-2); }
+.overlay, .hosting, :root[data-theme="light"] .overlay { background: var(--bg); }
+#tbDraw.on { background: var(--bad); }
+.dialog.news.big::before { display: none; }
+.news.big .news-head h2 { background: none; -webkit-background-clip: initial; background-clip: initial; color: var(--text); }
+.card-actions { background: linear-gradient(90deg, transparent, var(--surface-2) 26px); }
+.xm-banner { border-radius: 6px; background: var(--surface-2); border-color: var(--line-2); }
+.dialog, .menu, .tools-menu, .toast, .xfer { box-shadow: 0 8px 24px rgba(0, 0, 0, .35); }
+:root[data-theme="light"] :is(.dialog, .menu, .tools-menu, .toast, .xfer) { box-shadow: 0 8px 24px rgba(20, 20, 30, .12); }
+i[data-icon] svg.ln { stroke-width: 1.75; }
+.home-top { align-items: start; }

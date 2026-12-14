@@ -52,9 +52,10 @@ const ICONS = {
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
   files: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
 };
-// NovaDesk's flat colour icons (icons.js); the old line icons stay as a fallback for anything not in the set.
+// Line icons (Lucide, icons.js) first; the older colour set and the first line icons are fallbacks.
 const svg = (name) => {
   if (name === 'discord') return `<svg class="brand-ic" viewBox="0 0 24 24"><path d="${DISCORD_PATH}"/></svg>`;
+  if (typeof LINE_SET !== 'undefined' && LINE_SET[name]) return `<svg class="ln" viewBox="0 0 24 24">${LINE_SET[name]}</svg>`;
   if (typeof ICON_SET !== 'undefined' && ICON_SET[name]) return `<svg class="ic" viewBox="0 0 256 256">${ICON_SET[name]}<g class="R" clip-path="url(#icR)">${ICON_SET[name]}</g></svg>`;
   return `<svg viewBox="0 0 24 24">${ICONS[name] || ''}</svg>`;
 };
@@ -116,7 +117,8 @@ const SETTING_DEFAULTS = {
   saveThumbs: true, keepHistory: 0, theme: 'dark',
 };
 const setting = (k) => store.get(k, SETTING_DEFAULTS[k]);
-const ACCENTS = { blue: ['#5b8cff', '#8a63ff'], purple: ['#9a6bff', '#d05bff'], green: ['#22c58b', '#14a3a3'], orange: ['#ff8a3d', '#ff5f6d'], pink: ['#ff5fa2', '#b05bff'], teal: ['#1fc8b4', '#3f8cff'] };
+// One flat colour each (the second value is kept for older styles that blend two; same colour = no gradient)
+const ACCENTS = { blue: ['#3d7cf2', '#3d7cf2'], purple: ['#7b5ce6', '#7b5ce6'], green: ['#1f9b6a', '#1f9b6a'], orange: ['#e0672c', '#e0672c'], pink: ['#d04a86', '#d04a86'], teal: ['#14938a', '#14938a'] };
 // Look & feel settings, applied to every NovaDesk window (they share storage).
 function applyLook() {
   const [a1, a2] = ACCENTS[setting('accent')] || ACCENTS.blue;
