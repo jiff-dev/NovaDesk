@@ -49,7 +49,7 @@
     }
     * { box-sizing: border-box; }
     html { scroll-behavior: smooth; }
-    body { min-width: 1240px; margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 Inter, "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+    body { min-width: 1240px; margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 Inter, "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: clip; }
     a { color: inherit; text-decoration: none; }
     img { max-width: 100%; height: auto; display: block; }
     ::selection { background: rgba(61, 124, 242, .4); }
@@ -163,10 +163,49 @@
     footer .brand img { width: 20px; height: 20px; }
     footer .sp { flex: 1; }
     footer a:hover { color: var(--text); }
+
+    #snow { position: fixed; inset: 0; z-index: 45; pointer-events: none; width: 100%; height: 100%; }
+    .lights { position: absolute; left: 0; right: 0; bottom: -20px; height: 30px; pointer-events: none; z-index: 2; }
+    .lights svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+    .bulb { position: absolute; width: 10px; height: 15px; margin-left: -5px; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background: var(--c); box-shadow: 0 0 10px 2px var(--c), 0 0 22px 4px var(--c); transform-origin: 50% -4px; animation: twk var(--d, 1.6s) ease-in-out infinite alternate; animation-delay: var(--dl, 0s); transition: filter .2s, scale .2s; }
+    .bulb::before { content: ""; position: absolute; left: 2px; top: -5px; width: 6px; height: 6px; border-radius: 2px; background: #3a4052; }
+    .bulb.hot { filter: brightness(1.7) saturate(1.3); scale: 1.35; }
+    @keyframes twk { 0% { opacity: 1; rotate: -8deg; } 60% { opacity: .95; } 100% { opacity: .35; box-shadow: 0 0 4px 1px var(--c); rotate: 8deg; } }
+    .brand { position: relative; }
+    .hat { position: absolute; left: -9px; top: -15px; width: 30px; height: 26px; pointer-events: none; transform-origin: 70% 90%; animation: hatw 3.2s ease-in-out infinite; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .4)); }
+    @keyframes hatw { 50% { rotate: -9deg; } }
+    .brand:hover .hat { animation-duration: .5s; }
+    .orn { position: absolute; top: 0; width: 2px; transform-origin: 50% 0; z-index: 3; cursor: grab; }
+    .orn .str { width: 1.5px; margin: 0 auto; background: linear-gradient(#ffffff22, #ffffff88); }
+    .orn .ball { position: absolute; left: 50%; width: var(--s); height: var(--s); margin-left: calc(var(--s) / -2); border-radius: 50%; background: radial-gradient(circle at 32% 28%, #fff 0 6%, transparent 22%), radial-gradient(circle at 40% 35%, var(--c), var(--c2) 72%); box-shadow: 0 10px 26px rgba(0, 0, 0, .45), 0 0 34px var(--g); }
+    .orn .ball::before { content: ""; position: absolute; left: 50%; top: -7px; width: 12px; height: 9px; margin-left: -6px; border-radius: 3px 3px 1px 1px; background: linear-gradient(90deg, #8b6a2b, #f1d27a, #8b6a2b); }
+    .orn .ball::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: repeating-linear-gradient(115deg, transparent 0 14px, rgba(255, 255, 255, .12) 14px 18px); }
+    .xm-banner { display: inline-flex; align-items: center; gap: 10px; margin: 0 0 22px; padding: 6px 14px; border-radius: 6px; font-size: 14px; font-weight: 500; color: #f3d6db; border: 1px solid rgba(229, 72, 77, .4); background: rgba(229, 72, 77, .08); }
+    .xm-banner b { color: #fff; }
+    .xm-banner .tree { display: inline-block; animation: jig 1.4s ease-in-out infinite; }
+    @keyframes jig { 25% { rotate: -12deg; } 75% { rotate: 12deg; } }
+    .snowcap { position: absolute; left: 10px; right: 10px; top: -1px; height: 14px; z-index: 2; pointer-events: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 14' preserveAspectRatio='none'%3E%3Cpath d='M0 0h200v4c-6 0-8 7-14 7s-7-5-13-5-9 8-16 8-8-6-14-6-6 4-12 4-9-7-16-7-6 9-13 9-8-6-14-6-7 5-13 5-8-8-15-8-7 6-13 6-8-4-14-4-7 7-14 7S5 4 0 4z' fill='%23f4f7ff'/%3E%3C/svg%3E") top / 100% 100% no-repeat; filter: drop-shadow(0 2px 2px rgba(150, 170, 255, .35)); }
+    .p2p, .final, .shot, .pics, .hero { position: relative; }
+    .sleigh { position: fixed; z-index: 46; left: 0; top: 0; pointer-events: none; font-size: 34px; white-space: nowrap; filter: drop-shadow(0 0 12px rgba(255, 220, 120, .6)); }
+    .sleigh span { display: inline-block; animation: gal .45s ease-in-out infinite alternate; }
+    .sleigh span:nth-child(2) { animation-delay: -.2s; }
+    @keyframes gal { to { translate: 0 -5px; } }
+    .gold { position: fixed; z-index: 46; width: 4px; height: 4px; border-radius: 50%; pointer-events: none; background: #ffd76a; box-shadow: 0 0 8px #ffcc4d; }
+    .emo { position: fixed; z-index: 72; pointer-events: none; font-size: 22px; }
+    .xm-ground { position: absolute; left: 0; right: 0; bottom: 0; height: 120px; pointer-events: none; }
+    .xm-ground .hill { position: absolute; left: -5%; right: -5%; bottom: -40px; height: 90px; border-radius: 50% 50% 0 0; background: linear-gradient(#f4f7ff, #c9d4ff); opacity: .12; }
+    .xm-ground .pine { position: absolute; bottom: 6px; font-size: var(--z); filter: drop-shadow(0 0 14px rgba(40, 220, 130, .35)); animation: sway 4s ease-in-out infinite alternate; transform-origin: 50% 100%; }
+    @keyframes sway { to { rotate: 3deg; } }
+    .xmas .final { overflow: hidden; padding-bottom: 110px; }
+    .final > div:first-child, .final > a { position: relative; z-index: 1; }
+    @media (prefers-reduced-motion: reduce) { #snow, .orn, .sleigh { display: none; } .bulb, .hat, .pine, .xm-banner .tree { animation: none; } }
   </style>
 </head>
 <body>
-  <nav>
+  <script>
+  (() => { const q = new URLSearchParams(location.search).get('xmas'), n = new Date(), m = n.getMonth(), d = n.getDate(); if (q === '1' || (q !== '0' && (m === 11 || (m === 0 && d <= 6)))) document.documentElement.classList.add('xmas'); })();
+  </script>
+  <nav id="nav">
     <div class="wrap">
       <a class="brand" href="/"><img src="/assets/icon.svg" alt="">NovaDesk</a>
       <div class="links">
@@ -189,7 +228,7 @@
         <div>
           <p class="lead">Control a PC at up to 120 fps, see what's wrong at a glance, fix it in one click and talk them through it. No account, no passwords.</p>
           <div class="cta">
-            <a class="btn primary" href="/download"><i data-ic="download" data-mono></i>Download for Windows</a>
+            <a class="btn primary burst" href="/download"><i data-ic="download" data-mono></i>Download for Windows</a>
             <a class="btn ghost" href="/changelog">What's new</a>
           </div>
           <div class="meta">
@@ -410,7 +449,7 @@
         <h2>Ready when you are.</h2>
         <p>Install it on your PC and your client's. Start helping in under a minute.</p>
       </div>
-      <a class="btn primary" href="/download"><i data-ic="download" data-mono></i>Download for Windows</a>
+      <a class="btn primary burst" href="/download"><i data-ic="download" data-mono></i>Download for Windows</a>
     </div>
   </div>
 
@@ -463,6 +502,179 @@
         $('relBadge').hidden = false;
       }
     }).catch(() => {});
+  })();
+  </script>
+  <script>
+  (() => {
+    const html = document.documentElement;
+    if (!html.classList.contains('xmas')) return;
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const now = new Date(), m = now.getMonth(), d = now.getDate();
+
+
+    let text;
+    if (m === 11 && d < 24) { const n = 25 - d; text = `<b>${n} day${n === 1 ? '' : 's'}</b> to Christmas · fix the family PC from anywhere`; }
+    else if (m === 11 && d === 24) text = '<b>Christmas Eve!</b> Fix the family PC from anywhere';
+    else if (m === 11 && d <= 26) text = '<b>Merry Christmas!</b> 🎁 From the NovaDesk team';
+    else if (m === 11) text = '<b>Happy New Year</b> is almost here 🎆';
+    else text = '<b>Happy New Year!</b> 🎆 From the NovaDesk team';
+    const ban = document.createElement('div');
+    ban.className = 'xm-banner';
+    ban.innerHTML = `<span class="tree">🎄</span><span>${text}</span>`;
+    document.querySelector('.hero-top').before(ban);
+
+    const hat = `<svg class="hat" viewBox="0 0 30 26"><path d="M3 20 C6 9, 14 2, 24 4 C27 5, 28 9, 26 12 C23 9, 19 10, 17 14 L16 20 Z" fill="#e8243f"/><path d="M3 20 C6 9, 14 2, 24 4" fill="none" stroke="#ff6b80" stroke-width="1.5" opacity=".6"/><rect x="1" y="18" width="18" height="6" rx="3" fill="#f4f7ff"/><circle cx="26" cy="13" r="3.6" fill="#f4f7ff"/></svg>`;
+    document.querySelectorAll('.brand').forEach((b) => b.insertAdjacentHTML('afterbegin', hat));
+
+    const nav = document.getElementById('nav');
+    const lights = document.createElement('div');
+    lights.className = 'lights';
+    nav.append(lights);
+    const colors = ['#ff3b4e', '#2bd46a', '#ffc83d', '#5b8cff', '#c06bff'];
+    const bulbs = [];
+    const buildLights = () => {
+      const W = innerWidth, span = 64, n = Math.ceil(W / span) + 1;
+      let path = 'M0 0';
+      lights.innerHTML = '';
+      bulbs.length = 0;
+      for (let i = 0; i < n; i++) path += ` Q${i * span + span / 2} 16 ${(i + 1) * span} 0`;
+      lights.insertAdjacentHTML('afterbegin', `<svg><path d="${path}" fill="none" stroke="#2c3244" stroke-width="2"/></svg>`);
+      for (let i = 0; i < n; i++) {
+        for (const f of [.3, .7]) {
+          const x = i * span + span * f, t = f, y = 2 * (1 - t) * t * 16;
+          const b = document.createElement('span');
+          b.className = 'bulb';
+          b.style.cssText = `left:${x}px;top:${y + 2}px;--c:${colors[(i * 2 + (f > .5)) % colors.length]};--d:${1.1 + Math.random() * 1.4}s;--dl:${-Math.random() * 2}s`;
+          lights.append(b); bulbs.push(b);
+        }
+      }
+    };
+    buildLights();
+    addEventListener('resize', buildLights);
+    addEventListener('pointermove', (e) => {
+      if (e.clientY > 120) { bulbs.forEach((b) => b.classList.remove('hot')); return; }
+      for (const b of bulbs) { const r = b.getBoundingClientRect(); b.classList.toggle('hot', Math.abs(r.left - e.clientX) < 70 && Math.abs(r.top - e.clientY) < 60); }
+    }, { passive: true });
+
+    document.querySelectorAll('.p2p, .final, .shot, .pics').forEach((el) => el.insertAdjacentHTML('afterbegin', '<i class="snowcap"></i>'));
+
+    const final = document.querySelector('.final');
+    final.insertAdjacentHTML('beforeend', `<div class="xm-ground"><div class="hill"></div><span class="pine" style="left:4%;--z:70px">🎄</span><span class="pine" style="left:10%;--z:46px;animation-delay:-1s">🎄</span><span class="pine" style="right:10%;--z:50px;animation-delay:-2s">🎄</span><span class="pine" style="right:3%;--z:76px;animation-delay:-3s">🎄</span><span class="pine" style="left:16%;--z:30px;animation-delay:-1.5s">🎁</span><span class="pine" style="right:16%;--z:32px;animation-delay:-.5s">🎁</span></div>`);
+
+    const fv = document.getElementById('footVer');
+    fv.insertAdjacentHTML('afterend', '<span>🎄 Merry Christmas &amp; Happy New Year</span>');
+
+    document.querySelectorAll('.burst').forEach((b) => b.addEventListener('click', () => {
+      const r = b.getBoundingClientRect();
+      const em = ['❄️', '🎁', '⭐', '🎄', '✨', '🔔'];
+      for (let i = 0; i < 16; i++) {
+        const s = document.createElement('span');
+        s.className = 'emo'; s.textContent = em[i % em.length];
+        s.style.left = r.left + r.width / 2 + 'px'; s.style.top = r.top + r.height / 2 + 'px';
+        document.body.append(s);
+        const a = -Math.PI / 2 + (Math.random() - .5) * 2.4, v = 160 + Math.random() * 180;
+        s.animate([
+          { transform: 'translate(-50%,-50%) scale(.4)', opacity: 1 },
+          { transform: `translate(calc(-50% + ${Math.cos(a) * v * .6}px), calc(-50% + ${Math.sin(a) * v}px)) scale(1.2) rotate(${(Math.random() - .5) * 120}deg)`, opacity: 1, offset: .55 },
+          { transform: `translate(calc(-50% + ${Math.cos(a) * v}px), calc(-50% + ${Math.sin(a) * v * .4 + 160}px)) scale(.9)`, opacity: 0 },
+        ], { duration: 1400 + Math.random() * 600, easing: 'cubic-bezier(.2,.7,.4,1)' }).onfinish = () => s.remove();
+      }
+    }));
+
+    if (calm) return;
+
+    const hero = document.querySelector('.hero');
+    const ornSpec = [[4, 210, 46, '#ff3b4e', '#8a0f22'], [10, 120, 34, '#ffc83d', '#9a6a00'], [16, 60, 26, '#2bd46a', '#0c6a36'], [84, 70, 28, '#5b8cff', '#1c3aa8'], [90, 150, 38, '#ff3b4e', '#8a0f22'], [96, 230, 44, '#c06bff', '#5a1d9a']];
+    const orns = ornSpec.map(([x, len, s, c, c2]) => {
+      const o = document.createElement('div');
+      o.className = 'orn';
+      o.style.left = x + '%';
+      o.innerHTML = `<div class="str" style="height:${len}px"></div><div class="ball" style="top:${len + 6}px;--s:${s}px;--c:${c};--c2:${c2};--g:${c}55"></div>`;
+      hero.append(o);
+      return { el: o, len: len + s / 2, a: (Math.random() - .5) * .2, v: 0 };
+    });
+    let lastX = null, lastY = null;
+    addEventListener('pointermove', (e) => {
+      const vx = lastX === null ? 0 : e.clientX - lastX;
+      lastX = e.clientX; lastY = e.clientY;
+      for (const o of orns) {
+        const r = o.el.querySelector('.ball').getBoundingClientRect();
+        const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+        if (dx * dx + dy * dy < 3600) o.v += vx * .0025;
+      }
+    }, { passive: true });
+
+    const snow = document.createElement('canvas');
+    snow.id = 'snow';
+    document.body.append(snow);
+    const g = snow.getContext('2d');
+    let W, H, flakes = [], mx = -999, my = -999, wind = 0;
+    const size = () => {
+      const dpr = Math.min(devicePixelRatio || 1, 2);
+      W = innerWidth; H = innerHeight;
+      snow.width = W * dpr; snow.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      flakes = Array.from({ length: Math.round(W * H / 9000) }, () => mk(true));
+    };
+    const mk = (any) => ({ x: Math.random() * W, y: any ? Math.random() * H : -10, r: Math.random() < .12 ? 3 + Math.random() * 2.5 : .8 + Math.random() * 2, vy: .4 + Math.random() * 1.1, ph: Math.random() * 6.28, sw: .3 + Math.random() * .9, rot: Math.random() * 6.28, vx: 0 });
+    size(); addEventListener('resize', size);
+    addEventListener('pointermove', (e) => { mx = e.clientX; my = e.clientY; }, { passive: true });
+    let lastScroll = scrollY, scrollV = 0;
+    const flake = (f) => {
+      g.save(); g.translate(f.x, f.y); g.rotate(f.rot);
+      g.strokeStyle = 'rgba(240,245,255,.9)'; g.lineWidth = 1.2; g.beginPath();
+      for (let k = 0; k < 6; k++) { g.moveTo(0, 0); g.lineTo(0, f.r * 2); g.moveTo(0, f.r * 1.2); g.lineTo(f.r * .6, f.r * 1.6); g.moveTo(0, f.r * 1.2); g.lineTo(-f.r * .6, f.r * 1.6); g.rotate(Math.PI / 3); }
+      g.stroke(); g.restore();
+    };
+    const loop = (t) => {
+      scrollV = scrollV * .9 + (scrollY - lastScroll) * .1; lastScroll = scrollY;
+      wind += ((mx > 0 ? (mx / W - .5) * 1.4 : Math.sin(t / 4000) * .4) - wind) * .02;
+      g.clearRect(0, 0, W, H);
+      for (const f of flakes) {
+        const dx = f.x - mx, dy = f.y - my, d2 = dx * dx + dy * dy;
+        if (d2 < 8100) { const k = (1 - Math.sqrt(d2) / 90) * .9; f.vx += dx / 90 * k; f.y += dy / 90 * k; }
+        f.vx *= .94;
+        f.x += wind * f.vy + Math.sin(t / 1000 * f.sw + f.ph) * .4 + f.vx;
+        f.y += f.vy - scrollV * .25 * f.vy;
+        f.rot += .004 * f.sw;
+        if (f.y > H + 10) Object.assign(f, mk(false));
+        if (f.y < -20) f.y = H + 5;
+        if (f.x > W + 10) f.x = -10; else if (f.x < -10) f.x = W + 10;
+        if (f.r > 3) flake(f);
+        else { g.globalAlpha = .55 + f.r * .15; g.fillStyle = '#f2f6ff'; g.beginPath(); g.arc(f.x, f.y, f.r, 0, 6.283); g.fill(); g.globalAlpha = 1; }
+      }
+      for (const o of orns) {
+        o.v += -Math.sin(o.a) * (9.8 / o.len) * .016 * 3;
+        o.v *= .992; o.a += o.v;
+        o.el.style.transform = `rotate(${o.a}rad)`;
+      }
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+
+    const fly = () => {
+      const s = document.createElement('div');
+      s.className = 'sleigh';
+      s.innerHTML = '<span>🦌</span><span>🦌</span><span>🛷</span>';
+      document.body.append(s);
+      const y0 = 110 + Math.random() * 120, dur = 9000, t0 = performance.now();
+      const step = (t) => {
+        const k = (t - t0) / dur;
+        if (k >= 1) { s.remove(); return; }
+        const x = innerWidth + 40 - k * (innerWidth + 300), y = y0 + Math.sin(k * 9) * 18 - k * 60;
+        s.style.transform = `translate(${x}px, ${y}px) rotate(${Math.cos(k * 9) * -4}deg)`;
+        if (Math.random() < .45) {
+          const p = document.createElement('span');
+          p.className = 'gold';
+          p.style.left = x + 120 + 'px'; p.style.top = y + 30 + 'px';
+          document.body.append(p);
+          p.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: `translate(${Math.random() * 30}px, ${20 + Math.random() * 40}px) scale(.2)` }], { duration: 1200 }).onfinish = () => p.remove();
+        }
+        requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    };
+    setTimeout(fly, 3500);
+    setInterval(fly, 24000);
   })();
   </script>
 </body>
