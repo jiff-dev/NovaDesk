@@ -728,13 +728,18 @@ async function netTest() {
   sess.netTesting = false;
   $('netTest').disabled = false;
   if (!r) { out.innerHTML = `<div class="diag-err">${icon('alert')}<span>The test did not finish.</span></div>`; return; }
-  const ms = (x, good, ok) => (!x ? ['–', 'bad'] : !x.ok ? ['No answer', 'bad'] : [x.ms != null ? `${x.ms} ms` : 'OK', x.ms == null || x.ms < good ? (x.lost ? 'warn' : 'ok') : x.ms < ok ? 'warn' : 'bad']);
-  const g = ms(r.gateway, 10, 60), i = ms(r.internet, 60, 160), d = ms(r.dns, 120, 500), w = r.web ? (r.web.ok ? [`${r.web.ms} ms`, r.web.ms < 800 ? 'ok' : 'warn'] : ['Blocked', 'bad']) : ['–', 'bad'];
+  // Some networks (offices, hotels, VPNs, some routers) don't answer pings. When websites load,
+  // a ping with no answer is not a fault: that tile stays grey and the verdict says so.
+  const web = !!r.web?.ok;
+  const ms = (x, good, ok, ping) => (!x ? ['–', ping && web ? 'none' : 'bad'] : !x.ok ? (ping && web ? ['No ping', 'none'] : ['No answer', 'bad'])
+    : [x.ms != null ? `${x.ms} ms` : 'OK', x.ms == null || x.ms < good ? (x.lost ? 'warn' : 'ok') : x.ms < ok ? 'warn' : 'bad']);
+  const g = ms(r.gateway, 10, 60, true), i = ms(r.internet, 60, 160, true), d = ms(r.dns, 120, 500), w = r.web ? (web ? [`${r.web.ms} ms`, r.web.ms < 800 ? 'ok' : 'warn'] : ['Blocked', 'bad']) : ['–', 'bad'];
   let say;
-  if (r.gateway && !r.gateway.ok && !r.internet?.ok) say = ['bad', 'This PC can\'t reach its router. Check the cable or the Wi-Fi connection.'];
-  else if (!r.internet?.ok && !r.web?.ok) say = ['bad', 'The router answers, but the internet doesn\'t. Restart the router, or call the internet provider.'];
+  if (!web && !r.gateway?.ok && !r.internet?.ok) say = ['bad', 'This PC can\'t reach its router. Check the cable or the Wi-Fi connection.'];
+  else if (!web && !r.internet?.ok) say = ['bad', 'The router answers, but the internet doesn\'t. Restart the router, or call the internet provider.'];
   else if (!r.dns?.ok) say = ['bad', 'The internet works, but names don\'t: a DNS problem. Try Flush DNS or Reset network.'];
-  else if (!r.web?.ok) say = ['warn', 'Websites don\'t load: something blocks them, or a Wi-Fi sign-in page is in the way.'];
+  else if (!web) say = ['warn', 'Websites don\'t load: something blocks them, or a Wi-Fi sign-in page is in the way.'];
+  else if (!r.gateway?.ok || !r.internet?.ok) say = ['ok', 'The internet works. Pings are blocked on this network, so some times are missing.'];
   else if (r.gateway?.lost || r.internet?.lost) say = ['warn', 'Some pings were lost: often a weak Wi-Fi signal or a loose cable.'];
   else if (i[1] !== 'ok' || g[1] !== 'ok') say = ['warn', 'Everything answers, but slowly. Something may be using the connection.'];
   else say = ['ok', 'The connection looks good.'];

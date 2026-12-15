@@ -7,7 +7,7 @@
 (function (root) {
   const CHANGELOG = [
     {
-      version: '1.0.20',
+      version: '1.0.21',
       date: '2026-12-15',
       title: 'Tweaks, tags and a lot more',
       intro: 'The biggest update yet: Windows tweaks, 12 more fixes, a closer look at the PC you help, and a home screen that keeps your PCs in order. NovaDesk also feels more alive.',
