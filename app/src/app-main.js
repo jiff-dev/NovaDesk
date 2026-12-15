@@ -99,6 +99,12 @@ function createWindow() {
     },
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  // The page crashed (e.g. during a graphics driver reinstall): load it again instead of a blank window
+  win.webContents.on('render-process-gone', (_e, d) => {
+    if (d.reason === 'clean-exit' || quitting) return;
+    console.warn('main window crashed:', d.reason);
+    setTimeout(() => { if (win && !win.isDestroyed()) win.webContents.reload(); }, 1000);
+  });
   win.once('ready-to-show', () => { if (!startHidden) win.show(); });
   win.on('resize', layoutTabs);
   win.on('focus', () => updateKeyboardCapture());
@@ -283,7 +289,22 @@ function createTray() {
   }
 }
 
+// A graphics driver reinstall crashes Chromium's GPU process, often several times. After a few
+// crashes Chromium gives up and closes the whole app ("GPU process isn't usable"): keep restarting
+// it instead, and don't block 3D/canvas in pages after a crash.
+app.commandLine.appendSwitch('disable-gpu-process-crash-limit');
+app.disableDomainBlockingFor3DAPIs();
+const tellPages = (channel) => { for (const wc of require('electron').webContents.getAllWebContents()) if (!wc.isDestroyed()) wc.send(channel); };
+app.on('child-process-gone', (_e, d) => { if (d.type === 'GPU') { console.warn('GPU process gone:', d.reason); setTimeout(() => tellPages('gpu:reset'), 1500); } });
+
 app.whenReady().then(() => {
+  // Monitors added, removed or changed (a driver reinstall does all three): the host captures again.
+  let dispTimer = null;
+  const dispChanged = () => { clearTimeout(dispTimer); dispTimer = setTimeout(() => tellPages('display:changed'), 1500); };
+  screen.on('display-added', dispChanged);
+  screen.on('display-removed', dispChanged);
+  screen.on('display-metrics-changed', (_e, _d, changed) => { if (changed.some((k) => k !== 'workArea')) dispChanged(); });
+
   // No app menu: its shortcuts (Ctrl+R, Ctrl+W, Alt...) would steal keys meant for the remote PC.
   Menu.setApplicationMenu(null);
 

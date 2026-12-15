@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld('nova', {
   listDisplays: () => ipcRenderer.invoke('displays:list'),
   selectDisplay: (id) => ipcRenderer.invoke('displays:select', id),
   currentDisplay: () => ipcRenderer.invoke('displays:current'),
+  onDisplayChanged: (cb) => ipcRenderer.on('display:changed', () => cb()),
+  onGpuReset: (cb) => ipcRenderer.on('gpu:reset', () => cb()),
   inputSupported: () => ipcRenderer.invoke('input:supported'),
   prepareInput: () => ipcRenderer.send('input:prepare'),
   helperStatus: () => ipcRenderer.invoke('input:helperStatus'),

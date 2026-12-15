@@ -7,6 +7,16 @@
 (function (root) {
   const CHANGELOG = [
     {
+      version: '1.0.26',
+      date: '2026-12-15',
+      title: 'Survives driver reinstalls',
+      items: [
+        { icon: 'monitor', title: 'No more frozen screen', text: 'When their graphics driver is reinstalled or the screen resolution changes, NovaDesk captures the screen again on its own. Mouse clicks land in the right place too.' },
+        { icon: 'shield', title: 'No more crash during driver installs', text: 'A graphics driver reinstall could close NovaDesk after a few graphics crashes. Now it keeps going.' },
+        { icon: 'wifi', title: 'Reconnects on its own', text: 'If the connection drops, for example while a network driver reinstalls, the session waits up to a minute and reconnects instead of ending. Both PCs need this version.' },
+      ],
+    },
+    {
       version: '1.0.24',
       date: '2026-12-15',
       title: 'New Discord link',

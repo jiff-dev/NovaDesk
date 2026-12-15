@@ -509,6 +509,16 @@ async function onSignal(from, d) {
       const why = { denied: 'The remote user declined.', locked: 'Too many wrong passwords. Wait a minute.', capture: 'The remote PC could not share its screen.' };
       return endSession(why[d.reason] || 'Connection refused.');
     }
+    if (d.kind === 'reoffer' && S.pc && d.sdp) {
+      const pc = S.pc;
+      try {
+        await pc.setRemoteDescription(boostSdp(d.sdp));
+        for (const c of S.iceQueue.splice(0)) await pc.addIceCandidate(c).catch(() => {});
+        await pc.setLocalDescription(await pc.createAnswer());
+        signal(S.peer, { kind: 'answer', sdp: pc.localDescription.toJSON() });
+      } catch (e) { console.warn('reoffer', e); }
+      return;
+    }
     if (d.kind === 'offer') {
       if (d.name) S.peerName = String(d.name).slice(0, 40);
       S.peerCaps = Array.isArray(d.caps) ? d.caps.map(String) : [];
@@ -568,13 +578,48 @@ function newPeer() {
   pc.onicecandidate = (e) => { if (e.candidate) signal(peer, { kind: 'ice', candidate: e.candidate.toJSON() }); };
   pc.onconnectionstatechange = () => {
     if (!S || S.pc !== pc) return;
-    if (pc.connectionState === 'failed') endSession('Connection lost. If this keeps happening, add a TURN server in Settings.');
-    if (pc.connectionState === 'disconnected') {
-      clearTimeout(S.dropTimer);
-      S.dropTimer = setTimeout(() => { if (S?.pc === pc && pc.connectionState !== 'connected') endSession('Connection lost.'); }, 8000);
+    const st = pc.connectionState;
+    if (st === 'connected' && S.reconnecting) {
+      S.reconnecting = false;
+      clearTimeout(S.dropTimer); S.dropTimer = null;
+      clearInterval(S.iceRetry); S.iceRetry = null;
+      toast('Reconnected', 'ok');
+      if (S.role === 'viewer') sendCtl({ t: 'kf' });
+      return;
     }
+    if (st !== 'failed' && st !== 'disconnected') return;
+    // Both sides know how: keep the session and find a new path (a network driver reinstall or a
+    // Wi-Fi hiccup drops the connection for a while). Gives up after a minute.
+    if (S.peerCaps?.includes('iceR') && (S.role === 'viewer' ? S.connected : S.stage === 'live')) return recoverConnection(pc);
+    if (st === 'failed') return endSession('Connection lost. If this keeps happening, add a TURN server in Settings.');
+    clearTimeout(S.dropTimer);
+    S.dropTimer = setTimeout(() => { if (S?.pc === pc && pc.connectionState !== 'connected') endSession('Connection lost.'); }, 8000);
   };
   return pc;
+}
+function recoverConnection(pc) {
+  const sess = S;
+  if (sess.reconnecting) return;
+  sess.reconnecting = true;
+  toast('Connection dropped. Reconnecting…', 'bad');
+  clearTimeout(sess.dropTimer);
+  sess.dropTimer = setTimeout(() => { if (S === sess && pc.connectionState !== 'connected') endSession('Connection lost.'); }, 60000);
+  if (sess.role !== 'host') return; // the host starts each new attempt, the viewer answers it
+  const kick = () => {
+    if (S !== sess || sess.pc !== pc || pc.connectionState === 'connected') return clearInterval(sess.iceRetry);
+    restartIce(sess, pc);
+  };
+  setTimeout(kick, 1000);
+  sess.iceRetry = setInterval(kick, 6000);
+}
+// Host: a fresh offer with new network paths, sent through the server (which reconnects on its own).
+async function restartIce(sess, pc) {
+  try {
+    if (pc.signalingState === 'have-local-offer') await pc.setLocalDescription({ type: 'rollback' });
+    const offer = await pc.createOffer({ iceRestart: true });
+    await pc.setLocalDescription(boostSdp(offer));
+    signal(sess.peer, { kind: 'reoffer', sdp: pc.localDescription.toJSON() });
+  } catch (e) { console.warn('ice restart', e); }
 }
 // fps = capture + encode rate per preset.
 const QUALITY = {
@@ -719,6 +764,7 @@ async function startHosting() {
   const pc = (S.pc = newPeer());
   const vtrack = stream.getVideoTracks()[0];
   vtrack.contentHint = 'detail';
+  vtrack.addEventListener('ended', () => recapture('capture ended'));
   S.videoTrack = vtrack;
   if (S.fast) {
     // Fast mode: our own encoder + data channel (see fastvideo.js)
@@ -1433,15 +1479,21 @@ async function sendMonitors() {
 }
 // Host: show another monitor (keeps the call, just swaps the video).
 async function switchMonitor(id) {
+  return swapCapture(id, false);
+}
+async function swapCapture(id, force) {
   const sess = S;
-  if (!(sess?.videoSender || sess?.fast) || sess.switching || !id || id === sess.monitor) return;
+  if (!(sess?.videoSender || sess?.fast) || sess.switching || !id || (id === sess.monitor && !force)) return false;
   sess.switching = true;
+  let ok = false;
   try {
     window.nova.releaseAll();
     await window.nova.selectDisplay(id);
     const ns = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 60, max: 120 }, cursor: 'always' }, audio: false });
     const nt = ns.getVideoTracks()[0];
-    if (S !== sess) { nt.stop(); return; }
+    if (S !== sess) { nt.stop(); return false; }
+    nt.contentHint = 'detail';
+    nt.addEventListener('ended', () => recapture('capture ended'));
     const old = sess.videoTrack;
     if (sess.fast) {
       sess.fastVideo?.stop();
@@ -1455,13 +1507,36 @@ async function switchMonitor(id) {
     sess.tracks = sess.tracks.filter((t) => t !== old).concat(nt);
     sess.monitor = await window.nova.currentDisplay();
     await applyQuality(sess.quality || DEFAULT_QUALITY);
+    ok = true;
   } catch (e) {
     console.warn('monitor switch failed', e);
   } finally {
     sess.switching = false;
     if (S === sess) sendMonitors();
   }
+  return ok;
 }
+// Host: capture the screen again, the same monitor if it still exists, else the main one. A graphics
+// driver reinstall, a resolution change or a GPU crash ends or freezes the old capture, and it also
+// moves the screen area that mouse clicks map to. Before, the picture stayed frozen until restarting.
+function recapture(why) {
+  const sess = S;
+  if (!sess || sess.role !== 'host' || sess.stage !== 'live') return;
+  clearTimeout(sess.recapTimer);
+  sess.recapTimer = setTimeout(async () => {
+    if (S !== sess) return;
+    if (sess.switching) return recapture(why);
+    const list = await window.nova.listDisplays().catch(() => []);
+    const id = list.some((d) => d.id === sess.monitor) ? sess.monitor : (list.find((d) => d.primary) || list[0])?.id;
+    console.warn('capturing the screen again:', why);
+    const ok = await swapCapture(id, true);
+    if (S !== sess) return;
+    if (ok) sess.recapFails = 0; // swapCapture already sent the viewer the new monitor list
+    else if ((sess.recapFails = (sess.recapFails || 0) + 1) < 8) recapture(why); // the driver may still be installing
+  }, 1200);
+}
+window.nova.onDisplayChanged?.(() => recapture('displays changed'));
+window.nova.onGpuReset?.(() => { recapture('graphics restarted'); if (S?.fastRx) sendCtl({ t: 'kf' }); });
 // Viewer: monitor buttons in the toolbar.
 function renderMonitors(list, current) {
   const box = $('tbMonitors');
@@ -2152,6 +2227,7 @@ function qualityCheck(sess, q) {
 function endSession(message, notifyPeer = true) {
   if (!S) return;
   const s = S;
+  clearInterval(s.iceRetry); clearTimeout(s.recapTimer); clearTimeout(s.dropTimer);
   $('netWarn').classList.add('hidden');
   if (s.role === 'viewer') {
     releaseRemote();
