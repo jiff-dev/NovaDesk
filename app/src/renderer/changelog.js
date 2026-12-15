@@ -7,7 +7,7 @@
 (function (root) {
   const CHANGELOG = [
     {
-      version: '1.0.23',
+      version: '1.0.24',
       date: '2026-12-15',
       title: 'New Discord link',
       items: [
