@@ -7,6 +7,14 @@
 (function (root) {
   const CHANGELOG = [
     {
+      version: '1.0.23',
+      date: '2026-12-15',
+      title: 'New Discord link',
+      items: [
+        { icon: 'chat', title: 'Join us on Discord', text: 'The Discord button now opens our new server. The old invite link stopped working.' },
+      ],
+    },
+    {
       version: '1.0.21',
       date: '2026-12-15',
       title: 'Tweaks, tags and a lot more',

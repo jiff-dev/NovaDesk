@@ -331,7 +331,7 @@ footer .wrap{display:flex;gap:20px;align-items:center}footer .sp{flex:1}footer a
 @media (max-width:700px){.entry{grid-template-columns:1fr;gap:12px}.when{position:static;flex-direction:row;align-items:center}h1{font-size:36px}}
 </style></head>
 <body>
-<nav><div class="wrap"><a class="brand" href="/"><img src="/assets/icon.svg" alt="">NovaDesk</a><span class="sp"></span><a class="lk" href="/">Home</a><a class="lk" href="https://discord.gg/u35AAFswW7" target="_blank" rel="noopener">Discord</a><a class="btn" href="/download">Download</a></div></nav>
+<nav><div class="wrap"><a class="brand" href="/"><img src="/assets/icon.svg" alt="">NovaDesk</a><span class="sp"></span><a class="lk" href="/">Home</a><a class="lk" href="https://discord.gg/z6YEMq3CGC" target="_blank" rel="noopener">Discord</a><a class="btn" href="/download">Download</a></div></nav>
 <header><div class="wrap"><h1>Changelog</h1><p class="lead">Every NovaDesk update and what changed. The app updates itself, so you always have the newest version.</p>${badge}</div></header>
 <main><div class="wrap">${entries || '<p class="lead">No notes yet.</p>'}</div></main>
 <footer><div class="wrap"><span>© NovaDesk · Free remote desktop for Windows</span><span class="sp"></span><a href="/">novadesk.download</a></div></footer>
