@@ -1099,3 +1099,54 @@ i[data-icon] { color: var(--muted); }
 :root[data-theme="light"] :is(.dialog, .menu, .tools-menu, .toast, .xfer) { box-shadow: 0 8px 24px rgba(20, 20, 30, .12); }
 i[data-icon] svg.ln { stroke-width: 1.75; }
 .home-top { align-items: start; }
+
+/* ================================================================ 1.2 look: colour with a job
+   Still flat (no gradients or glows), but the greys lean slightly blue, cards sit clearly above
+   the page, and colour marks what things are: each stat, nav item and activity type has its own. */
+:root {
+  --bg: #0d0f13; --surface: #12151a; --surface-2: #191c23; --surface-3: #232731;
+  --line: #262a33; --line-2: #333845; --text: #eceef2; --muted: #8d94a5;
+  --c-blue: #4c8dff; --c-violet: #9277f2; --c-amber: #eaa53c; --c-green: #34bf82; --c-teal: #22b3a6; --c-rose: #ea5d7f;
+}
+:root[data-theme="light"] {
+  --bg: #eef0f4; --surface: #f6f7f9; --surface-2: #ffffff; --surface-3: #e9ecf1;
+  --line: #e0e3e9; --line-2: #cfd4dc; --text: #151820; --muted: #5d6474;
+  --c-blue: #2f6fe4; --c-violet: #7254dc; --c-amber: #c07a0c; --c-green: #17935f; --c-teal: #0f8f84; --c-rose: #cf3a62;
+}
+.tint { --c: var(--accent); }
+/* a coloured tile: the colour at low strength behind the icon, the icon in full colour */
+.stat .stat-ic, .feed-ic, .row-icon, .invite-ic, .nav-item i[data-icon] { --c: var(--muted); }
+.stat .stat-ic, .feed-ic, .row-icon, .invite-ic, :root[data-theme="light"] :is(.feed-ic, .row-icon, .invite-ic) { background: color-mix(in srgb, var(--c) 16%, transparent); color: var(--c); }
+.stat .stat-ic i[data-icon], .feed-ic i[data-icon], .row-icon i[data-icon], .invite-ic i[data-icon] { color: var(--c); }
+/* stats: each tile has its own colour, its past months in a soft shade and this month in full */
+.stat.blue { --c: var(--c-blue); } .stat.violet { --c: var(--c-violet); } .stat.amber { --c: var(--c-amber); } .stat.green { --c: var(--c-teal); }
+.stat .stat-ic { --c: inherit; }
+.stat { border-top: 2px solid var(--c, var(--line)); }
+.stat .mspark span { background: color-mix(in srgb, var(--c) 30%, transparent); }
+.stat .mspark span.now { background: var(--c); }
+/* sidebar: coloured icons like Windows Settings, the open page tinted in the accent */
+.nav-item[data-page="home"] i[data-icon] { --c: var(--c-blue); }
+.nav-item[data-page="favorites"] i[data-icon] { --c: var(--c-amber); }
+.nav-item[data-page="history"] i[data-icon] { --c: var(--c-violet); }
+.nav-item[data-page="transfers"] i[data-icon] { --c: var(--c-teal); }
+.nav-item i[data-icon], .nav-item:hover i[data-icon], .nav-item.active i[data-icon] { color: var(--c); }
+.nav-item.active { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.nav-item.active .nav-count, :root[data-theme="light"] .nav-item.active .nav-count { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+/* this desk: the card you give your ID from, lightly tinted so it stands out */
+.desk, .desk:is(*) { background: color-mix(in srgb, var(--accent) 9%, var(--surface-2)); border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line)); }
+/* activity and lists: the icon says what happened */
+.feed-item.out .feed-ic { --c: var(--c-blue); } .feed-item.in .feed-ic { --c: var(--c-violet); }
+.feed-item.sent .feed-ic { --c: var(--c-teal); } .feed-item.got .feed-ic { --c: var(--c-green); }
+.row-icon.blue { --c: var(--c-blue); } .row-icon.amber { --c: var(--c-amber); } .row-icon.green { --c: var(--c-green); }
+.feed-item.in .feed-ic, .feed-item.sent .feed-ic, .feed-item.got .feed-ic, .row-icon.blue, .row-icon.amber, .row-icon.green, :root[data-theme="light"] .row-icon.blue, :root[data-theme="light"] .feed-ic { background: color-mix(in srgb, var(--c) 16%, transparent); color: var(--c); }
+.invite-ic { --c: var(--c-rose); }
+.quick-head .eyebrow i[data-icon] { color: var(--c-amber); }
+.invite-steps li span { background: color-mix(in srgb, var(--accent) 16%, transparent); border-color: transparent; color: var(--accent); }
+/* avatars: richer colours, still solid */
+.quick-av, .thumb-ph span, .avatar, .tb-avatar { background: hsl(var(--hue, 220) 48% 40%); }
+:root[data-theme="light"] .quick-av { background: hsl(var(--hue, 220) 52% 48%); }
+/* cards clearly above the page */
+.content, :root[data-theme="light"] .content { background: var(--bg); }
+.titlebar, .sidebar { background: var(--surface); }
+.card, .stat, .quick-card, .invite-card, .feed-list, .partner, .help-link { background: var(--surface-2); border-color: var(--line); }
+:root[data-theme="light"] :is(.card, .stat, .quick-card, .invite-card, .feed-list, .partner, .help-link) { box-shadow: 0 1px 2px rgba(20, 24, 40, .06); }
