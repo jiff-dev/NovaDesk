@@ -7,6 +7,23 @@
 (function (root) {
   const CHANGELOG = [
     {
+      version: '1.0.20',
+      date: '2026-12-15',
+      title: 'Tweaks, tags and a lot more',
+      intro: 'The biggest update yet: Windows tweaks, 12 more fixes, a closer look at the PC you help, and a home screen that keeps your PCs in order. NovaDesk also feels more alive.',
+      big: true,
+      items: [
+        { icon: 'sliders', title: 'Windows tweaks', text: 'A new Tweaks tab switches 22 Windows settings on the PC you help: file extensions, the classic right-click menu, taskbar on the left, tips and ads, mouse acceleration, Game Mode and more. The person there sees each change.' },
+        { icon: 'wrench', title: '12 more one-click fixes', text: 'Fix the sound, Windows Search, broken icons, Teams and OneDrive. Clear browser caches, update every app at once and clean up old Windows updates.' },
+        { icon: 'gauge', title: 'A closer look at their PC', text: 'The PC panel now shows the network with a connection test, security (antivirus, firewall, BitLocker, other remote access apps), crashes and device problems from the last 7 days, and the installed programs, with Uninstall.' },
+        { icon: 'tag', title: 'Tags, sorting and alerts', text: 'Give your PCs tags like Family or Work and click one to see only those. Sort by name or online first, see when each PC was last online, and get an alert when one comes online.' },
+        { icon: 'command', title: 'Find anything with Ctrl+K', text: 'A command bar finds a PC, a page or an action as you type. Press ? to see every keyboard shortcut.' },
+        { icon: 'typeText', title: 'Type text, view only', text: 'Type a long link or a licence key on their PC in one go, whatever their keyboard language. View only lets you watch without your mouse and keyboard going there. A clock shows how long you have been connected.' },
+        { icon: 'save', title: 'Back up and export', text: 'Save your PCs and settings to a file and bring them back on another computer. Export your history as a spreadsheet for Excel.' },
+        { icon: 'zap', title: 'Feels more alive', text: 'Numbers count up, cards slide in, online dots pulse and a PC that just came online flashes once. Chat shows when the other person is typing, and the title bar shows how fast the server answers.' },
+      ],
+    },
+    {
       version: '1.0.18',
       date: '2026-12-15',
       title: 'More colour, still clean',

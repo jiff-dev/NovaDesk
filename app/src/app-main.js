@@ -19,6 +19,9 @@ app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 app.commandLine.appendSwitch('force_high_performance_gpu');
 
 if (!app.requestSingleInstanceLock()) app.quit();
+// Windows shows desktop alerts ("Grandma's PC is online") only for an app with this ID; the
+// installer gives the Start menu shortcut the same one (package.json build.appId).
+if (process.platform === 'win32') app.setAppUserModelId('local.novadesk.app');
 app.on('second-instance', (_e, argv) => { if (!argv.includes('--hidden')) showWindow(); });
 
 let win;
@@ -328,6 +331,13 @@ app.whenReady().then(() => {
   ipcMain.handle('sys:startup', () => system.startupList());
   ipcMain.handle('sys:startupSet', (_e, scope, name, on) => system.startupSet(String(scope), String(name), !!on, asHelper));
   ipcMain.handle('sys:endTask', (_e, name) => system.endTask(String(name), asHelper));
+  ipcMain.handle('sys:tweaks', () => system.tweaks());
+  ipcMain.handle('sys:net', () => system.netInfo());
+  ipcMain.handle('sys:netTest', () => system.netTest());
+  ipcMain.handle('sys:security', () => system.security());
+  ipcMain.handle('sys:problems', () => system.problems());
+  ipcMain.handle('sys:apps', () => system.apps());
+  ipcMain.handle('sys:uninstall', (_e, id) => system.uninstall(String(id)));
   ipcMain.handle('sys:fix', (e, id) => system.startFix(String(id), (ev) => { if (!e.sender.isDestroyed()) e.sender.send('sys:fix', ev); },
     { helperOp: asHelper, exePath: process.execPath, exeArgs: app.isPackaged ? [] : [app.getAppPath()] }));
   ipcMain.handle('sys:fixStop', (_e, run) => system.stopFix(String(run)));
@@ -525,6 +535,30 @@ app.whenReady().then(() => {
     if (r.canceled || !r.filePath) return { ok: false };
     fs.writeFileSync(r.filePath, String(text || '').replace(/\r?\n/g, os.EOL), 'utf8');
     return { ok: true, path: r.filePath };
+  });
+  // Backups and spreadsheets the technician keeps: Save as… / Open… (JSON backup, CSV history)
+  ipcMain.handle('data:save', async (e, name, text, ext) => {
+    const kind = { json: ['NovaDesk backup', 'json'], csv: ['Spreadsheet (CSV)', 'csv'] }[ext];
+    if (!kind) return { ok: false };
+    const owner = BrowserWindow.fromWebContents(e.sender) || win;
+    const clean = String(name || 'NovaDesk').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 80);
+    const r = await dialog.showSaveDialog(owner, { defaultPath: path.join(app.getPath('documents'), clean + '.' + kind[1]), filters: [{ name: kind[0], extensions: [kind[1]] }] });
+    if (r.canceled || !r.filePath) return { ok: false };
+    try {
+      // CSV: a BOM so Excel reads Greek, Turkish, etc. names correctly
+      fs.writeFileSync(r.filePath, (ext === 'csv' ? '\ufeff' : '') + String(text || ''), 'utf8');
+      return { ok: true, path: r.filePath };
+    } catch (err) { return { ok: false, error: String(err.message || err) }; }
+  });
+  ipcMain.handle('data:open', async (e) => {
+    const owner = BrowserWindow.fromWebContents(e.sender) || win;
+    const r = await dialog.showOpenDialog(owner, { properties: ['openFile'], filters: [{ name: 'NovaDesk backup', extensions: ['json'] }] });
+    const p = r.filePaths?.[0];
+    if (r.canceled || !p) return { ok: false };
+    try {
+      if (fs.statSync(p).size > 5 * 1048576) return { ok: false, error: 'too big' };
+      return { ok: true, text: fs.readFileSync(p, 'utf8').replace(/^\ufeff/, '') };
+    } catch (err) { return { ok: false, error: String(err.message || err) }; }
   });
   ipcMain.handle('files:mkdir', (_e, b, rel) => files.makeDir(b, rel));
   ipcMain.handle('files:openWrite', (_e, b, rel) => files.openWrite(b, rel));

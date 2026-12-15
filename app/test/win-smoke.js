@@ -185,5 +185,65 @@ const { execFileSync } = require('child_process');
     console.log('PC health + fixes: OK');
   }
 
+  // 6. Tweaks (read them all, switch two settings and back) and the newer PC checks.
+  {
+    const system = require('../src/system');
+    const { runFix, TWEAKS } = require('../src/fixes');
+    let t = Date.now();
+    const tw = await system.tweaks();
+    console.log('tweaks in', Date.now() - t, 'ms: build', tw.build, 'na', tw.na, JSON.stringify(tw.states));
+    assert(!tw.error && tw.build > 0, 'tweaks read failed');
+    const unknown = Object.keys(TWEAKS).filter((id) => typeof tw.states[id] !== 'boolean');
+    assert.deepStrictEqual(unknown, [], 'some tweaks could not be read');
+    const dir = path.join(os.tmpdir(), 'NovaDesk', 'fixes');
+    fs.mkdirSync(dir, { recursive: true });
+    const fix = (id) => new Promise((resolve) => {
+      const log = path.join(dir, require('crypto').randomBytes(8).toString('hex') + '.log');
+      fs.writeFileSync(log, '');
+      runFix(id, log, { onDone: (code) => resolve({ code, log: fs.readFileSync(log, 'utf8') }) });
+    });
+    // neither restarts File Explorer: one plain registry value, one that also calls into user32
+    for (const id of ['adid', 'stickykeys']) {
+      const was = tw.states[id];
+      const a = await fix(`tw-${id}-${was ? 'off' : 'on'}`);
+      const mid = (await system.tweaks()).states[id];
+      const b = await fix(`tw-${id}-${was ? 'on' : 'off'}`);
+      const end = (await system.tweaks()).states[id];
+      console.log(`tweak ${id}: ${was} -> ${mid} -> ${end}`, JSON.stringify(a.log.slice(-160)), JSON.stringify(b.log.slice(-160)));
+      assert(a.code === 0 && b.code === 0 && /@@ND-EXIT 0/.test(a.log) && /Done\. Turned/.test(a.log) && /Done\. Turned/.test(b.log), `tweak ${id} did not run`);
+      assert(mid === !was && end === was, `tweak ${id} did not switch and back`);
+    }
+    console.log('tweaks: OK');
+
+    t = Date.now();
+    const nets = await system.netInfo();
+    console.log('netInfo in', Date.now() - t, 'ms:', JSON.stringify(nets).slice(0, 800));
+    assert(nets.some((n) => n.up && (n.ipv4 || []).length), 'no network adapter with an address');
+    t = Date.now();
+    const nt = await system.netTest();
+    console.log('netTest in', Date.now() - t, 'ms:', JSON.stringify(nt));
+    assert(nt.dns && typeof nt.dns.ok === 'boolean' && nt.web && typeof nt.web.ok === 'boolean', 'network test failed');
+    t = Date.now();
+    const sec = await system.security();
+    console.log('security in', Date.now() - t, 'ms:', JSON.stringify(sec));
+    assert(sec.firewall.length && sec.firewall.every((f) => f.name && typeof f.on === 'boolean'), 'firewall not read');
+    assert(sec.uac && typeof sec.uac.on === 'boolean', 'UAC not read');
+    t = Date.now();
+    const pr = await system.problems();
+    console.log('problems in', Date.now() - t, 'ms:', JSON.stringify(pr).slice(0, 1500));
+    assert(typeof pr.shutdowns === 'number' && ['crashes', 'hangs', 'bsod', 'errors', 'devices'].every((k) => Array.isArray(pr[k])), 'problems not read');
+    assert(pr.errors.every((e) => e.source && e.count > 0), 'event list wrong');
+    t = Date.now();
+    const progs = await system.apps();
+    console.log('apps in', Date.now() - t, 'ms:', progs.length, JSON.stringify(progs.slice(0, 4)));
+    assert(progs.length >= 3 && progs.every((p) => /^[umw]:./.test(p.id) && p.name), 'program list failed');
+    const gone = await system.uninstall('m:NovaDesk-no-such-program');
+    const bad = await system.uninstall('x:..\\..');
+    console.log('uninstall (missing, bad id):', gone, bad);
+    assert(gone.ok === false && gone.error === 'gone' && bad.ok === false && bad.error === 'bad', 'uninstall checks wrong');
+    system.stopAll();
+    console.log('network, security, problems, programs: OK');
+  }
+
   console.log('ALL WINDOWS CHECKS PASSED');
 })().catch((e) => { console.error(e); process.exit(1); });

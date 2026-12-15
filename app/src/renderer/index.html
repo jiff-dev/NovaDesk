@@ -18,6 +18,7 @@
       <input id="addr" inputmode="numeric" placeholder="Enter remote desk ID" spellcheck="false" title="Ctrl+L"><kbd class="addr-kbd no-tr">Ctrl L</kbd>
       <button type="submit" id="connectBtn" class="btn primary sm">Connect <i data-icon="arrow"></i></button>
     </form>
+    <button id="cmdBtn" class="cmd-btn" title="Find a PC or an action (Ctrl+K)"><i data-icon="search"></i><span>Find</span><kbd class="no-tr">Ctrl K</kbd></button>
     <div id="tabStrip" class="tab-strip hidden"></div>
     <div id="sessionTab" class="session-tab hidden">
       <span class="live-dot"></span><span id="sessionTabText"></span>
@@ -31,7 +32,7 @@
       <section class="desk">
         <div class="desk-head">
           <span class="eyebrow">This desk</span>
-          <span id="connState" class="conn"><span class="dot"></span><span id="connText">Connecting…</span></span>
+          <span id="connState" class="conn"><span class="dot"></span><span id="connText">Connecting…</span><span id="connMs" class="conn-ms no-tr"></span></span>
         </div>
         <div id="deskName" class="desk-name"></div>
         <div class="desk-id-row">
@@ -114,6 +115,12 @@
         <div class="section-head"><h2>Recent sessions</h2><span id="recentCount" class="count-pill"></span>
           <label id="recentSearchBox" class="search hidden"><i data-icon="search"></i><input id="recentSearch" placeholder="Search name or ID" spellcheck="false" autocomplete="off"><kbd>/</kbd></label>
         </div>
+        <div id="recentBar" class="recent-bar hidden">
+          <div id="recentChips" class="fchips"></div>
+          <div id="recentSort" class="seg-mini" title="Sort">
+            <button data-sort="recent">Recent</button><button data-sort="name">Name</button><button data-sort="online">Online first</button>
+          </div>
+        </div>
         <div id="recentGrid" class="grid"></div>
         <div id="recentNoMatch" class="empty slim hidden"><p>No desk matches that</p><span class="muted tiny">Try part of the name or the ID.</span></div>
         <div id="recentEmpty" class="empty hidden">
@@ -143,7 +150,8 @@
       <!-- Settings -->
       <section id="page-history" class="page hidden">
         <div class="section-head"><h2>History</h2><span class="muted tiny">Every session on this PC: who you connected to, and who connected to you.</span>
-          <button id="histClear" class="btn ghost sm head-btn"><i data-icon="trash"></i> Clear</button></div>
+          <button id="histExport" class="btn ghost sm head-btn" title="Save as a spreadsheet (Excel)"><i data-icon="sheet"></i> Export</button>
+          <button id="histClear" class="btn ghost sm"><i data-icon="trash"></i> Clear</button></div>
         <div id="histList" class="list"></div>
         <div id="histEmpty" class="empty hidden"><i data-icon="clock"></i><p>No sessions yet</p><span class="muted tiny">Sessions show up here when they end.</span></div>
       </section>
@@ -310,6 +318,22 @@
         </div>
 
         <div class="panel">
+          <h3>Your PCs and history</h3>
+          <div class="about-row">
+            <div><b>Back up</b><div class="hint">Saves your PCs (names, tags, notes, favorites) and settings to a file. No screenshots, no passwords.</div></div>
+            <button id="backupBtn" class="btn ghost sm"><i data-icon="save"></i> Back up</button>
+          </div>
+          <div class="about-row">
+            <div><b>Restore</b><div class="hint">Adds the PCs from a backup file. PCs you already have keep their names and notes.</div></div>
+            <button id="restoreBtn" class="btn ghost sm"><i data-icon="fileUp"></i> Restore</button>
+          </div>
+          <div class="about-row">
+            <div><b>Export history</b><div class="hint">Every session with its date, length and fixes, as a spreadsheet that opens in Excel.</div></div>
+            <button id="histCsvBtn" class="btn ghost sm"><i data-icon="sheet"></i> Export</button>
+          </div>
+        </div>
+
+        <div class="panel">
           <h3>Help</h3>
           <div class="about-row">
             <div><b>Found a bug?</b><div class="hint">Copies your app details (version, Windows, no personal data) so you can paste them in our Discord.</div></div>
@@ -330,6 +354,8 @@
       <div id="toolbar" class="toolbar">
         <div class="tb-left">
           <div class="tb-peer"><span id="tbAvatar" class="tb-avatar"></span><div><b id="tbName"></b><span id="tbId" class="muted"></span></div></div>
+          <span id="tbTime" class="tb-time hidden" title="Time connected"><i data-icon="timer"></i><span class="no-tr">00:00</span></span>
+          <button id="viewOnlyPill" class="vo-pill hidden" title="Click to use your mouse and keyboard on their PC again"><i data-icon="eye"></i><span>View only</span></button>
           <span id="stats" class="stats">—</span>
           <span id="netWarn" class="net-warn hidden"><i data-icon="alert"></i><span id="netWarnText"></span></span>
         </div>
@@ -344,6 +370,7 @@
           <div class="tb-seg">
             <button id="tbPC" class="tb-btn labeled" data-dock="pc" title="This PC: health, specs, apps"><i data-icon="pulse"></i><span>PC</span></button>
             <button id="tbFixes" class="tb-btn labeled" data-dock="fixes" title="One-click fixes"><i data-icon="bolt"></i><span>Fixes</span></button>
+            <button id="tbTweaks" class="tb-btn labeled" data-dock="tweaks" title="Windows tweaks: switch settings on that PC"><i data-icon="sliders"></i><span>Tweaks</span></button>
             <button id="tbFiles" class="tb-btn labeled" data-dock="files" title="Browse the other PC's files"><i data-icon="folder"></i><span>Files</span></button>
             <button id="tbChat" class="tb-btn labeled chat-btn" data-dock="chat" title="Chat"><i data-icon="chat"></i><span>Chat</span><span id="chatBadge" class="badge hidden">0</span></button>
           </div>
@@ -376,6 +403,8 @@
               <div class="menu-sep"></div>
               <button id="tbShot" class="menu-item"><i data-icon="camera"></i><span>Save screenshot</span></button>
               <button id="tbActual" class="menu-item"><i data-icon="actual"></i><span>Actual size (1:1)</span><span class="menu-check"></span></button>
+              <button id="tbViewOnly" class="menu-item"><i data-icon="eye"></i><span>View only (no mouse or keyboard)</span><span class="menu-check"></span></button>
+              <button id="tbType" class="menu-item"><i data-icon="typeText"></i><span>Type text on their PC</span></button>
               <button id="tbReport" class="menu-item"><i data-icon="report"></i><span>Session report so far</span></button>
             </div>
           </div>
@@ -428,7 +457,7 @@
           </div>
         </div>
 
-        <!-- Help desk panel: PC, Fixes, Files, Chat (dock.js) -->
+        <!-- Help desk panel: PC, Fixes, Tweaks, Files, Chat (dock.js) -->
         <aside id="dock" class="dock hidden">
           <div class="dock-head">
             <div class="dock-title"><i id="dockIcon" data-icon="pulse"></i><div><b id="dockTitle">PC</b><span id="dockSub" class="muted tiny"></span></div></div>
@@ -437,7 +466,7 @@
           <div id="dockOld" class="dock-old hidden">
             <i data-icon="alert"></i>
             <b>Update NovaDesk on the other PC</b>
-            <span class="muted">This needs NovaDesk 1.0 on both PCs. It updates itself when nobody is connected.</span>
+            <span class="muted">This needs the newest NovaDesk on both PCs. It updates itself when nobody is connected.</span>
           </div>
 
           <div id="dock-pc" class="dock-pane">
@@ -456,6 +485,19 @@
                 <div class="dock-section-head"><b>Hardware</b><button id="pcCopy" class="btn ghost xs"><i data-icon="copy"></i> Copy specs</button></div>
                 <div id="pcSpecs" class="specs"></div>
               </div>
+              <div id="pcNet" class="dock-section diag" data-diag="net">
+                <div class="dock-section-head"><b>Network</b><button id="netTest" class="btn ghost xs"><i data-icon="signal"></i> Test connection</button></div>
+                <div id="netTestOut" class="net-test hidden"></div>
+                <div id="netList" class="diag-list"></div>
+              </div>
+              <div id="pcSec" class="dock-section diag" data-diag="security">
+                <div class="dock-section-head"><b>Security</b><span id="secSum" class="muted tiny"></span></div>
+                <div id="secList" class="diag-list"></div>
+              </div>
+              <div id="pcProb" class="dock-section diag" data-diag="problems">
+                <div class="dock-section-head"><b>Problems in the last 7 days</b></div>
+                <div id="probList" class="diag-list"></div>
+              </div>
               <div class="dock-section">
                 <div class="dock-section-head"><b>Running apps</b>
                   <div class="seg-mini"><button data-sort="cpu" class="on">CPU</button><button data-sort="mem">Memory</button></div>
@@ -467,6 +509,13 @@
                 <div class="dock-section-head"><b>Startup apps</b><span id="startupCount" class="muted tiny"></span></div>
                 <div class="hint">Apps that open when Windows starts. Turning one off makes the PC start faster.</div>
                 <div id="startupList" class="startup"></div>
+              </div>
+              <div id="pcApps" class="dock-section diag" data-diag="apps">
+                <div class="dock-section-head"><b>Installed programs</b>
+                  <div class="seg-mini" id="appsSort"><button data-asort="name" class="on">Name</button><button data-asort="size">Size</button><button data-asort="date">Newest</button></div>
+                </div>
+                <label class="search slim"><i data-icon="search"></i><input id="appsSearch" placeholder="Find a program" spellcheck="false" autocomplete="off"></label>
+                <div id="appsList" class="apps"></div>
               </div>
               <div class="dock-section">
                 <div class="dock-section-head"><b>Your notes about this PC</b><span id="notesSaved" class="muted tiny"></span></div>
@@ -483,6 +532,16 @@
             </div>
             <div id="fixDone" class="fix-done hidden"></div>
             <div id="fixList" class="fix-list"></div>
+          </div>
+
+          <div id="dock-tweaks" class="dock-pane hidden">
+            <div id="twMode" class="fix-mode"></div>
+            <div class="tw-bar">
+              <label class="search slim"><i data-icon="search"></i><input id="twSearch" placeholder="Find a setting" spellcheck="false" autocomplete="off"></label>
+              <button id="twRefresh" class="icon-btn" title="Read the settings again"><i data-icon="refresh"></i></button>
+            </div>
+            <div id="twLoading" class="dock-loading hidden"><span class="spinner"></span> Reading the settings on that PC…</div>
+            <div id="twList" class="fix-list"></div>
           </div>
 
           <div id="dock-files" class="dock-pane hidden">
@@ -515,6 +574,7 @@
               <button class="chip">I'm going to restart your PC.</button>
               <button class="chip">All done! Anything else?</button>
             </div>
+            <div id="chatTyping" class="chat-typing hidden"><span class="dots"><i></i><i></i><i></i></span><span></span></div>
             <form id="chatForm" class="chat-form" autocomplete="off"><input id="chatInput" maxlength="2000" placeholder="Type a message…"><button class="btn primary sm" title="Send"><i data-icon="send"></i></button></form>
           </div>
         </aside>
@@ -555,6 +615,7 @@
           <div class="host-chat">
             <div id="hostChatLog" class="chat-log"></div>
             <div id="hostChatEmpty" class="chat-empty">Chat with the person connected to you.</div>
+            <div id="hostChatTyping" class="chat-typing hidden"><span class="dots"><i></i><i></i><i></i></span><span></span></div>
             <form id="hostChatForm" class="chat-form" autocomplete="off"><input id="hostChatInput" maxlength="2000" placeholder="Type a message…"><button class="btn primary sm" title="Send"><i data-icon="send"></i></button></form>
           </div>
           <div id="hostPaused" class="paused hidden"><i data-icon="mouse"></i> You're using the mouse, so remote control is paused</div>
@@ -591,13 +652,60 @@
   <!-- ===== Rename ===== -->
   <div id="renameDlg" class="modal hidden">
     <form id="renameForm" class="dialog">
-      <h2>Rename</h2>
-      <input id="renameInput" maxlength="40" placeholder="Name">
+      <h2>Name and tags</h2>
+      <div class="field"><label for="renameInput">Name</label><input id="renameInput" maxlength="40" placeholder="Name"></div>
+      <div class="field"><label for="tagsInput">Tags</label><input id="tagsInput" maxlength="140" placeholder="Family, Work" spellcheck="false" autocomplete="off">
+        <div id="tagPick" class="tag-pick"></div>
+        <span class="hint">Separate tags with commas. Click a tag on the home screen to see only those PCs.</span></div>
       <div class="actions">
         <button type="button" id="renameCancel" class="btn ghost">Cancel</button>
         <button type="submit" class="btn primary">Save</button>
       </div>
     </form>
+  </div>
+
+  <!-- ===== Type text on the other PC ===== -->
+  <div id="typeDlg" class="modal hidden">
+    <form id="typeForm" class="dialog type-dlg">
+      <h2>Type text on their PC</h2>
+      <p class="muted tiny">Click where the text should go on their screen first. NovaDesk types it there for you, whatever keyboard language their PC uses.</p>
+      <textarea id="typeTextIn" rows="5" maxlength="4000" placeholder="A link, an email address, a licence key…" spellcheck="false"></textarea>
+      <label class="type-enter"><input type="checkbox" id="typeEnter"><span>Press Enter at the end</span></label>
+      <div class="actions"><span id="typeCount" class="muted tiny no-tr"></span><button type="button" id="typeCancel" class="btn ghost">Cancel</button><button type="submit" class="btn primary"><i data-icon="typeText"></i> Type it</button></div>
+    </form>
+  </div>
+
+  <!-- ===== Command bar (Ctrl+K) ===== -->
+  <div id="cmdk" class="modal cmdk hidden">
+    <div class="cmdk-box" role="dialog" aria-label="Command bar">
+      <label class="cmdk-in"><i data-icon="search"></i><input id="cmdkInput" placeholder="Find a PC, a page or an action" spellcheck="false" autocomplete="off"><kbd class="no-tr">Esc</kbd></label>
+      <div id="cmdkList" class="cmdk-list"></div>
+      <div class="cmdk-foot"><span><kbd class="no-tr">↑</kbd><kbd class="no-tr">↓</kbd> Move</span><span><kbd class="no-tr">Enter</kbd> Open</span><span><kbd class="no-tr">?</kbd> All shortcuts</span></div>
+    </div>
+  </div>
+
+  <!-- ===== Keyboard shortcuts ===== -->
+  <div id="keysDlg" class="modal hidden">
+    <div class="dialog keys">
+      <h2>Keyboard shortcuts</h2>
+      <div class="keys-grid">
+        <div class="keys-sec">Anywhere on the home screen</div>
+        <span class="keys-k no-tr"><kbd>Ctrl</kbd><kbd>K</kbd></span><span>Find a PC, a page or an action</span>
+        <span class="keys-k no-tr"><kbd>Ctrl</kbd><kbd>L</kbd></span><span>Type an ID</span>
+        <span class="keys-k no-tr"><kbd>/</kbd></span><span>Search your PCs</span>
+        <span class="keys-k no-tr"><kbd>Ctrl</kbd><kbd>1</kbd>–<kbd>5</kbd></span><span>Home, Favorites, History, Transfers, Settings</span>
+        <span class="keys-k no-tr"><kbd>?</kbd></span><span>This list</span>
+        <div class="keys-sec">In a session</div>
+        <span class="keys-k no-tr"><kbd>Ctrl</kbd><kbd>V</kbd></span><span>Paste text and copied files on their PC</span>
+        <div class="keys-sec">Files tab</div>
+        <span class="keys-k no-tr"><kbd>Enter</kbd></span><span>Open the folder, or download the file</span>
+        <span class="keys-k no-tr"><kbd>Backspace</kbd></span><span>Go up one folder</span>
+        <span class="keys-k no-tr"><kbd>F2</kbd></span><span>Rename</span>
+        <span class="keys-k no-tr"><kbd>Del</kbd></span><span>Delete (asks first)</span>
+        <span class="keys-k no-tr"><kbd>Ctrl</kbd><kbd>A</kbd></span><span>Select everything</span>
+      </div>
+      <div class="actions"><button type="button" id="keysClose" class="btn primary">Close</button></div>
+    </div>
   </div>
 
   <!-- ===== What's new (after an update) ===== -->

@@ -41,7 +41,7 @@ jobs:
 
       - run: npm ci
 
-      - name: Windows smoke test (input, files, clipboard, helper task, PC health, fixes)
+      - name: Windows smoke test (input, files, clipboard, helper task, PC health, fixes, tweaks)
         run: node test/win-smoke.js
 
       - name: Install end-to-end test tools

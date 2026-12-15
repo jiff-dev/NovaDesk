@@ -179,7 +179,15 @@ const failed = { count: 0, until: 0 };
 let sessCache = null;
 const sessions = () => (sessCache ??= store.get('sessions', [])).slice();
 window.addEventListener('storage', (e) => { if (e.key === 'sessions' || e.key === null) sessCache = null; });
-function saveSessions(list) { sessCache = list.slice(0, 24); store.set('sessions', sessCache); renderSessions(); }
+// Favorites and PCs with tags or notes are never pushed out by newer sessions; other PCs: the 24
+// newest. Screenshots are kept for the 24 newest only (storage is limited).
+function saveSessions(list) {
+  let n = 0;
+  sessCache = list.filter((s) => s.fav || tagsOf(s).length || s.notes || n++ < 24).slice(0, 200)
+    .map((s, i) => { if (i < 24 || !s.thumb) return s; const { thumb, ...rest } = s; return rest; });
+  store.set('sessions', sessCache);
+  renderSessions();
+}
 function upsertSession(id, patch) {
   const list = sessions();
   const i = list.findIndex((x) => x.id === id);
@@ -195,27 +203,110 @@ function editSession(id, patch) {
 }
 const passwords = { get: (id) => store.get('pw', {})[id], set(id, pw) { const m = store.get('pw', {}); if (pw) m[id] = pw; else delete m[id]; store.set('pw', m); } };
 
+// Tags: short labels the technician gives PCs ("Family", "Work") to filter the home screen.
+const tagsOf = (s) => (Array.isArray(s?.tags) ? s.tags : []);
+// Each tag gets a colour the first time it shows up (the least used of six) and keeps it,
+// so two tags only share a colour once there are more than six.
+let tagToneMap = null;
+function tagTone(t) {
+  const m = (tagToneMap ??= store.get('tagTones', {}));
+  const k = String(t).toLowerCase();
+  if (m[k] == null) {
+    const live = new Set(sessions().flatMap((s) => tagsOf(s).map((x) => x.toLowerCase())));
+    for (const x of Object.keys(m)) if (!live.has(x)) delete m[x];
+    const used = [0, 0, 0, 0, 0, 0];
+    for (const v of Object.values(m)) used[v]++;
+    m[k] = used.indexOf(Math.min(...used));
+    store.set('tagTones', m);
+  }
+  return m[k];
+}
+function parseTags(v) {
+  const out = [];
+  for (const x of String(v || '').split(',')) {
+    const t = x.trim().replace(/\s+/g, ' ').slice(0, 20);
+    if (t && !out.some((y) => y.toLowerCase() === t.toLowerCase())) out.push(t);
+  }
+  return out.slice(0, 6);
+}
+function allTags(list = sessions()) {
+  const m = new Map();
+  for (const s of list) for (const t of tagsOf(s)) { const k = t.toLowerCase(); const c = m.get(k); if (c) c.n++; else m.set(k, { t, n: 1 }); }
+  return [...m.values()].sort((a, b) => b.n - a.n || a.t.localeCompare(b.t));
+}
+const sameTag = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+
+// When each saved PC was last seen online. Kept apart from the PC list: that one holds screenshots
+// and is too slow to rewrite on every presence check (every 10 s).
+let seenMap = null;
+const seen = () => (seenMap ??= store.get('seen', {}));
+function noteSeen() {
+  const m = seen(), now = Date.now();
+  let dirty = false;
+  for (const [id, on] of Object.entries(presence)) if (on && now - (m[id] || 0) > 60e3) { m[id] = now; dirty = true; }
+  if (dirty) store.set('seen', m);
+}
+
+// "Tell me when it's online": a one-time alert for a PC that is off right now.
+const watching = () => store.get('watch', []);
+function toggleWatch(id) {
+  const w = watching(), i = w.indexOf(id);
+  if (i >= 0) w.splice(i, 1); else w.push(id);
+  store.set('watch', w);
+  renderSessions(true);
+  toast(i >= 0 ? 'Alert turned off' : 'You will get an alert when it is online', 'ok');
+}
+function checkWatch() {
+  const w = watching(), hit = w.filter((id) => presence[id]);
+  if (!hit.length) return;
+  store.set('watch', w.filter((id) => !presence[id]));
+  for (const id of hit) {
+    const s = sessions().find((x) => x.id === id);
+    const name = s?.alias || s?.name || fmtId(id);
+    chime(true);
+    toast(`${name} is online`, 'ok', { label: 'Connect', run: () => connectTo(id) });
+    window.nova.attention();
+    if (document.hasFocus() || typeof Notification !== 'function') continue;
+    try {
+      const n = new Notification(T(`${name} is online`), { body: T('Click to connect.'), silent: true, icon: '../assets/icon.png' });
+      n.onclick = () => { window.focus(); connectTo(id); };
+    } catch {}
+  }
+}
+
 function sessionCard(s) {
   const el = document.createElement('div');
   el.className = 'card';
+  el.dataset.id = s.id;
   el.style.setProperty('--hue', String(hueOf(s.id)));
   const title = s.alias || s.name || fmtId(s.id);
+  const on = presence[s.id];
+  const seenAt = on === false ? seen()[s.id] : 0;
+  const waiting = on === false && watching().includes(s.id);
+  const tags = tagsOf(s);
   el.innerHTML = `
     <div class="thumb">${s.thumb && setting('showThumbs') ? `<img src="${esc(s.thumb)}" alt="" decoding="async" loading="lazy">` : `<div class="thumb-ph"><span>${esc(initials(s.alias || s.name, s.id))}</span></div>`}
       <div class="go"><span>${icon('arrow')} Connect</span></div></div>
     ${s.fav ? `<div class="fav-badge">${icon('star')}</div>` : ''}
+    ${waiting ? `<div class="watch-badge" title="You will get an alert when it is online">${icon('bell')}</div>` : ''}
     <div class="card-body">
-      <div class="card-text"><div class="card-title">${esc(title)}</div><div class="card-sub">${presence[s.id] != null ? `<span class="presence ${presence[s.id] ? 'on' : ''}" title="${presence[s.id] ? 'Online' : 'Offline'}"></span>` : ''}${fmtId(s.id)} · <span data-t="${s.last}">${ago(s.last)}</span></div>
+      <div class="card-text"><div class="card-title">${esc(title)}</div><div class="card-sub">${on != null ? `<span class="presence ${on ? 'on' : ''}" title="${on ? 'Online' : 'Offline'}"></span>` : ''}${fmtId(s.id)} · <span data-t="${s.last}">${ago(s.last)}</span></div>
+        ${seenAt ? `<div class="card-seen">Last online <span data-t="${seenAt}">${ago(seenAt)}</span></div>` : ''}
+        ${tags.length ? `<div class="card-tags">${tags.map((t) => `<button class="ctag c${tagTone(t)} no-tr" data-tag="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}
         ${s.specs ? `<div class="card-specs no-tr" title="${esc(s.specs)}">${esc(s.specs)}</div>` : ''}
         ${s.notes ? `<div class="card-notes" title="${esc(s.notes.slice(0, 400))}">${icon('note')}<span>${esc(s.notes.split('\n')[0].slice(0, 120))}</span></div>` : ''}</div>
       <div class="card-actions">
+        ${on === false ? `<button class="icon-btn ${waiting ? 'on' : ''}" data-act="watch" title="${waiting ? 'Turn off the alert' : 'Alert me when it is online'}">${icon('bell')}</button>` : ''}
         <button class="icon-btn ${s.fav ? 'on' : ''}" data-act="fav" title="${s.fav ? 'Remove from favorites' : 'Add to favorites'}">${icon('star')}</button>
-        <button class="icon-btn" data-act="rename" title="Rename">${icon('edit')}</button>
+        <button class="icon-btn" data-act="rename" title="Name and tags">${icon('edit')}</button>
         <button class="icon-btn" data-act="remove" title="Remove">${icon('trash')}</button>
       </div>
     </div>`;
   el.addEventListener('click', (e) => {
+    const tag = e.target.closest('[data-tag]')?.dataset.tag;
+    if (tag) return setHomeTag(tag);
     const act = e.target.closest('[data-act]')?.dataset.act;
+    if (act === 'watch') return toggleWatch(s.id);
     if (act === 'fav') return editSession(s.id, { fav: !s.fav });
     if (act === 'rename') return openRename(s);
     if (act === 'remove') { passwords.set(s.id, null); return saveSessions(sessions().filter((x) => x.id !== s.id)); }
@@ -229,22 +320,54 @@ const hueOf = (id) => { let h = 0; for (const c of String(id)) h = (h * 31 + c.c
 // so it only happens when something on them actually changed. "5 min ago" texts are
 // updated in place once a minute (refreshAgo) instead.
 let sessDrawn = '';
+let prevOnline = null; // PCs online at the last render (null until the first presence answer)
+let homeTag = ''; // home screen filter: '' everything, '*on' online now, or a tag
+const sortMode = () => store.get('homeSort', 'recent');
+function sortPCs(list, mode = sortMode()) {
+  const name = (s) => String(s.alias || s.name || fmtId(s.id));
+  if (mode === 'name') return list.sort((a, b) => name(a).localeCompare(name(b), undefined, { sensitivity: 'base', numeric: true }));
+  if (mode === 'online') return list.sort((a, b) => (presence[b.id] ? 1 : 0) - (presence[a.id] ? 1 : 0)); // stable: recent order inside each group
+  return list;
+}
+function setHomeTag(t) { homeTag = t && !sameTag(t, homeTag) ? t : ''; showPage('home'); renderSessions(true); }
 function refreshAgo() { document.querySelectorAll('.card [data-t]').forEach((el) => { const v = ago(+el.dataset.t); if (el.textContent !== v) el.textContent = v; }); }
 function renderSessions(force) {
   if (TAB) return;
   const list = sessions();
+  const tags = allTags(list);
+  const onN = list.filter((s) => presence[s.id]).length;
+  if (homeTag === '*on' ? !onN : homeTag && !tags.some((x) => sameTag(x.t, homeTag))) homeTag = '';
   const q = ($('recentSearch')?.value || '').trim().toLowerCase();
-  const key = JSON.stringify([q, setting('showThumbs'), list.map((s) => [s.id, s.last, s.fav, s.alias, s.name, s.thumb?.length, presence[s.id], s.specs, s.notes])]);
+  const mode = sortMode(), watch = watching(), seenM = seen();
+  const key = JSON.stringify([q, homeTag, mode, watch, setting('showThumbs'), list.map((s) => [s.id, s.last, s.fav, s.alias, s.name, s.thumb?.length, presence[s.id], presence[s.id] === false ? seenM[s.id] : 0, s.specs, s.notes, s.tags])]);
   if (!force && key === sessDrawn) return;
   sessDrawn = key;
-  const shown = q ? list.filter((s) => [s.alias, s.name, s.id, fmtId(s.id), s.notes].some((v) => v && String(v).toLowerCase().includes(q.replace(/\s+/g, q.match(/^\d[\d\s]*$/) ? '' : ' ')))) : list;
-  $('recentGrid').replaceChildren(...shown.map(sessionCard));
-  $('recentNoMatch').classList.toggle('hidden', !q || shown.length > 0);
+  let shown = sortPCs(list.slice(), mode);
+  if (homeTag === '*on') shown = shown.filter((s) => presence[s.id]);
+  else if (homeTag) shown = shown.filter((s) => tagsOf(s).some((t) => sameTag(t, homeTag)));
+  if (q) {
+    const needle = q.replace(/\s+/g, q.match(/^\d[\d\s]*$/) ? '' : ' ');
+    shown = shown.filter((s) => [s.alias, s.name, s.id, fmtId(s.id), s.notes, ...tagsOf(s)].some((v) => v && String(v).toLowerCase().includes(needle)));
+  }
+  const stagger = (c, i) => { c.style.setProperty('--i', String(i)); return c; };
+  $('recentGrid').replaceChildren(...shown.map(sessionCard).map(stagger));
+  $('recentNoMatch').classList.toggle('hidden', !(q || homeTag) || shown.length > 0);
   $('recentSearchBox').classList.toggle('hidden', list.length < 2);
   $('recentEmpty').classList.toggle('hidden', list.length > 0);
   $('recentCount').textContent = list.length ? String(list.length) : '';
-  const favs = list.filter((s) => s.fav);
-  $('favGrid').replaceChildren(...favs.map(sessionCard));
+  // filter chips (everything, online now, each tag) and the sort switch
+  $('recentBar').classList.toggle('hidden', list.length < 2);
+  const chip = (val, label, n, dot) => `<button class="fchip${val === homeTag || (val && sameTag(val, homeTag)) ? ' on' : ''}" data-f="${esc(val)}">${dot}<span class="${dot.includes('tdot') ? 'no-tr' : ''}">${esc(label)}</span><span class="fchip-n">${n}</span></button>`;
+  $('recentChips').innerHTML = chip('', 'All', list.length, '')
+    + (onN ? chip('*on', 'Online now', onN, '<span class="presence on"></span>') : '')
+    + tags.map((x) => chip(x.t, x.t, x.n, `<span class="tdot c${tagTone(x.t)}"></span>`)).join('');
+  document.querySelectorAll('#recentSort button').forEach((b) => b.classList.toggle('on', b.dataset.sort === mode));
+  const favs = sortPCs(list.filter((s) => s.fav), mode);
+  $('favGrid').replaceChildren(...favs.map(sessionCard).map(stagger));
+  // a PC that just came online: its card lights up once
+  const nowOn = new Set(list.filter((s) => presence[s.id]).map((s) => s.id));
+  if (prevOnline) for (const id of nowOn) if (!prevOnline.has(id)) document.querySelectorAll(`.card[data-id="${CSS.escape(id)}"]`).forEach((c) => c.classList.add('came-on'));
+  if (Object.keys(presence).length) prevOnline = nowOn;
   $('favEmpty').classList.toggle('hidden', favs.length > 0);
   setBadge('favCountBadge', favs.length);
   renderOnline();
@@ -253,14 +376,23 @@ let renaming = null;
 function openRename(s) {
   renaming = s.id;
   $('renameInput').value = s.alias || s.name || '';
+  $('tagsInput').value = tagsOf(s).join(', ');
+  renderTagPick();
   $('renameDlg').classList.remove('hidden');
   $('renameInput').select();
+}
+// Tags used on other PCs, one click to add
+function renderTagPick() {
+  const have = parseTags($('tagsInput').value);
+  const rest = allTags().filter((x) => !have.some((t) => sameTag(t, x.t))).slice(0, 10);
+  $('tagPick').innerHTML = rest.map((x) => `<button type="button" class="ctag c${tagTone(x.t)} no-tr" data-add="${esc(x.t)}">+ ${esc(x.t)}</button>`).join('');
 }
 
 // ---------------------------------------------------------------- ID server
 function setConn(state, text) {
   $('connState').className = 'conn ' + state;
   $('connText').textContent = text;
+  if (state !== 'on') $('connMs').textContent = '';
 }
 function connectServer() {
   try { ws?.close(); } catch {}
@@ -291,6 +423,13 @@ function connectServer() {
       queryPresence();
     } else if (m.type === 'presence') {
       presence = m.online || {};
+      if (!TAB) { noteSeen(); checkWatch(); }
+      if (presenceAt && !TAB) {
+        const ms = Math.round(performance.now() - presenceAt);
+        presenceAt = 0;
+        $('connMs').textContent = ms + ' ms';
+        $('connMs').title = T('Time to reach the NovaDesk server and back');
+      }
       if (TAB && waitingFor) {
         if (!presence[waitingFor.id]) waitingFor.seenOffline = true;
         else if (waitingFor.seenOffline) resumeAfterRestart(); // gone and back = restarted
@@ -624,11 +763,7 @@ async function startHosting() {
   $('hostPeerId').textContent = fmtId(peer);
   $('hostAvatar').textContent = initials(S.peerName, peer);
   S.started = Date.now();
-  S.clock = setInterval(() => {
-    const t = Math.floor((Date.now() - S.started) / 1000);
-    const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
-    $('hostTimer').textContent = (h ? h + ':' : '') + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
-  }, 1000);
+  S.clock = setInterval(() => { $('hostTimer').textContent = fmtElapsed(Date.now() - S.started); }, 1000);
   $('hostTimer').textContent = '00:00';
   S.activity = [];
   hostActivity('user', `${S.peerName || fmtId(peer)} connected`);
@@ -738,6 +873,8 @@ async function viewerAnswer(sdp) {
       $('stage').focus();
       if (setting('startFullscreen') && !document.body.classList.contains('fullscreen')) toggleFullscreen();
       window.nova.keyboardCapture(true);
+      resetViewOnlyUI();
+      startSessionClock();
       if (window.nova.platform === 'win32' && !store.get('kbdHint', false)) {
         store.set('kbdHint', true);
         toast('Shortcuts like Win+R and Alt+Tab now go to the remote PC. Click outside the screen to use your own.', 'ok');
@@ -802,7 +939,7 @@ function flushMove() {
 }
 function initViewerInput() {
   const stage = $('stage');
-  const live = () => S?.role === 'viewer' && S.connected;
+  const live = () => S?.role === 'viewer' && S.connected && !S.viewOnly;
   // pointerrawupdate fires as soon as the mouse moves (before the next frame), so it's the fastest.
   const moveEvent = 'onpointerrawupdate' in window ? 'pointerrawupdate' : 'pointermove';
   stage.addEventListener(moveEvent, (e) => {
@@ -1372,7 +1509,7 @@ function renderTabs(info) {
   const mk = (id, label, live, closable) => {
     const b = document.createElement('div');
     b.className = 'tab' + (info.active === id ? ' active' : '');
-    b.innerHTML = (id === 'home' ? icon('home') : `<span class="tab-dot ${live ? 'live' : ''}"></span>`) + `<span class="tab-label">${esc(label)}</span>`;
+    b.innerHTML = (id === 'home' ? icon('home') : `<span class="tab-dot ${live ? 'live' : ''}"></span>`) + `<span class="tab-label${id === 'home' ? ' tr-ok' : ''}">${esc(label)}</span>`;
     b.onclick = () => window.nova.activateTab(id);
     if (closable) {
       const x = document.createElement('button');
@@ -1388,10 +1525,12 @@ function renderTabs(info) {
 }
 
 // ---------------------------------------------------------------- online status (recent sessions)
+let presenceAt = 0;
 function queryPresence() {
   if (TAB || document.hidden || ws?.readyState !== 1 || !myId) return;
   const ids = sessions().map((x) => x.id);
-  if (ids.length) ws.send(JSON.stringify({ type: 'presence', ids }));
+  presenceAt = performance.now();
+  ws.send(JSON.stringify({ type: 'presence', ids })); // also with no PCs: the answer times the server
 }
 
 // ---------------------------------------------------------------- cursor shape
@@ -1411,6 +1550,7 @@ function addChat(text, mine) {
   if (S?.role === 'host') $('hostChatEmpty').classList.add('hidden');
   else $('chatEmpty').classList.add('hidden');
   if (!mine) {
+    $(S?.role === 'host' ? 'hostChatTyping' : 'chatTyping').classList.add('hidden');
     if (S?.role === 'viewer' && dockTab !== 'chat') {
       chatUnread++;
       $('chatBadge').textContent = String(chatUnread);
@@ -1425,6 +1565,7 @@ function sendChat(input) {
   const text = input.value.trim();
   if (!text || !S) return;
   sendCtl({ t: 'chat', text: text.slice(0, 2000) });
+  S.typingSent = 0; // the next message they start gets its own "is typing…"
   addChat(text, true);
   input.value = '';
 }
@@ -1439,6 +1580,8 @@ function resetChat() {
   $('chatEmpty').classList.remove('hidden');
   $('hostChatEmpty').classList.remove('hidden');
   $('chatBadge').classList.add('hidden');
+  $('chatTyping').classList.add('hidden');
+  $('hostChatTyping').classList.add('hidden');
   chatUnread = 0;
   if (dockTab) closeDock();
 }
@@ -1446,6 +1589,105 @@ function initChat() {
   $('chatForm').addEventListener('submit', (e) => { e.preventDefault(); sendChat($('chatInput')); });
   $('hostChatForm').addEventListener('submit', (e) => { e.preventDefault(); sendChat($('hostChatInput')); });
   $('chatInput').addEventListener('keydown', (e) => { if (e.key === 'Escape') toggleChat(false); });
+  // "Alex is typing…" on the other side, at most one message every 2.5 s
+  for (const id of ['chatInput', 'hostChatInput']) {
+    $(id).addEventListener('input', (e) => {
+      if (!S || !e.target.value.trim() || Date.now() - (S.typingSent || 0) < 2500) return;
+      S.typingSent = Date.now();
+      sendCtl({ t: 'typing' });
+    });
+  }
+}
+function showTyping() {
+  const el = $(S.role === 'host' ? 'hostChatTyping' : 'chatTyping');
+  const who = S.role === 'host' ? S.peerName || fmtId(S.peer) : $('tbName').textContent || fmtId(S.peer);
+  el.lastElementChild.textContent = `${who} is typing…`;
+  el.classList.remove('hidden');
+  const log = chatBox();
+  log.scrollTop = log.scrollHeight;
+  clearTimeout(S.typingT);
+  S.typingT = setTimeout(() => el.classList.add('hidden'), 4000);
+}
+
+// ---------------------------------------------------------------- session clock, view only, type text (viewer)
+const fmtElapsed = (ms) => {
+  const t = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
+  return (h ? h + ':' : '') + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+};
+function startSessionClock() {
+  const sess = S, el = $('tbTime');
+  el.classList.remove('hidden');
+  const tick = () => {
+    if (S !== sess || !sess.connected) { clearInterval(iv); el.classList.add('hidden'); return; }
+    el.lastElementChild.textContent = fmtElapsed(Date.now() - sess.startedAt);
+  };
+  const iv = setInterval(tick, 1000);
+  tick();
+}
+// View only: watch their screen without your mouse and keyboard going there (drawing still works).
+function setViewOnly(on) {
+  if (S?.role !== 'viewer') return;
+  S.viewOnly = !!on;
+  if (on) { releaseRemote(); window.nova.keyboardCapture(false); }
+  else if (document.activeElement === $('stage')) window.nova.keyboardCapture(true);
+  $('tbViewOnly').classList.toggle('on', S.viewOnly);
+  $('viewOnlyPill').classList.toggle('hidden', !S.viewOnly);
+  $('stage').classList.toggle('view-only', S.viewOnly);
+  toast(on ? 'View only: your mouse and keyboard stay on this PC' : 'Your mouse and keyboard work on their PC again', 'ok');
+}
+function resetViewOnlyUI() {
+  $('tbViewOnly').classList.remove('on');
+  $('viewOnlyPill').classList.add('hidden');
+  $('stage').classList.remove('view-only');
+}
+// Type text: for things that are slow to type by hand on a remote screen (a link, a licence key).
+// It goes as characters, like keys in "match my keyboard layout" mode, so it comes out right
+// whatever keyboard language either PC uses. Enter and Tab go as keys.
+function openTypeText() {
+  if (S?.role !== 'viewer' || !S.connected) return;
+  if (!S.peerCaps?.includes('kc')) return toast('Needs the newest NovaDesk on their PC', 'bad');
+  $('typeDlg').classList.remove('hidden');
+  $('typeTextIn').focus();
+  $('typeTextIn').select();
+  typeCount();
+}
+function typeCount() { const n = [...$('typeTextIn').value].length; $('typeCount').textContent = n ? `${n} / 4000` : ''; }
+async function typeText(text, enter) {
+  const sess = S;
+  if (sess.viewOnly) setViewOnly(false);
+  releaseRemote();
+  let n = 0, msgs = 0;
+  for (const part of text.replace(/\r\n?/g, '\n').match(/\n|\t|[^\n\t]+/g) || []) {
+    if (S !== sess || !sess.connected) return;
+    if (part === '\n' || part === '\t') { tapCombo([part === '\n' ? 'Enter' : 'Tab']); n++; continue; }
+    const cps = [...part].filter((c) => c.codePointAt(0) >= 0x20 && c !== '\x7f');
+    for (let i = 0; i < cps.length; i += 4) {
+      if (S !== sess || !sess.connected) return;
+      sendInput({ t: 'kc', ch: cps.slice(i, i + 4).join('') });
+      n += Math.min(4, cps.length - i);
+      if (++msgs % 8 === 0) await new Promise((r) => setTimeout(r, 30)); // about 1000 characters a second
+    }
+  }
+  if (enter) tapCombo(['Enter']);
+  toast(`Typed ${n} characters`, 'ok');
+}
+function initSessionExtras() {
+  $('tbViewOnly').onclick = () => { closeMenus(); setViewOnly(!S?.viewOnly); };
+  $('viewOnlyPill').onclick = () => setViewOnly(false);
+  $('tbType').onclick = () => { closeMenus(); openTypeText(); };
+  $('typeTextIn').addEventListener('input', typeCount);
+  $('typeTextIn').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('typeForm').requestSubmit(); }
+    if (e.key === 'Escape') { e.preventDefault(); $('typeDlg').classList.add('hidden'); $('stage').focus(); }
+  });
+  $('typeCancel').onclick = () => { $('typeDlg').classList.add('hidden'); $('stage').focus(); };
+  $('typeForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = $('typeTextIn').value;
+    $('typeDlg').classList.add('hidden');
+    $('stage').focus();
+    if (text) typeText(text.slice(0, 4000), $('typeEnter').checked);
+  });
 }
 
 // ---------------------------------------------------------------- history, transfers, online list
@@ -1458,7 +1700,14 @@ const fmtWhen = (t) => {
     : d.toLocaleDateString(lang, d.getFullYear() === now.getFullYear() ? { month: 'short', day: 'numeric' } : { year: 'numeric', month: 'short', day: 'numeric' });
   return day + ' · ' + d.toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit' });
 };
-function setBadge(id, n) { const el = $(id); if (!el) return; el.textContent = n > 99 ? '99+' : String(n); el.classList.toggle('hidden', !n); }
+function setBadge(id, n) {
+  const el = $(id);
+  if (!el) return;
+  const v = n > 99 ? '99+' : String(n);
+  if (el.textContent !== v && el.textContent !== '' && n) bump(el);
+  el.textContent = v;
+  el.classList.toggle('hidden', !n);
+}
 
 function logHistory(entry) {
   pruneHistory();
@@ -1484,6 +1733,7 @@ function refreshBadges() {
 
 // ---------------------------------------------------------------- home: greeting and this month in numbers
 const fmtHM = (ms) => { const t = Math.round(Math.max(0, ms) / 60000), h = Math.floor(t / 60); return h ? `${h}h ${t % 60}m` : `${t}m`; };
+const statVals = new Map(); // tile -> number shown, so only a changed number counts up
 function renderHome() {
   if (TAB) return;
   const now = new Date(), hr = now.getHours();
@@ -1514,6 +1764,7 @@ function renderHome() {
     { ic: 'bolt', tone: 'amber', label: 'Fixes run', list: hist, f: (x) => x.fixes || 0, fmt: String },
     { ic: 'files', tone: 'green', label: 'Files moved', list: xfers, f: (x) => x.count || 0, fmt: String },
   ];
+  const firstStats = !statVals.size;
   $('homeStats').replaceChildren(...tiles.map((d) => {
     const norm = d.norm || ((v) => v);
     const series = bucket(d.list, d.f).map(norm);
@@ -1525,7 +1776,10 @@ function renderHome() {
       <div class="mspark" aria-hidden="true">${series.map((v, i) => `<span class="${i === 5 ? 'now' : ''}"></span>`).join('')}</div></div>`;
     el.querySelectorAll('.mspark span').forEach((x, i) => { x.style.height = Math.max(8, Math.round((series[i] / max) * 100)) + '%'; }); // set from code: the page blocks inline style attributes
     el.querySelector('.stat-label').textContent = d.label;
-    el.querySelector('.stat-val').textContent = d.fmt(cur);
+    const was = statVals.get(d.label);
+    statVals.set(d.label, cur);
+    countUp(el.querySelector('.stat-val'), was ?? 0, cur, d.fmt);
+    if (firstStats && !reducedMotion()) { el.classList.add('fresh'); el.querySelectorAll('.mspark span').forEach((x, i) => x.style.setProperty('--i', String(i))); }
     el.querySelector('.stat-delta').textContent = !prev && !cur ? 'Nothing yet' : !diff ? 'Same as last month' : `${diff > 0 ? '+' : '−'}${d.fmt(Math.abs(diff))} vs last month`;
     el.title = months.map((m, i) => `${new Date(m).toLocaleDateString(document.documentElement.lang || undefined, { month: 'short' })}: ${d.fmt(series[i])}`).join('\n');
     return el;
@@ -1628,7 +1882,9 @@ function renderOnline() {
   if (TAB) return;
   const on = sessions().filter((x) => presence[x.id]).slice(0, 6);
   $('onlineBox').classList.toggle('hidden', !on.length);
-  $('onlineCount').textContent = on.length ? String(on.length) : '';
+  const oc = on.length ? String(on.length) : '';
+  if ($('onlineCount').textContent !== oc && oc) bump($('onlineCount'));
+  $('onlineCount').textContent = oc;
   $('onlineList').replaceChildren(...on.map((x) => {
     const b = document.createElement('button');
     b.className = 'online-item';
@@ -1752,6 +2008,7 @@ function onCtl(raw) {
     warnCpuEncode(!!m.gpu, !!m.capped);
   }
   else if (m.t === 'chat' && S && typeof m.text === 'string') addChat(m.text.slice(0, 2000), false);
+  else if (m.t === 'typing' && S) showTyping();
   else if (m.t === 'cursor' && S?.role === 'viewer' && CURSORS.has(m.v)) $('stage').style.cursor = m.v;
   else if (m.t === 'encinfo' && S?.role === 'viewer') warnCpuEncode(!!m.gpu, !!m.capped);
   // Remote-support tools and restart (host runs them; viewer gets the result)
@@ -1957,12 +2214,40 @@ function showView(name) {
 }
 function showSessionTab(text) { $('sessionTabText').textContent = text; $('sessionTab').classList.remove('hidden'); }
 function hideSessionTab() { $('sessionTab').classList.add('hidden'); }
+// Entrance: the page fades in and its cards and rows rise one after another (style.css: .page.enter).
+// The class is dropped afterwards so a re-render (a PC coming online) doesn't replay it.
+const reducedMotion = () => document.body.classList.contains('reduce-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+function playEnter(el) {
+  el.classList.remove('enter');
+  void el.offsetWidth;
+  el.classList.add('enter');
+  clearTimeout(el.enterT);
+  el.enterT = setTimeout(() => el.classList.remove('enter'), 900);
+}
+// Numbers that change count up to the new value instead of jumping.
+function countUp(el, from, to, fmt, ms = 650) {
+  if (reducedMotion() || from === to) { el.textContent = fmt(to); return; }
+  const t0 = performance.now();
+  const step = (now) => {
+    const k = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - k, 3);
+    el.textContent = fmt(Math.round(from + (to - from) * e));
+    if (k < 1 && el.isConnected) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+// A count that changed gets a small bump, so a new number catches the eye.
+function bump(el) {
+  if (!el || reducedMotion()) return;
+  el.classList.remove('bump');
+  void el.offsetWidth;
+  el.classList.add('bump');
+}
 function showPage(name) {
   for (const p of ['home', 'favorites', 'history', 'transfers', 'settings']) {
     const el = $('page-' + p);
     const was = el.classList.contains('hidden');
     el.classList.toggle('hidden', p !== name);
-    if (p === name && was) { el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter'); }
+    if (p === name && was) playEnter(el);
   }
   if (name === 'home') renderHome();
   if (name === 'history') renderHistory();
@@ -1972,6 +2257,184 @@ function showPage(name) {
   if (name !== 'settings') renderSessions();
 }
 
+
+// ---------------------------------------------------------------- command bar (Ctrl+K)
+// One box to reach everything: saved PCs, pages and actions. Type to filter; arrows and Enter run.
+let cmdItems = [], cmdSel = 0;
+function cmdCommands(q) {
+  const L = [];
+  const id = cleanId(q);
+  if (/^[\d\s]+$/.test(q) && id.length === 9) L.push({ g: 'Connect', ic: 'arrow', t: `Connect to ${fmtId(id)}`, run: () => connectTo(id) });
+  const pcs = sortPCs(sessions(), 'online');
+  for (const s of q ? pcs : pcs.slice(0, 6)) {
+    L.push({ g: 'Your PCs', ic: 'monitor', pc: true, t: s.alias || s.name || fmtId(s.id), sub: fmtId(s.id), on: presence[s.id],
+      k: [s.id, s.name, s.alias, s.notes, ...tagsOf(s)].join(' '), run: () => connectTo(s.id) });
+  }
+  for (const [p, ic, t] of [['home', 'home', 'Home'], ['favorites', 'star', 'Favorites'], ['history', 'clock', 'History'], ['transfers', 'files', 'Transfers'], ['settings', 'settings', 'Settings']]) {
+    L.push({ g: 'Go to', ic, t, run: () => showPage(p) });
+  }
+  const light = document.documentElement.dataset.theme === 'light';
+  L.push(
+    { g: 'Actions', ic: 'copy', t: 'Copy my ID', run: () => $('copyId').click() },
+    { g: 'Actions', ic: 'mail', t: 'Copy invite', run: copyInvite },
+    { g: 'Actions', ic: 'palette', t: light ? 'Switch to dark theme' : 'Switch to light theme', run: flipTheme },
+    { g: 'Actions', ic: 'save', t: 'Back up your PCs and settings', run: backupData },
+    { g: 'Actions', ic: 'history', t: 'Restore from a backup', run: restoreData },
+    { g: 'Actions', ic: 'sheet', t: 'Export history as a spreadsheet', run: exportHistory },
+    { g: 'Actions', ic: 'command', t: 'Keyboard shortcuts', run: openKeys },
+    { g: 'Actions', ic: 'refresh', t: 'Check for updates', run: () => { showPage('settings'); $('checkUpdates').click(); } },
+    { g: 'Actions', ic: 'discord', t: 'Join our Discord', run: () => window.nova.openLink('discord') },
+  );
+  return L;
+}
+function renderCmd() {
+  const q = $('cmdkInput').value.trim();
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  cmdItems = cmdCommands(q).filter((c) => {
+    if (!words.length || c.g === 'Connect') return true;
+    const hay = `${c.t} ${T(c.t)} ${c.sub || ''} ${c.k || ''}`.toLowerCase();
+    return words.every((w) => hay.includes(w));
+  });
+  cmdSel = Math.min(cmdSel, Math.max(0, cmdItems.length - 1));
+  const out = [];
+  let g = '';
+  cmdItems.forEach((c, i) => {
+    if (c.g !== g) { g = c.g; const h = document.createElement('div'); h.className = 'cmdk-group'; h.textContent = g; out.push(h); }
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'cmdk-item' + (i === cmdSel ? ' sel' : '');
+    b.dataset.i = i;
+    b.innerHTML = `${icon(c.ic)}<span class="cmdk-t${c.pc ? ' no-tr' : ''}">${esc(c.t)}</span>${c.sub ? `<span class="cmdk-sub no-tr">${esc(c.sub)}</span>` : ''}${c.on != null ? `<span class="presence ${c.on ? 'on' : ''}"></span>` : ''}`;
+    out.push(b);
+  });
+  if (!cmdItems.length) {
+    const e = document.createElement('div');
+    e.className = 'cmdk-empty';
+    e.textContent = 'Nothing found. Type a 9-digit ID to connect.';
+    out.push(e);
+  }
+  $('cmdkList').replaceChildren(...out);
+}
+function moveCmd(to) {
+  if (!cmdItems.length) return;
+  cmdSel = (to + cmdItems.length) % cmdItems.length;
+  $('cmdkList').querySelectorAll('.cmdk-item').forEach((b) => b.classList.toggle('sel', +b.dataset.i === cmdSel));
+  $('cmdkList').querySelector('.cmdk-item.sel')?.scrollIntoView({ block: 'nearest' });
+}
+function runCmd(i) { const c = cmdItems[i]; if (!c) return; closeCmd(); c.run(); }
+// Closing the command bar or the shortcuts sheet gives focus back to what had it before, so the
+// hidden input does not keep swallowing keys ("?" after Esc did nothing).
+let popBack = null;
+function giveFocusBack() {
+  const el = popBack;
+  popBack = null;
+  if (el && el.isConnected && el !== document.body && el.offsetParent !== null) el.focus();
+  else document.activeElement?.blur?.();
+}
+function openCmd() {
+  if (TAB || S?.connected) return;
+  if ($('cmdk').classList.contains('hidden') && !popBack) popBack = document.activeElement;
+  $('cmdkInput').value = '';
+  cmdSel = 0;
+  renderCmd();
+  $('cmdk').classList.remove('hidden');
+  $('cmdkInput').focus();
+}
+function closeCmd() {
+  if ($('cmdk').classList.contains('hidden')) return;
+  $('cmdk').classList.add('hidden');
+  if ($('cmdk').contains(document.activeElement)) giveFocusBack();
+}
+function initCmd() {
+  $('cmdBtn').onclick = openCmd;
+  $('cmdkInput').addEventListener('input', () => { cmdSel = 0; renderCmd(); });
+  $('cmdkInput').addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); moveCmd(cmdSel + 1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); moveCmd(cmdSel - 1); }
+    else if (e.key === 'Enter') { e.preventDefault(); runCmd(cmdSel); }
+    else if (e.key === 'Escape') { e.preventDefault(); closeCmd(); }
+  });
+  $('cmdkList').addEventListener('click', (e) => { const b = e.target.closest('.cmdk-item'); if (b) runCmd(+b.dataset.i); });
+  $('cmdkList').addEventListener('mousemove', (e) => { const b = e.target.closest('.cmdk-item'); if (b && +b.dataset.i !== cmdSel) moveCmd(+b.dataset.i); });
+  $('cmdk').addEventListener('mousedown', (e) => { if (e.target === $('cmdk')) closeCmd(); });
+  $('keysClose').onclick = closeKeys;
+  $('keysDlg').addEventListener('mousedown', (e) => { if (e.target === $('keysDlg')) closeKeys(); });
+}
+function openKeys() {
+  if ($('keysDlg').classList.contains('hidden') && !popBack) popBack = document.activeElement;
+  $('keysDlg').classList.remove('hidden');
+  $('keysClose').focus();
+}
+function closeKeys() {
+  if ($('keysDlg').classList.contains('hidden')) return;
+  $('keysDlg').classList.add('hidden');
+  if ($('keysDlg').contains(document.activeElement)) giveFocusBack();
+}
+function flipTheme() {
+  store.set('theme', document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
+  applyLook();
+  fillSettingFields();
+}
+
+// ---------------------------------------------------------------- backup, restore, history export
+// The address book and settings in one file, to move to a new PC or keep safe.
+// No screenshots and no passwords go in it.
+const BACKUP_PC_KEYS = ['id', 'alias', 'name', 'fav', 'tags', 'notes', 'specs', 'last'];
+async function backupData() {
+  const pcs = sessions().map((s) => Object.fromEntries(BACKUP_PC_KEYS.filter((k) => s[k] != null && s[k] !== '').map((k) => [k, s[k]])));
+  const settings = {};
+  for (const k of [...Object.keys(SETTING_DEFAULTS), 'homeSort']) { const v = store.get(k, undefined); if (v !== undefined) settings[k] = v; }
+  const data = { app: 'NovaDesk', kind: 'backup', v: 1, made: new Date().toISOString(), version: APP_VERSION, pcs, settings };
+  const r = await window.nova.saveData('NovaDesk backup ' + new Date().toISOString().slice(0, 10), JSON.stringify(data, null, 2), 'json');
+  if (r?.ok) toast(`Saved ${pcs.length} PCs and your settings`, 'ok');
+}
+async function restoreData() {
+  const r = await window.nova.openData();
+  if (!r?.ok) { if (r?.error) toast('Could not read that file', 'bad'); return; }
+  let d;
+  try { d = JSON.parse(r.text); } catch { d = null; }
+  if (d?.app !== 'NovaDesk' || d.kind !== 'backup' || !Array.isArray(d.pcs)) return toast('That is not a NovaDesk backup', 'bad');
+  const list = sessions();
+  let added = 0;
+  for (const x of d.pcs.slice(0, 200)) {
+    if (!x || typeof x.id !== 'string' || !/^[\w#-]{1,40}$/.test(x.id)) continue;
+    const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+    const inc = { alias: str(x.alias, 40), name: str(x.name, 80), notes: str(x.notes, 4000), specs: str(x.specs, 200), tags: parseTags(Array.isArray(x.tags) ? x.tags.join(',') : ''), fav: x.fav === true, last: Number(x.last) || 0 };
+    const cur = list.find((s) => s.id === x.id);
+    if (!cur) { list.push({ id: x.id, ...Object.fromEntries(Object.entries(inc).filter(([, v]) => v !== '' && v !== false)) }); added++; continue; }
+    // a PC that is already here keeps what it has; the backup only fills the gaps
+    for (const k of ['alias', 'name', 'notes', 'specs']) if (!cur[k] && inc[k]) cur[k] = inc[k];
+    cur.tags = parseTags([...tagsOf(cur), ...inc.tags].join(','));
+    cur.fav = cur.fav || inc.fav;
+    cur.last = Math.max(cur.last || 0, inc.last);
+  }
+  list.sort((a, b) => (b.last || 0) - (a.last || 0));
+  saveSessions(list);
+  let nSet = 0;
+  for (const [k, v] of Object.entries(d.settings || {})) {
+    const def = k === 'homeSort' ? 'recent' : SETTING_DEFAULTS[k];
+    if (def !== undefined && typeof v === typeof def) { store.set(k, v); nSet++; }
+  }
+  if (nSet) { applyLook(); fillSettingFields(); renderSessions(true); }
+  toast(added ? `Restored: ${added} PCs added` : 'Restored: your PCs were already here', 'ok');
+}
+// History as a spreadsheet (CSV that Excel opens). Excel in countries that write 1,5 expects ";".
+async function exportHistory() {
+  const list = store.get('history', []);
+  if (!list.length) return toast('No sessions to export yet');
+  const sep = (1.5).toLocaleString(document.documentElement.lang || undefined).includes(',') ? ';' : ',';
+  const cell = (v) => { const x = String(v ?? ''); return /[",;\n\r]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x; };
+  const alias = new Map(sessions().filter((x) => x.alias).map((x) => [x.id, x.alias]));
+  const pad = (n) => String(n).padStart(2, '0');
+  const stamp = (t) => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  const rows = [[T('Date'), T('Direction'), T('Name'), 'ID', T('Minutes'), T('Fixes run')]];
+  for (const h of list) {
+    rows.push([stamp(h.start), h.dir === 'out' ? T('Outgoing') : T('Incoming'), alias.get(h.id) || h.name || '', fmtId(h.id),
+      Math.max(0, Math.round(((h.end || h.start) - h.start) / 60000)), h.fixes ?? '']);
+  }
+  const r = await window.nova.saveData('NovaDesk history ' + new Date().toISOString().slice(0, 10), rows.map((x) => x.map(cell).join(sep)).join('\r\n'), 'csv');
+  if (r?.ok) toast(`Exported ${list.length} sessions`, 'ok');
+}
 
 // ---------------------------------------------------------------- settings
 // Fields with data-set="key" save the moment they change (no Save button needed).
@@ -2183,6 +2646,7 @@ async function init() {
   }
   if (cfg.id) $('myId').textContent = fmtId(cfg.id);
   renderDesk();
+  if (!TAB) playEnter($('page-home'));
   renderSessions();
   setInterval(() => { if (!$('page-home').classList.contains('hidden')) { refreshAgo(); renderHome(); } else if (!$('page-favorites').classList.contains('hidden')) refreshAgo(); }, 60000);
   $('homeInvite').onclick = copyInvite;
@@ -2265,10 +2729,20 @@ async function init() {
   // rename
   $('renameForm').addEventListener('submit', (e) => {
     e.preventDefault();
-    if (renaming) editSession(renaming, { alias: $('renameInput').value.trim().slice(0, 40) });
+    if (renaming) editSession(renaming, { alias: $('renameInput').value.trim().slice(0, 40), tags: parseTags($('tagsInput').value) });
     $('renameDlg').classList.add('hidden');
   });
   $('renameCancel').onclick = () => $('renameDlg').classList.add('hidden');
+  $('tagsInput').addEventListener('input', renderTagPick);
+  $('tagPick').addEventListener('click', (e) => {
+    const t = e.target.closest('[data-add]')?.dataset.add;
+    if (!t) return;
+    $('tagsInput').value = [...parseTags($('tagsInput').value), t].join(', ');
+    renderTagPick();
+    $('tagsInput').focus();
+  });
+  $('recentChips').addEventListener('click', (e) => { const b = e.target.closest('[data-f]'); if (b) setHomeTag(b.dataset.f); });
+  $('recentSort').addEventListener('click', (e) => { const b = e.target.closest('[data-sort]'); if (b) { store.set('homeSort', b.dataset.sort); renderSessions(true); } });
 
   // settings
   $('settingsSave').onclick = saveSettings;
@@ -2288,8 +2762,12 @@ async function init() {
     if (e.key === 'Escape' && !$('renameDlg').classList.contains('hidden')) $('renameDlg').classList.add('hidden');
     if (TAB || S?.connected) return;
     const typing = ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName);
-    // Ctrl+L / Ctrl+K: jump to the ID bar. "/" : search recent sessions. Ctrl+1..5: pages
-    if ((e.ctrlKey || e.metaKey) && ['l', 'k'].includes(e.key.toLowerCase())) { e.preventDefault(); $('addr').focus(); $('addr').select(); }
+    // Ctrl+K: command bar. Ctrl+L: the ID bar. "/": search your PCs. "?": shortcuts. Ctrl+1..5: pages
+    if (e.key === 'Escape' && !$('cmdk').classList.contains('hidden')) { closeCmd(); return; }
+    if (e.key === 'Escape' && !$('keysDlg').classList.contains('hidden')) { closeKeys(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if ($('cmdk').classList.contains('hidden')) openCmd(); else closeCmd(); }
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'l') { e.preventDefault(); closeCmd(); $('addr').focus(); $('addr').select(); }
+    else if (e.key === '?' && !typing) { e.preventDefault(); openKeys(); }
     else if (e.key === '/' && !typing && !$('recentSearchBox').classList.contains('hidden')) { e.preventDefault(); showPage('home'); $('recentSearch').focus(); }
     else if ((e.ctrlKey || e.metaKey) && /^[1-5]$/.test(e.key)) { e.preventDefault(); showPage(['home', 'favorites', 'history', 'transfers', 'settings'][+e.key - 1]); }
     else if (e.key === 'Escape' && document.activeElement === $('recentSearch')) { $('recentSearch').value = ''; renderSessions(); $('recentSearch').blur(); }
@@ -2302,6 +2780,12 @@ async function init() {
   });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !TAB) queryPresence(); });
 
+  initCmd();
+  initSessionExtras();
+  $('backupBtn').onclick = backupData;
+  $('restoreBtn').onclick = restoreData;
+  $('histCsvBtn').onclick = exportHistory;
+  $('histExport').onclick = exportHistory;
   initDock();
   initCall();
   initChat();

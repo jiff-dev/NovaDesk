@@ -52,6 +52,13 @@ contextBridge.exposeInMainWorld('nova', {
     startup: () => ipcRenderer.invoke('sys:startup'),
     startupSet: (scope, name, on) => ipcRenderer.invoke('sys:startupSet', scope, name, on),
     endTask: (name) => ipcRenderer.invoke('sys:endTask', name),
+    tweaks: () => ipcRenderer.invoke('sys:tweaks'),
+    net: () => ipcRenderer.invoke('sys:net'),
+    netTest: () => ipcRenderer.invoke('sys:netTest'),
+    security: () => ipcRenderer.invoke('sys:security'),
+    problems: () => ipcRenderer.invoke('sys:problems'),
+    apps: () => ipcRenderer.invoke('sys:apps'),
+    uninstall: (id) => ipcRenderer.invoke('sys:uninstall', id),
     fix: (id) => ipcRenderer.invoke('sys:fix', id),
     fixStop: (run) => ipcRenderer.invoke('sys:fixStop', run),
     idle: () => ipcRenderer.send('sys:idle'),
@@ -70,6 +77,8 @@ contextBridge.exposeInMainWorld('nova', {
   draw: (m) => ipcRenderer.send('draw:stroke', m),
   drawEnd: () => ipcRenderer.send('draw:end'),
   saveReport: (name, text) => ipcRenderer.invoke('report:save', name, text),
+  saveData: (name, text, ext) => ipcRenderer.invoke('data:save', name, text, ext),
+  openData: () => ipcRenderer.invoke('data:open'),
 
   // files
   pathForFile: (file) => { try { return webUtils.getPathForFile(file) || ''; } catch { return ''; } },

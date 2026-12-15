@@ -11,7 +11,8 @@
 // with more:true); the host pushes {t:'live'} while the PC tab is open and {t:'fix-ev'} while a
 // fix runs. Peers older than 1.0 don't list these caps: the panel says to update them instead.
 
-const HELP_CAPS = ['sys', 'fs', 'voice', 'draw'];
+// fix2: knows the fixes marked since: 2 · tweaks: the Tweaks tab · diag: network, apps, events, devices, security checks
+const HELP_CAPS = ['sys', 'fs', 'voice', 'draw', 'fix2', 'tweaks', 'diag'];
 const peerHas = (cap) => !!S?.peerCaps?.includes(cap);
 const T = (s) => (window.i18n?.t ? window.i18n.t(s) : s);
 const gb = (n) => {
@@ -98,8 +99,25 @@ const HOST_ASK = {
     const r = await window.nova.sys.fix(String(m.fix));
     if (!r.ok) throw new Error(r.error || 'failed');
     (sess.fixRuns ||= new Map()).set(r.run, String(m.fix));
-    hostActivity('bolt', `Started a fix: ${fixTitle(m.fix)}`);
+    if (tweakOf(m.fix)) hostActivity('sliders', fixTitle(m.fix));
+    else hostActivity('bolt', `Started a fix: ${fixTitle(m.fix)}`);
     return { run: r.run, mode: r.mode };
+  },
+  async net() { hostActivity('network', 'Looked at the network settings', 'diag-net'); return { v: await window.nova.sys.net() }; },
+  async nettest() { hostActivity('signal', 'Tested the internet connection', 'diag-test'); return { v: await window.nova.sys.netTest() }; },
+  async security() { hostActivity('shield', 'Looked at the security settings', 'diag-sec'); return { v: await window.nova.sys.security() }; },
+  async problems() { hostActivity('alert', 'Looked at recent crashes and errors', 'diag-prob'); return { v: await window.nova.sys.problems() }; },
+  async apps(m) { if (!m.quiet) hostActivity('package', 'Looked at the installed programs', 'diag-apps'); return { items: await window.nova.sys.apps() }; },
+  async uninstall(m) {
+    const r = await window.nova.sys.uninstall(String(m.app));
+    if (!r.ok) throw new Error(r.error || 'failed');
+    hostActivity('trash', `Started uninstalling: ${r.name}`);
+    return { name: r.name };
+  },
+  async tweaks(m, sess) {
+    const r = await window.nova.sys.tweaks();
+    if (!sess.tweaksLogged) { sess.tweaksLogged = true; hostActivity('sliders', 'Is looking at the Windows settings of this PC'); }
+    return { ...r, platform: window.nova.platform };
   },
   async 'fix-stop'(m) { await window.nova.sys.fixStop(String(m.run)); return {}; },
   async ls(m, sess) {
@@ -186,7 +204,9 @@ function initHostFixEvents() {
     if (ev.done) {
       const id = sess.fixRuns?.get(ev.run);
       const how = ev.code === 0 ? 'finished' : ev.code === -1 ? 'stopped' : ev.code === 1223 ? 'not allowed on this PC' : 'did not finish';
-      hostActivity(ev.code === 0 ? 'check' : 'alert', `${fixTitle(id)}: ${how}`);
+      const tw = tweakOf(id);
+      if (tw) { if (ev.code !== 0) hostActivity('alert', `Not changed: ${tw.d.title}`); }
+      else hostActivity(ev.code === 0 ? 'check' : 'alert', `${fixTitle(id)}: ${how}`);
     }
   });
 }
@@ -221,6 +241,7 @@ function renderActivity() {
 const DOCK = {
   pc: { icon: 'pulse', title: 'PC', cap: 'sys' },
   fixes: { icon: 'bolt', title: 'Fixes', cap: 'sys' },
+  tweaks: { icon: 'sliders', title: 'Tweaks', cap: 'tweaks' },
   files: { icon: 'folder', title: 'Files', cap: 'fs' },
   chat: { icon: 'chat', title: 'Chat' },
 };
@@ -244,6 +265,7 @@ function openDock(tab, keep) {
   if (!old) {
     if (tab === 'pc') showPC();
     if (tab === 'fixes') renderFixes();
+    if (tab === 'tweaks') loadTweaks(false);
     if (tab === 'files') { if (FS.path == null) fsGo(''); else renderFS(); setTimeout(() => $('fsList').focus(), 30); }
     if (tab === 'chat') {
       chatUnread = 0;
@@ -264,7 +286,7 @@ function closeDock() {
 function dockSub() {
   const name = S?.peerName || $('tbName').textContent || '';
   const sp = S?.specs;
-  const sub = { pc: sp ? [sp.host, sp.os?.name].filter(Boolean).join(' · ') : name, fixes: name, files: FS.path || 'This PC', chat: name }[dockTab] || '';
+  const sub = { pc: sp ? [sp.host, sp.os?.name].filter(Boolean).join(' · ') : name, fixes: name, tweaks: name, files: FS.path || 'This PC', chat: name }[dockTab] || '';
   $('dockSub').textContent = sub;
 }
 // While the PC tab is open, ask the other PC to keep sending CPU / memory / apps.
@@ -316,6 +338,7 @@ async function showPC() {
   }
   renderPC();
   if (!sess.startup) loadStartup();
+  diagStart();
 }
 function specsLine(sp) {
   const os = String(sp.os?.name || '').replace(/^Microsoft /, '');
@@ -587,6 +610,283 @@ function renderStartup() {
   }));
 }
 
+// ---------------------------------------------------------------- PC tab: diagnostics
+// Network, security, problems and installed programs. Each is read when its section scrolls into
+// view, so opening the PC tab stays quick.
+const DIAG = { q: '', sort: 'name', shown: 60 };
+let diagObs = null;
+function diagStart() {
+  const has = !!S && peerHas('diag');
+  document.querySelectorAll('#dock-pc .diag').forEach((el) => el.classList.toggle('hidden', !has));
+  diagObs?.disconnect();
+  if (!has) return;
+  diagObs = new IntersectionObserver((list) => { for (const e of list) if (e.isIntersecting) loadDiag(e.target.dataset.diag); }, { root: $('dock-pc'), rootMargin: '160px 0px' });
+  document.querySelectorAll('#dock-pc .diag').forEach((el) => diagObs.observe(el));
+  for (const k of ['net', 'security', 'problems', 'apps']) renderDiag(k);
+}
+async function loadDiag(k, fresh, quiet) {
+  const sess = S;
+  if (!sess || !peerHas('diag')) return;
+  sess.diag ||= {};
+  const d = (sess.diag[k] ||= {});
+  if (d.loading || (d.v && !fresh)) return;
+  d.loading = true;
+  d.err = null;
+  if (!quiet) renderDiag(k);
+  try {
+    const r = await ask(k, quiet ? { quiet: 1 } : {}, 90000);
+    if (S !== sess) return;
+    d.v = k === 'apps' ? r.items || [] : r.v || {};
+    d.t = Date.now();
+  } catch (e) { if (S === sess) d.err = e.message || 'failed'; }
+  if (S !== sess) return;
+  d.loading = false;
+  renderDiag(k);
+}
+const DIAG_BOX = { net: 'netList', security: 'secList', problems: 'probList', apps: 'appsList' };
+function renderDiag(k) {
+  const d = S?.diag?.[k] || {};
+  const box = $(DIAG_BOX[k]);
+  if (!box) return;
+  if (!d.v && (d.loading || !d.err)) {
+    box.innerHTML = '<div class="skel"><i></i><i></i><i></i></div>';
+    return;
+  }
+  if (!d.v) {
+    box.innerHTML = `<div class="diag-err">${icon('alert')}<span>Couldn't read this on that PC.</span><button class="btn ghost xs">${icon('refresh')} Try again</button></div>`;
+    box.querySelector('button').onclick = () => loadDiag(k, true);
+    return;
+  }
+  if (k === 'net') renderNet(d.v);
+  if (k === 'security') renderSecurity(d.v);
+  if (k === 'problems') renderProblems(d.v);
+  if (k === 'apps') renderApps();
+}
+// a row: coloured icon, title, details, and something on the right
+function diagRow(tone, ic, title, sub, right) {
+  const el = document.createElement('div');
+  el.className = 'diag-item' + (tone ? ' t-' + tone : '');
+  el.innerHTML = `<span class="diag-ic">${icon(ic)}</span><div class="diag-text"><b></b><span class="muted tiny"></span></div>${right || ''}`;
+  el.querySelector('b').textContent = title;
+  el.querySelector('.tiny').textContent = sub || '';
+  if (!sub) el.querySelector('.tiny').remove();
+  return el;
+}
+const copyVal = (el) => { el.title = T('Click to copy'); el.onclick = () => { navigator.clipboard.writeText(el.textContent); toast('Copied', 'ok'); }; };
+
+function renderNet(list) {
+  const shown = list.filter((a) => a.up && !a.virtual).concat(list.filter((a) => a.up && a.virtual), list.filter((a) => !a.up));
+  $('netList').replaceChildren(...shown.slice(0, 8).map((a) => {
+    const w = a.w || {};
+    const title = a.wifi && w.ssid ? `${a.name} · ${w.ssid}` : a.name;
+    const sub = [a.desc !== a.name && a.desc, a.speed && a.speed !== '0 bps' && a.speed].filter(Boolean).join(' · ');
+    const el = diagRow(a.up ? (a.virtual ? 'dim' : 'ok') : 'off', a.wifi ? 'wifi' : a.virtual ? 'layers' : 'cable', title, sub,
+      `<span class="chip-s ${a.up ? 'ok' : ''}"><span>${a.up ? 'Connected' : 'Not connected'}</span></span>`);
+    el.querySelector('.diag-text b').classList.add('no-tr');
+    el.querySelector('.diag-text .tiny')?.classList.add('no-tr');
+    if (a.up) {
+      const kv = document.createElement('div');
+      kv.className = 'kv';
+      const pairs = [['IPv4', (a.ipv4 || []).join(', ')], ['IPv6', (a.ipv6 || []).join(', ')], ['Gateway', a.gateway], ['DNS', (a.dns || []).join(', ')], ['MAC', a.mac], ['Address from', a.ipv4?.length ? (a.dhcp ? 'the router (DHCP)' : 'set by hand (static)') : '']];
+      if (a.wifi) pairs.push(['Wi-Fi', [w.radio, w.band, w.channel && T('Channel {0}').replace('{0}', w.channel), w.rx && `${w.rx} Mbps`, w.auth].filter(Boolean).join(' · ')]);
+      for (const [k, v] of pairs) {
+        if (!v) continue;
+        const kk = document.createElement('span');
+        kk.textContent = k;
+        const vv = document.createElement('b');
+        vv.textContent = v;
+        if (k !== 'Address from') { vv.className = 'no-tr'; copyVal(vv); }
+        kv.append(kk, vv);
+      }
+      el.append(kv);
+      if (a.wifi && w.signal) {
+        const pct = Math.max(0, Math.min(100, Number(w.signal) || 0));
+        const sig = document.createElement('div');
+        sig.className = 'sig t-' + (pct >= 70 ? 'ok' : pct >= 45 ? 'warn' : 'bad');
+        sig.innerHTML = `<span class="sig-bars">${[25, 50, 75, 90].map((x) => `<i class="${pct >= x ? 'on' : ''}"></i>`).join('')}</span><span>Signal ${pct}%</span>`;
+        el.append(sig);
+      }
+    }
+    return el;
+  }));
+  if (!shown.length) $('netList').replaceChildren(diagRow('warn', 'alert', 'No network adapters found'));
+}
+
+// Ping the router, the internet, DNS and a web page; then say in plain words where it breaks.
+async function netTest() {
+  const sess = S;
+  if (!sess || !peerHas('diag') || sess.netTesting) return;
+  sess.netTesting = true;
+  const out = $('netTestOut');
+  out.classList.remove('hidden');
+  const tile = (label, v, sub, tone) => `<div class="nt t-${tone || 'none'}"><span>${label}</span><b>${v}</b><small class="no-tr">${esc(sub || '')}</small></div>`;
+  out.innerHTML = `<div class="nt-row">${['Router', 'Internet', 'DNS', 'Web'].map((l) => tile(l, '<span class="dots"><i></i><i></i><i></i></span>', '', 'wait')).join('')}</div>`;
+  $('netTest').disabled = true;
+  let r = null;
+  try { r = (await ask('nettest', {}, 60000)).v || {}; } catch {}
+  if (S !== sess) return;
+  sess.netTesting = false;
+  $('netTest').disabled = false;
+  if (!r) { out.innerHTML = `<div class="diag-err">${icon('alert')}<span>The test did not finish.</span></div>`; return; }
+  const ms = (x, good, ok) => (!x ? ['–', 'bad'] : !x.ok ? ['No answer', 'bad'] : [x.ms != null ? `${x.ms} ms` : 'OK', x.ms == null || x.ms < good ? (x.lost ? 'warn' : 'ok') : x.ms < ok ? 'warn' : 'bad']);
+  const g = ms(r.gateway, 10, 60), i = ms(r.internet, 60, 160), d = ms(r.dns, 120, 500), w = r.web ? (r.web.ok ? [`${r.web.ms} ms`, r.web.ms < 800 ? 'ok' : 'warn'] : ['Blocked', 'bad']) : ['–', 'bad'];
+  let say;
+  if (r.gateway && !r.gateway.ok && !r.internet?.ok) say = ['bad', 'This PC can\'t reach its router. Check the cable or the Wi-Fi connection.'];
+  else if (!r.internet?.ok && !r.web?.ok) say = ['bad', 'The router answers, but the internet doesn\'t. Restart the router, or call the internet provider.'];
+  else if (!r.dns?.ok) say = ['bad', 'The internet works, but names don\'t: a DNS problem. Try Flush DNS or Reset network.'];
+  else if (!r.web?.ok) say = ['warn', 'Websites don\'t load: something blocks them, or a Wi-Fi sign-in page is in the way.'];
+  else if (r.gateway?.lost || r.internet?.lost) say = ['warn', 'Some pings were lost: often a weak Wi-Fi signal or a loose cable.'];
+  else if (i[1] !== 'ok' || g[1] !== 'ok') say = ['warn', 'Everything answers, but slowly. Something may be using the connection.'];
+  else say = ['ok', 'The connection looks good.'];
+  out.innerHTML = `<div class="nt-row">${tile('Router', g[0], r.gateway?.to, g[1])}${tile('Internet', i[0], r.internet?.to, i[1])}${tile('DNS', d[0], '', d[1])}${tile('Web', w[0], '', w[1])}</div>
+    <div class="nt-say t-${say[0]}">${icon(say[0] === 'ok' ? 'check' : 'alert')}<span></span></div>`;
+  out.querySelector('.nt-say span').textContent = say[1];
+}
+
+const BITLOCKER = { 1: ['ok', 'On'], 2: ['', 'Off'], 3: ['ok', 'Encrypting…'], 4: ['', 'Decrypting…'], 5: ['warn', 'Paused'], 6: ['ok', 'On'] };
+function renderSecurity(v) {
+  const rows = [];
+  const add = (tone, ic, title, sub) => rows.push(diagRow(tone, ic, title, sub));
+  const av = S?.specs?.av || [];
+  for (const a of av) add(a.on ? (a.current ? 'ok' : 'warn') : 'bad', 'shield', a.name, a.on ? (a.current ? 'On · up to date' : 'On · out of date') : 'Turned off');
+  if (!av.length) add('warn', 'shield', 'Antivirus', 'Windows did not report one');
+  const df = v.defender;
+  if (df && /normal/i.test(df.mode || '') && !df.realtime) add('bad', 'shieldAlert', 'Real-time protection', 'Off: Microsoft Defender only scans when asked');
+  if (df && /normal/i.test(df.mode || '') && df.age > 7) add('warn', 'download', 'Virus definitions', `${df.age} days old`);
+  const fw = v.firewall || [];
+  const off = fw.filter((f) => !f.on).map((f) => f.name);
+  if (fw.length) add(off.length ? 'bad' : 'ok', 'shield', 'Firewall', off.length ? `Off for: ${off.join(', ')}` : 'On');
+  if (v.secureBoot != null) add(v.secureBoot ? 'ok' : 'warn', 'lock', 'Secure Boot', v.secureBoot ? 'On' : 'Off');
+  else if (v.uefi === false) add('', 'lock', 'Secure Boot', 'Not available: this PC starts in old BIOS mode');
+  add(v.tpm ? (v.tpm.ok ? 'ok' : 'warn') : 'warn', 'cpuChip', 'TPM security chip', v.tpm ? String(v.tpm.name).replace(/^Trusted Platform Module/i, 'TPM') + (v.tpm.ok ? '' : ' · has a problem') : 'Not found, or turned off in the BIOS');
+  if (BITLOCKER[v.bitlocker]) add(BITLOCKER[v.bitlocker][0], 'keyRound', 'Drive encryption (BitLocker)', BITLOCKER[v.bitlocker][1]);
+  if (v.uac) add(!v.uac.on ? 'bad' : v.uac.level === 0 ? 'warn' : 'ok', 'shieldAlert', 'User Account Control', !v.uac.on ? 'Off' : v.uac.level === 0 ? 'Never notifies' : v.uac.level === 2 ? 'Always notifies' : 'On');
+  if (v.activated != null) add(v.activated ? 'ok' : 'warn', 'badgeCheck', 'Windows activation', v.activated ? 'Activated' : 'Not activated');
+  if (v.rdp != null) add(v.rdp ? 'warn' : 'ok', 'monitor', 'Remote Desktop', v.rdp ? 'On: other PCs can sign in to this one' : 'Off');
+  const remote = [...new Set([...(v.remote || []), ...(v.remoteRunning || [])])];
+  if (remote.length) {
+    const row = diagRow('warn', 'alert', 'Other remote access apps', remote.join(', '));
+    const hint = document.createElement('span');
+    hint.className = 'muted tiny';
+    hint.textContent = (v.remoteRunning || []).length ? `Running now: ${v.remoteRunning.join(', ')}. Remove what nobody here uses: scammers often install these.` : 'Remove what nobody here uses: scammers often install these.';
+    row.querySelector('.diag-text').append(hint);
+    row.querySelector('.diag-text .tiny').classList.add('no-tr');
+    rows.push(row);
+  } else add('ok', 'check', 'Other remote access apps', 'None found');
+  $('secList').replaceChildren(...rows);
+  const n = rows.filter((r) => r.classList.contains('t-bad') || r.classList.contains('t-warn')).length;
+  $('secSum').textContent = n ? (n === 1 ? '1 to check' : `${n} to check`) : 'All good';
+  $('secSum').className = 'tiny ' + (n ? 'warn-text' : 'ok-text');
+}
+
+const DEVICE_PROBLEM = { 1: 'Not set up correctly', 3: 'Driver may be damaged', 10: 'Can\'t start', 12: 'Not enough free resources', 14: 'Needs a restart', 18: 'Needs to be reinstalled', 19: 'Settings are damaged', 21: 'Being removed', 22: 'Turned off', 24: 'Not present or not working', 28: 'No driver installed', 31: 'Driver problem', 39: 'Driver missing or damaged', 43: 'Stopped: it reported a problem', 45: 'Not connected', 52: 'Driver not signed' };
+function renderProblems(v) {
+  const sum = (l) => (l || []).reduce((a, x) => a + (x.count || 0), 0);
+  const crashes = sum(v.crashes), hangs = sum(v.hangs), bsod = (v.bsod || []).length, devs = (v.devices || []).filter((d) => d.code !== 22 && d.code !== 45);
+  const tile = (n, label, tone) => `<div class="pt t-${n ? tone : 'ok'}"><b>${n}</b><span>${label}</span></div>`;
+  const head = document.createElement('div');
+  head.className = 'pt-row';
+  head.innerHTML = tile(bsod, 'Blue screens <small>30 days</small>', 'bad') + tile(v.shutdowns || 0, 'Sudden power-offs', 'warn') + tile(crashes + hangs, 'App crashes', 'warn') + tile(devs.length, 'Device problems', 'warn');
+  const rows = [head];
+  const label = (t) => { const h = document.createElement('div'); h.className = 'diag-sub'; h.textContent = t; rows.push(h); };
+  if (v.crashes?.length || v.hangs?.length) {
+    label('Apps that crashed or froze');
+    for (const c of v.crashes || []) rows.push(diagRow('warn', 'app', c.app, c.count === 1 ? 'Crashed once' : `Crashed ${c.count} times`));
+    for (const c of v.hangs || []) rows.push(diagRow('warn', 'timer', c.app, c.count === 1 ? 'Stopped responding once' : `Stopped responding ${c.count} times`));
+    rows.forEach((r) => r.querySelector?.('.diag-text b')?.classList.add('no-tr'));
+  }
+  if ((v.devices || []).length) {
+    label('Devices');
+    for (const d of v.devices) {
+      const r = diagRow(d.code === 22 || d.code === 45 ? '' : 'warn', 'plug', d.name, DEVICE_PROBLEM[d.code] || `Problem code ${d.code}`);
+      r.querySelector('.diag-text b').classList.add('no-tr');
+      rows.push(r);
+    }
+  }
+  if ((v.errors || []).length) {
+    label('Windows errors');
+    for (const e of v.errors) {
+      const r = diagRow('', 'alert', `${e.source.replace(/^Microsoft-Windows-/, '')} · ${e.id}`, e.msg);
+      r.classList.add('err');
+      r.querySelector('.diag-text b').classList.add('no-tr');
+      r.querySelector('.diag-text .tiny')?.classList.add('no-tr');
+      const meta = document.createElement('span');
+      meta.className = 'diag-meta muted tiny';
+      meta.textContent = `${e.count === 1 ? 'once' : `${e.count} times`} · ${ago(Date.parse(e.last))}`;
+      r.append(meta);
+      rows.push(r);
+    }
+  }
+  if (rows.length === 1) rows.push(diagRow('ok', 'check', 'Nothing worth a look', 'No crashes, device problems or repeated errors.'));
+  $('probList').replaceChildren(...rows);
+}
+
+function renderApps() {
+  const d = S?.diag?.apps;
+  if (!d?.v) return renderDiag('apps');
+  const q = DIAG.q.trim().toLowerCase();
+  const sorter = { name: (a, b) => a.name.localeCompare(b.name), size: (a, b) => b.size - a.size, date: (a, b) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name) }[DIAG.sort];
+  const list = d.v.filter((a) => !q || (a.name + ' ' + a.pub).toLowerCase().includes(q)).sort(sorter);
+  const instDate = (s) => (/^\d{8}$/.test(s) ? shortDate(`${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`) : '');
+  const rows = list.slice(0, DIAG.shown).map((a) => {
+    const el = document.createElement('div');
+    el.className = 'app-row';
+    el.innerHTML = `<span class="app-av"></span><div class="app-text no-tr"><b></b><span class="muted tiny"></span></div><button class="btn ghost xs danger-text">Uninstall</button>`;
+    const av = el.querySelector('.app-av');
+    av.textContent = (a.name.match(/[\p{L}\p{N}]/u) || ['?'])[0].toUpperCase();
+    av.style.setProperty('--hue', String(hueOf(a.pub || a.name)));
+    el.querySelector('b').textContent = a.name;
+    const size = a.size >= 1048576 && fmtBytes(a.size), date = instDate(a.date);
+    el.querySelector('.tiny').textContent = (DIAG.sort === 'size' ? [size, a.pub, a.ver, date] : DIAG.sort === 'date' ? [date, a.pub, a.ver, size] : [a.pub, a.ver, size, date]).filter(Boolean).join(' · ');
+    const b = el.querySelector('button');
+    if (S?.uninstalling?.has(a.id)) { b.disabled = true; b.textContent = T('Uninstalling…'); }
+    b.onclick = () => armBtn(b, T('Click again'), () => uninstallApp(a, b));
+    return el;
+  });
+  if (list.length > DIAG.shown) {
+    const more = document.createElement('button');
+    more.className = 'btn ghost xs more-btn';
+    more.textContent = `Show ${Math.min(100, list.length - DIAG.shown)} more`;
+    more.onclick = () => { DIAG.shown += 100; renderApps(); };
+    rows.push(more);
+  }
+  if (!list.length) rows.push(diagRow('', 'search', q ? 'No program matches' : 'No programs found'));
+  $('appsList').replaceChildren(...rows);
+}
+async function uninstallApp(a, b) {
+  const sess = S;
+  if (!sess) return;
+  b.disabled = true;
+  try {
+    const r = await ask('uninstall', { app: a.id }, 30000);
+    if (S !== sess) return;
+    (sess.uninstalling ||= new Set()).add(a.id);
+    const rec = { name: r.name || a.name, gone: false };
+    sess.report.uninstalled.push(rec);
+    toast(`The uninstaller for ${rec.name} opened on that PC. If Windows asks, someone there clicks Yes.`, 'ok');
+    renderApps();
+    // read the list again a few times: when the program is gone, say so
+    for (const wait of [15000, 30000, 60000, 120000]) {
+      await new Promise((res) => setTimeout(res, wait));
+      if (S !== sess) return;
+      await loadDiag('apps', true, true);
+      if (!sess.diag.apps?.v?.some((x) => x.id === a.id)) {
+        rec.gone = true;
+        sess.uninstalling.delete(a.id);
+        toast(`${rec.name} was uninstalled`, 'ok');
+        return renderApps();
+      }
+    }
+    sess.uninstalling.delete(a.id);
+    renderApps();
+  } catch (e) {
+    if (S !== sess) return;
+    b.disabled = false;
+    toast(e.code === 'gone' ? `${a.name} is not installed any more` : `Couldn't start the uninstaller for ${a.name}`, 'bad');
+    if (e.code === 'gone') loadDiag('apps', true, true);
+  }
+}
+
 // ---------------------------------------------------------------- Fixes tab
 // The same list as fixes.js on the other PC (ids must match). admin: needs admin there.
 const FIX_DEFS = [
@@ -594,18 +894,36 @@ const FIX_DEFS = [
   { id: 'recycle', group: 'Quick fixes', icon: 'trash', title: 'Empty Recycle Bin', desc: 'Permanently deletes what is in the Recycle Bin.', time: 'seconds', confirm: true },
   { id: 'dns', group: 'Quick fixes', icon: 'globe', title: 'Flush DNS', desc: 'Fixes websites that don\'t load or open the wrong page.', time: 'seconds' },
   { id: 'explorer', group: 'Quick fixes', icon: 'folder', title: 'Restart Explorer', desc: 'Fixes a frozen taskbar, Start menu or desktop. The screen blinks once.', time: 'seconds' },
+  { id: 'audio', group: 'Quick fixes', icon: 'speaker', title: 'Fix sound', desc: 'Restarts the Windows Audio services when there is no sound at all.', time: 'seconds', admin: true, since: 2 },
+  { id: 'search', group: 'Quick fixes', icon: 'search', title: 'Fix Windows Search', desc: 'Restarts search when the Start menu search is blank or finds nothing.', time: 'seconds', admin: true, since: 2 },
+  { id: 'iconcache', group: 'Quick fixes', icon: 'image', title: 'Rebuild icon cache', desc: 'Fixes blank or wrong icons and thumbnails. The screen blinks once.', time: 'seconds', since: 2 },
   { id: 'power', group: 'Quick fixes', icon: 'gauge', title: 'High performance mode', desc: 'Switches Windows to the High performance power plan.', time: 'seconds' },
+  { id: 'winget', group: 'Apps', icon: 'refresh', title: 'Update all apps', desc: 'Updates every app winget knows, quietly, one after another.', time: '2–10 min', since: 2 },
+  { id: 'browsers', group: 'Apps', icon: 'globe', title: 'Clear browser cache', desc: 'Chrome, Edge, Brave, Opera and Firefox. Passwords, cookies and history stay.', time: '1 min', since: 2 },
+  { id: 'store', group: 'Apps', icon: 'store', title: 'Reset Microsoft Store', desc: 'Clears the Store cache when apps won\'t download or update.', time: '1 min', since: 2 },
+  { id: 'teams', group: 'Apps', icon: 'users', title: 'Fix Microsoft Teams', desc: 'Closes Teams and clears its cache. Fixes most loading and sign-in loops.', time: 'seconds', confirm: true, since: 2 },
+  { id: 'onedrive', group: 'Apps', icon: 'cloud', title: 'Reset OneDrive', desc: 'Fixes stuck syncing. Files stay put; OneDrive checks them all again.', time: '1 min', confirm: true, since: 2 },
   { id: 'restorepoint', group: 'Repair Windows', icon: 'restore', title: 'Create a restore point', desc: 'A safety net first: today\'s changes can be undone from System Restore.', time: '1 min', admin: true },
   { id: 'sfc', group: 'Repair Windows', icon: 'shield', title: 'Repair system files (SFC)', desc: 'Finds and repairs damaged Windows files.', time: '10–20 min', admin: true },
   { id: 'dism', group: 'Repair Windows', icon: 'package', title: 'Repair Windows image (DISM)', desc: 'Repairs the files SFC repairs from. Run it when SFC can\'t fix something.', time: '10–30 min', admin: true },
   { id: 'chkdsk', group: 'Repair Windows', icon: 'disk', title: 'Check the disk for errors', desc: 'Scans drive C: while Windows keeps running.', time: '2–10 min', admin: true },
+  { id: 'optimize', group: 'Repair Windows', icon: 'hardDrive', title: 'Optimize drive C:', desc: 'TRIM for SSDs, defragment for hard drives. Safe to run any time.', time: '2–10 min', admin: true, since: 2 },
+  { id: 'wucheck', group: 'Windows Update', icon: 'list', title: 'Check for updates', desc: 'Lists the Windows updates waiting to install, with their size.', time: '1–5 min', since: 2 },
+  { id: 'wupdate', group: 'Windows Update', icon: 'download', title: 'Fix Windows Update', desc: 'Clears the update download cache and restarts the update services.', time: '1 min', admin: true },
+  { id: 'winsxs', group: 'Windows Update', icon: 'archive', title: 'Clean up old updates', desc: 'Removes old copies of updated Windows files. Frees space safely.', time: '5–15 min', admin: true, since: 2 },
+  { id: 'docache', group: 'Windows Update', icon: 'layers', title: 'Clear Delivery Optimization', desc: 'Deletes update pieces Windows keeps to share with other PCs.', time: 'seconds', admin: true, since: 2 },
   { id: 'network', group: 'Network & printing', icon: 'network', title: 'Reset network', desc: 'Resets Winsock and TCP/IP when nothing connects. Needs a restart after.', time: 'seconds', admin: true, confirm: true },
   { id: 'spooler', group: 'Network & printing', icon: 'printer', title: 'Fix printing', desc: 'Clears stuck print jobs and restarts the print service.', time: 'seconds', admin: true },
-  { id: 'wupdate', group: 'Network & printing', icon: 'download', title: 'Fix Windows Update', desc: 'Clears the update download cache and restarts the update services.', time: '1 min', admin: true },
   { id: 'time', group: 'Network & printing', icon: 'clock', title: 'Sync the clock', desc: 'Sets the time from the internet. A wrong clock breaks websites and sign-ins.', time: 'seconds', admin: true },
   { id: 'defender', group: 'Security', icon: 'shield', title: 'Virus scan (quick)', desc: 'Runs a Microsoft Defender quick scan.', time: '2–10 min', admin: true },
 ];
-const fixTitle = (id) => FIX_DEFS.find((d) => d.id === id)?.title || String(id || 'Fix');
+// since: 2 = added in the release that also brought tweaks; an older NovaDesk on that PC doesn't know it
+const fixKnown = (d) => !d.since || peerHas('fix2');
+const GROUP_TONE = { 'Quick fixes': 'blue', Apps: 'violet', 'Repair Windows': 'amber', 'Windows Update': 'teal', 'Network & printing': 'green', Security: 'rose',
+  'File Explorer': 'amber', 'Taskbar & Start': 'blue', Look: 'violet', 'Privacy & ads': 'rose', 'Mouse & keyboard': 'teal', 'Gaming & speed': 'green', Power: 'amber' };
+// tw-<id>-on / tw-<id>-off: a tweak, run as a fix
+const tweakOf = (id) => { const m = /^tw-([a-z0-9]+)-(on|off)$/.exec(String(id || '')); const d = m && TWEAK_DEFS.find((x) => x.id === m[1]); return d ? { d, on: m[2] === 'on' } : null; };
+const fixTitle = (id) => { const tw = tweakOf(id); return tw ? `${tw.on ? 'Turned on' : 'Turned off'}: ${tw.d.title}` : FIX_DEFS.find((d) => d.id === id)?.title || String(id || 'Fix'); };
 
 function renderFixes() {
   const sess = S;
@@ -622,13 +940,15 @@ function renderFixes() {
   $('fixList').replaceChildren(...groups.map((g) => {
     const box = document.createElement('div');
     box.className = 'fix-group';
+    box.dataset.tone = GROUP_TONE[g] || 'blue';
     box.innerHTML = `<div class="fix-group-head">${esc(g)}</div>`;
     for (const d of FIX_DEFS.filter((x) => x.group === g)) {
       const el = document.createElement('div');
-      el.className = 'fix' + (running?.id === d.id ? ' running' : '');
+      const known = !sess || fixKnown(d);
+      el.className = 'fix' + (running?.id === d.id ? ' running' : '') + (known ? '' : ' old');
       el.innerHTML = `<span class="fix-ic">${icon(d.icon)}</span><div class="fix-text"><b>${esc(d.title)}</b><span class="muted tiny">${esc(d.desc)}</span>
-        <span class="fix-meta"><span>${icon('clock')}${esc(d.time)}</span>${d.admin ? `<span class="tag">${icon('shield')}Admin</span>` : ''}</span></div>
-        <button class="btn ghost xs fix-go"${running || !win ? ' disabled' : ''}>${icon('play')} Run</button>`;
+        <span class="fix-meta"><span>${icon('clock')}${esc(d.time)}</span>${d.admin ? `<span class="tag">${icon('shield')}Admin</span>` : ''}${known ? '' : `<span class="tag">${icon('download')}Needs the newest NovaDesk there</span>`}</span></div>
+        <button class="btn ghost xs fix-go"${running || !win || !known ? ' disabled' : ''}>${icon('play')} Run</button>`;
       el.querySelector('.fix-go').onclick = (e) => runFixUI(d.id, e.currentTarget);
       box.append(el);
     }
@@ -677,6 +997,7 @@ function onFixEvent(m) {
   if (m.done) {
     const code = Number(m.code) || 0;
     const last = [...fr.lines].reverse().find((l) => l.trim() && !/^Stopped\.$/.test(l)) || '';
+    if (fr.tweak) return tweakDone(sess, fr, code, code === 1223 ? 'Nobody clicked Yes on that PC' : last);
     const res = { id: fr.id, code, ms: Date.now() - fr.t0, summary: code === 1223 ? 'Nobody clicked Yes on that PC' : last, lines: fr.lines.slice(-200), t: Date.now() };
     sess.report.fixes.push(res);
     sess.fixRun = null;
@@ -715,6 +1036,150 @@ function renderFixDone() {
     el.querySelector('pre').textContent = r.lines.join('\n');
     $('fixDone').append(el);
   }
+}
+
+// ---------------------------------------------------------------- Tweaks tab
+// Windows settings on the other PC, read live and switched with fixed on/off fixes (tw-<id>-on|off
+// in fixes.js). def: the Windows default, so "Changed" shows what someone changed.
+const TWEAK_DEFS = [
+  { id: 'ext', group: 'File Explorer', icon: 'file', title: 'File name extensions', desc: 'Shows .exe, .pdf and .docx at the end of names. Fake files are easy to spot.', def: false, explorer: true },
+  { id: 'hidden', group: 'File Explorer', icon: 'eye', title: 'Hidden files and folders', desc: 'Shows what Windows hides, like the AppData folder.', def: false, explorer: true },
+  { id: 'launchto', group: 'File Explorer', icon: 'monitor', title: 'Open File Explorer to This PC', desc: 'Drives and folders first, instead of Home.', def: false, explorer: true },
+  { id: 'compact', group: 'File Explorer', icon: 'list', title: 'Compact view', desc: 'Less space between files, so more fit on the screen.', def: false, explorer: true, win11: true },
+  { id: 'classicmenu', group: 'File Explorer', icon: 'more', title: 'Classic right-click menu', desc: 'The full menu right away, without "Show more options".', def: false, explorer: true, win11: true },
+  { id: 'taskleft', group: 'Taskbar & Start', icon: 'windows', title: 'Taskbar icons on the left', desc: 'Start button in the corner, like Windows 10.', def: false, explorer: true, win11: true },
+  { id: 'taskview', group: 'Taskbar & Start', icon: 'layers', title: 'Task View button', desc: 'The taskbar button that shows every open window.', def: true, explorer: true },
+  { id: 'seconds', group: 'Taskbar & Start', icon: 'timer', title: 'Seconds on the taskbar clock', desc: 'Handy when timing something. Uses a little more power.', def: false, explorer: true },
+  { id: 'endtask', group: 'Taskbar & Start', icon: 'stop', title: 'End task on right-click', desc: 'Right-click an app on the taskbar to close it, even when it hangs.', def: false, explorer: true, win11: true },
+  { id: 'bing', group: 'Taskbar & Start', icon: 'search', title: 'Web results in Start search', desc: 'Bing results while searching the Start menu. Off keeps search on this PC.', def: true },
+  { id: 'dark', group: 'Look', icon: 'moon', title: 'Dark mode', desc: 'Windows and apps in dark colours.', def: false },
+  { id: 'transparency', group: 'Look', icon: 'palette', title: 'Transparency effects', desc: 'See-through taskbar and menus. Off is a little faster on old PCs.', def: true },
+  { id: 'tips', group: 'Privacy & ads', icon: 'bell', title: 'Tips, suggestions and ads', desc: 'Suggested apps in Start, lock screen tips, "finish setting up" reminders, OneDrive ads.', def: true, explorer: true },
+  { id: 'adid', group: 'Privacy & ads', icon: 'tag', title: 'Personalised ads in apps', desc: 'The advertising ID apps use to show ads based on what you do.', def: true },
+  { id: 'recent', group: 'Privacy & ads', icon: 'history', title: 'Recent files in File Explorer', desc: 'Recently opened files and frequent folders on Home.', def: true, explorer: true },
+  { id: 'mouseaccel', group: 'Mouse & keyboard', icon: 'mouse', title: 'Enhance pointer precision', desc: 'Mouse acceleration. Gamers and designers usually turn it off.', def: true },
+  { id: 'stickykeys', group: 'Mouse & keyboard', icon: 'keyboard', title: 'Sticky Keys shortcut', desc: 'Pressing Shift five times opens Sticky Keys. Off stops that pop-up in games.', def: true },
+  { id: 'gamemode', group: 'Gaming & speed', icon: 'gamepad', title: 'Game Mode', desc: 'Windows puts the game first while you play.', def: true },
+  { id: 'gamedvr', group: 'Gaming & speed', icon: 'record', title: 'Background game recording', desc: 'Xbox Game Bar records clips while you play. Off can give more FPS.', def: true },
+  { id: 'startupdelay', group: 'Gaming & speed', icon: 'rocket', title: 'Startup app delay', desc: 'Windows waits a few seconds before starting startup apps. Off: they start at once.', def: true },
+  { id: 'hibernate', group: 'Power', icon: 'battery', title: 'Hibernation', desc: 'Off frees the space of hiberfil.sys (often several GB) and turns off Fast startup too.', def: true, admin: true },
+  { id: 'faststartup', group: 'Power', icon: 'zap', title: 'Fast startup', desc: 'Off makes Shut down a real restart of Windows. Fixes many "only a restart helps" problems.', def: true, admin: true },
+];
+const TW = { q: '' };
+
+async function loadTweaks(fresh) {
+  const sess = S;
+  if (!sess || !peerHas('tweaks')) return renderTweaks();
+  if (sess.tweaks && !fresh) return renderTweaks();
+  if (!sess.tweaksLoading) {
+    sess.tweaksErr = false;
+    sess.tweaksLoading = ask('tweaks', {}, 45000).then((r) => {
+      if (S !== sess) return;
+      if (r.platform) sess.peerPlatform ||= r.platform;
+      sess.tweaks = { states: r.states || {}, na: Array.isArray(r.na) ? r.na : [], build: Number(r.build) || 0, t: Date.now() };
+    }).catch(() => { if (S === sess) sess.tweaksErr = true; }).finally(() => {
+      if (S !== sess) return;
+      sess.tweaksLoading = null;
+      if (dockTab === 'tweaks') renderTweaks();
+    });
+  }
+  renderTweaks();
+  return sess.tweaksLoading;
+}
+
+function renderTweaks() {
+  const sess = S;
+  const win = sess?.peerPlatform ? sess.peerPlatform === 'win32' : true;
+  const tw = sess?.tweaks;
+  const helper = sess?.peerHelper;
+  $('twMode').className = 'fix-mode ' + (!win ? 'bad' : 'ok');
+  $('twMode').innerHTML = !win
+    ? `${icon('alert')}<span>Tweaks are for Windows PCs.</span>`
+    // one sentence per text node, so each translates on its own
+    : `${icon('sliders')}<span><b>Changes apply right away.</b> <span>Each one shows on that PC, in the list of what you're doing.</span> ${icon('refresh')} <span>Restarts File Explorer: the taskbar blinks once.</span>${helper === 'on' ? '' : ' <span>Settings marked Admin show a Windows prompt there.</span>'}</span>`;
+  $('twLoading').classList.toggle('hidden', !(sess?.tweaksLoading && !tw));
+  $('twRefresh').disabled = !!sess?.tweaksLoading || !win;
+  const q = TW.q.trim().toLowerCase();
+  const running = sess?.fixRun;
+  const list = TWEAK_DEFS.filter((d) => !q || [d.title, d.desc, d.group, T(d.title), T(d.desc), T(d.group)].join(' ').toLowerCase().includes(q));
+  const groups = [...new Set(list.map((d) => d.group))];
+  if (sess?.tweaksErr && !tw) {
+    const err = document.createElement('div');
+    err.className = 'fs-empty';
+    err.innerHTML = `${icon('alert')}<b>Couldn't read the settings on that PC</b><button class="btn ghost xs">${icon('refresh')} Try again</button>`;
+    err.querySelector('button').onclick = () => loadTweaks(true);
+    return $('twList').replaceChildren(err);
+  }
+  if (!list.length) {
+    const none = document.createElement('div');
+    none.className = 'fs-empty';
+    none.innerHTML = `${icon('search')}<b>No setting matches</b>`;
+    return $('twList').replaceChildren(none);
+  }
+  $('twList').replaceChildren(...groups.map((g) => {
+    const box = document.createElement('div');
+    box.className = 'fix-group';
+    box.dataset.tone = GROUP_TONE[g] || 'blue';
+    box.innerHTML = `<div class="fix-group-head">${esc(g)}</div>`;
+    for (const d of list.filter((x) => x.group === g)) {
+      const state = tw?.states?.[d.id];
+      const na = !!tw?.na?.includes(d.id);
+      const busy = running?.tweak === d.id;
+      const changed = typeof state === 'boolean' && !na && state !== d.def;
+      const el = document.createElement('div');
+      el.className = 'fix tw' + (busy ? ' running' : '') + (na ? ' old' : '') + (changed ? ' changed' : '');
+      const tags = [
+        na ? `<span class="tag">${icon('info')}${d.win11 ? 'Not on this Windows version' : 'Not on this PC'}</span>` : '',
+        d.admin ? `<span class="tag">${icon('shield')}Admin</span>` : '',
+        d.explorer ? `<span class="tw-exp" title="Restarts File Explorer: the taskbar blinks once">${icon('refresh')}</span>` : '',
+        changed ? '<span class="tw-changed">Changed from the Windows default</span>' : '',
+      ].join('');
+      el.innerHTML = `<span class="fix-ic">${icon(d.icon)}</span><div class="fix-text"><b>${esc(d.title)}</b><span class="muted tiny">${esc(d.desc)}</span>${tags ? `<span class="fix-meta">${tags}</span>` : ''}</div>
+        ${busy ? '<span class="spinner"></span>' : ''}<input type="checkbox" class="switch">`;
+      const sw = el.querySelector('input');
+      sw.checked = state === true;
+      sw.indeterminate = typeof state !== 'boolean';
+      sw.disabled = !win || !tw || na || typeof state !== 'boolean' || !!running;
+      sw.setAttribute('aria-label', d.title);
+      sw.onchange = () => { const want = sw.checked; sw.checked = state === true; runTweak(d.id, want); };
+      box.append(el);
+    }
+    return box;
+  }));
+}
+
+async function runTweak(id, on) {
+  const sess = S;
+  const d = TWEAK_DEFS.find((x) => x.id === id);
+  if (!sess || !d) return;
+  if (!peerHas('tweaks')) return openDock('tweaks', true);
+  if (sess.fixRun) return toast('Another fix is still running', 'bad');
+  sess.fixRun = { id: `tw-${id}-${on ? 'on' : 'off'}`, tweak: id, on, run: null, lines: [], prog: 'Starting…', t0: Date.now() };
+  renderTweaks();
+  try {
+    const r = await ask('fix', { fix: sess.fixRun.id }, 20000);
+    if (S !== sess || !sess.fixRun) return;
+    sess.fixRun.run ||= r.run;
+    sess.fixRun.mode = r.mode;
+    if (r.mode === 'uac') toast('Waiting for someone at that PC to click Yes on the Windows prompt…');
+  } catch (e) {
+    if (S !== sess) return;
+    sess.fixRun = null;
+    renderTweaks();
+    toast(`Couldn't change ${d.title}`, 'bad');
+  }
+}
+
+function tweakDone(sess, fr, code, summary) {
+  sess.fixRun = null;
+  sess.report.tweaks.push({ id: fr.id, code, summary, t: Date.now() });
+  const d = TWEAK_DEFS.find((x) => x.id === fr.tweak);
+  if (code === 0 && sess.tweaks) sess.tweaks.states[fr.tweak] = fr.on; // shown at once; read back below
+  if (code === 0) toast(fixTitle(fr.id), 'ok');
+  else toast(code === 1223 ? 'Nobody clicked Yes on that PC' : `${d?.title || 'Setting'}: did not finish`, 'bad');
+  if (code !== 0 && summary && code !== 1223) console.warn('tweak', fr.id, summary);
+  loadTweaks(true);
+  if (dockTab === 'fixes') renderFixes();
 }
 
 // ---------------------------------------------------------------- Files tab
@@ -1061,6 +1526,8 @@ function reportText(sess, endT) {
     for (const f of r.fixes) L.push(`- ${T(fixTitle(f.id))}: ${T(f.code === 0 ? 'done' : f.code === -1 ? 'stopped' : 'did not finish')} (${fmtDur(f.ms)})${f.summary ? ' · ' + (f.code === 1223 ? T(f.summary) : f.summary) : ''}`);
     L.push('');
   }
+  if (r.tweaks?.length) L.push(T('Windows settings'), ...r.tweaks.map((x) => `- ${T(fixTitle(x.id))}${x.code === 0 ? '' : ' · ' + T('did not finish')}`), '');
+  if (r.uninstalled?.length) L.push(T('Programs uninstalled'), ...r.uninstalled.map((x) => `- ${x.name} · ${T(x.gone ? 'removed' : 'uninstaller opened')}`), '');
   if (r.ended.length) L.push(T('Apps closed'), ...[...new Set(r.ended)].map((x) => `- ${x}`), '');
   if (r.startup.length) L.push(T('Startup apps'), ...r.startup.map((x) => `- ${T(x)}`), '');
   if (r.downloaded || r.uploaded || r.sent) L.push(T('Files'), ...[r.sent && T(`- Sent to the Desktop: ${r.sent}`), r.uploaded && T(`- Uploaded: ${r.uploaded}`), r.downloaded && T(`- Downloaded: ${r.downloaded}`)].filter(Boolean), '');
@@ -1087,13 +1554,14 @@ function showReport(text, title) {
 // ---------------------------------------------------------------- session start / end
 // Viewer: once the control channel is open.
 function dockStart(sess) {
-  sess.report = { fixes: [], ended: [], startup: [], health: null, downloaded: 0, uploaded: 0, sent: 0, calls: 0 };
+  sess.report = { fixes: [], tweaks: [], uninstalled: [], ended: [], startup: [], health: null, downloaded: 0, uploaded: 0, sent: 0, calls: 0 };
+  sess.diag = {};
   Object.assign(FS, { path: null, parent: null, items: [], back: [], places: null });
   FS.sel.clear();
   PC.cpu = []; PC.ram = [];
   // Read the other PC's specs in the background: the PC tab then opens instantly
   if (peerHas('sys')) setTimeout(() => { if (S === sess) loadSpecs(false).catch(() => {}); }, 1500);
-  for (const k of ['pc', 'fixes', 'files']) document.querySelector(`.tb-seg [data-dock="${k}"]`)?.classList.toggle('old', !peerHas(DOCK[k].cap));
+  for (const k of ['pc', 'fixes', 'tweaks', 'files']) document.querySelector(`.tb-seg [data-dock="${k}"]`)?.classList.toggle('old', !peerHas(DOCK[k].cap));
   if (dockTab) openDock(dockTab, true);
 }
 function dockEnd(sess) {
@@ -1125,6 +1593,15 @@ function initDock() {
       $('notesSaved').textContent = 'Saved';
     }, 500);
   });
+  $('twSearch').addEventListener('input', () => { TW.q = $('twSearch').value; renderTweaks(); });
+  $('netTest').onclick = () => netTest();
+  $('appsSearch').addEventListener('input', () => { DIAG.q = $('appsSearch').value; DIAG.shown = 60; renderApps(); });
+  document.querySelectorAll('#appsSort [data-asort]').forEach((b) => (b.onclick = () => {
+    DIAG.sort = b.dataset.asort;
+    document.querySelectorAll('#appsSort [data-asort]').forEach((x) => x.classList.toggle('on', x === b));
+    renderApps();
+  }));
+  $('twRefresh').onclick = () => loadTweaks(true);
   $('fixStop').onclick = () => { const fr = S?.fixRun; if (fr?.run) { sendCtl({ t: 'q', id: 'stop', op: 'fix-stop', run: fr.run }); fr.prog = 'Stopping…'; renderFixRun(); } };
   document.querySelectorAll('#quickReplies .chip').forEach((c) => (c.onclick = () => { $('chatInput').value = c.textContent; sendChat($('chatInput')); }));
   $('tbReport').onclick = () => { if (S?.role === 'viewer' && S.report) showReport(reportText(S), (sessions().find((x) => x.id === S.peer)?.alias || S.peerName || fmtId(S.peer)) + ' · ' + new Date().toLocaleDateString(document.documentElement.lang || undefined)); };

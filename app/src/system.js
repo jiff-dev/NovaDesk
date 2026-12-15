@@ -8,7 +8,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { spawn, execFile } = require('child_process');
-const { FIXES, runFix } = require('./fixes');
+const { FIXES, TWEAKS, TWEAKS_READ_PS, runFix } = require('./fixes');
 
 const isWin = process.platform === 'win32';
 const PS_EXE = () => path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
@@ -272,6 +272,176 @@ async function startupSet(scope, name, on, helperOp) {
   return (await startupSetDirect(scope, name, on)) ? { ok: true } : { ok: false, error: 'denied' };
 }
 
+// ---------------------------------------------------------------- diagnostics (read only, no admin)
+// String.raw: backslashes stay as PowerShell needs them. No backticks or dollar-braces in these.
+const NET_PS = String.raw`
+$wifi = (netsh wlan show interfaces) -join [char]10
+$list = New-Object System.Collections.ArrayList
+foreach ($a in @(Get-NetAdapter -ErrorAction SilentlyContinue | Sort-Object @{ e = { $_.Status -ne 'Up' } }, Name)) {
+  if (-not $a.HardwareInterface -and $a.Status -ne 'Up') { continue }
+  $ips = @(Get-NetIPAddress -InterfaceIndex $a.ifIndex -ErrorAction SilentlyContinue)
+  $v4 = @($ips | Where-Object { $_.AddressFamily -eq 'IPv4' } | ForEach-Object { $_.IPAddress + '/' + $_.PrefixLength })
+  $v6 = @($ips | Where-Object { $_.AddressFamily -eq 'IPv6' -and $_.IPAddress -notlike 'fe80*' } | Select-Object -First 2 | ForEach-Object { $_.IPAddress })
+  $gw = (Get-NetRoute -InterfaceIndex $a.ifIndex -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Sort-Object RouteMetric | Select-Object -First 1).NextHop
+  $dns = @((Get-DnsClientServerAddress -InterfaceIndex $a.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue).ServerAddresses)
+  $dhcp = [string](Get-NetIPInterface -InterfaceIndex $a.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue).Dhcp
+  $isWifi = ([string]$a.PhysicalMediaType -like '*802.11*') -or ([string]$a.InterfaceDescription -match 'Wi-?Fi|Wireless|WLAN')
+  $w = $null
+  if ($isWifi -and $a.Status -eq 'Up') {
+    $w = [ordered]@{}
+    foreach ($f in @(@('ssid', '^\s*SSID\s*:\s*(.+)$'), @('signal', '^\s*Signal\s*:\s*(\d+)\s*%'), @('radio', '^\s*Radio type\s*:\s*(.+)$'), @('band', '^\s*Band\s*:\s*(.+)$'), @('channel', '^\s*Channel\s*:\s*(\d+)'), @('rx', '^\s*Receive rate \(Mbps\)\s*:\s*([\d.,]+)'), @('auth', '^\s*Authentication\s*:\s*(.+)$'))) {
+      if ($wifi -match ('(?m)' + $f[1])) { $w[$f[0]] = $Matches[1].Trim() }
+    }
+  }
+  [void]$list.Add([ordered]@{ name = [string]$a.Name; desc = [string]$a.InterfaceDescription; up = ($a.Status -eq 'Up'); speed = [string]$a.LinkSpeed; mac = [string]$a.MacAddress; virtual = (-not $a.HardwareInterface); wifi = $isWifi; ipv4 = $v4; ipv6 = $v6; gateway = [string]$gw; dns = $dns; dhcp = ($dhcp -eq 'Enabled'); w = $w })
+}
+ConvertTo-Json -InputObject @($list) -Compress -Depth 4`;
+
+const NETTEST_PS = String.raw`
+$r = [ordered]@{}
+$gw = (Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Sort-Object RouteMetric | Select-Object -First 1).NextHop
+function Test-NdPing($h) {
+  if (-not $h) { return $null }
+  $p = New-Object System.Net.NetworkInformation.Ping
+  $t = @()
+  for ($i = 0; $i -lt 4; $i++) { try { $x = $p.Send($h, 1200); if ($x.Status -eq 'Success') { $t += [int]$x.RoundtripTime } } catch {} }
+  [ordered]@{ to = [string]$h; ok = ($t.Count -gt 0); ms = $(if ($t.Count) { [int](($t | Measure-Object -Average).Average) }); lost = 4 - $t.Count }
+}
+$r.gateway = Test-NdPing $gw
+$r.internet = Test-NdPing '1.1.1.1'
+$sw = [Diagnostics.Stopwatch]::StartNew()
+try { $null = [Net.Dns]::GetHostAddresses('www.msftconnecttest.com'); $r.dns = [ordered]@{ ok = $true; ms = [int]$sw.ElapsedMilliseconds } } catch { $r.dns = [ordered]@{ ok = $false } }
+$sw = [Diagnostics.Stopwatch]::StartNew()
+try { $w = Invoke-WebRequest -UseBasicParsing -TimeoutSec 6 -Uri 'http://www.msftconnecttest.com/connecttest.txt' -ErrorAction Stop; $r.web = [ordered]@{ ok = ([string]$w.Content -like 'Microsoft Connect Test*'); ms = [int]$sw.ElapsedMilliseconds } } catch { $r.web = [ordered]@{ ok = $false } }
+$r | ConvertTo-Json -Compress -Depth 3`;
+
+const UNINSTALL_KEYS = String.raw`'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'`;
+// other remote access apps: worth knowing about on a PC someone may have been scammed on
+const REMOTE_RE = 'AnyDesk|TeamViewer|UltraViewer|RustDesk|ScreenConnect|ConnectWise Control|LogMeIn|Splashtop|Supremo|AeroAdmin|Ammyy|Chrome Remote Desktop|Zoho Assist|GoToAssist|GoTo Resolve|RemotePC|DWService|HopToDesk|Remote Utilities|NetSupport';
+
+const SECURITY_PS = String.raw`
+$o = [ordered]@{}
+$o.firewall = @(Get-NetFirewallProfile -ErrorAction SilentlyContinue | ForEach-Object { [ordered]@{ name = [string]$_.Name; on = ([string]$_.Enabled -eq 'True') } })
+$sb = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\SecureBoot\State' -ErrorAction SilentlyContinue).UEFISecureBootEnabled
+$o.secureBoot = $(if ($null -ne $sb) { [int]$sb -eq 1 } else { $null })
+$fwt = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control' -ErrorAction SilentlyContinue).PEFirmwareType
+$o.uefi = $(if ($null -ne $fwt) { [int]$fwt -eq 2 } else { $null })
+$tpm = @(Get-PnpDevice -Class SecurityDevices -PresentOnly -ErrorAction SilentlyContinue | Where-Object { [string]$_.FriendlyName -like 'Trusted Platform Module*' }) | Select-Object -First 1
+$o.tpm = $(if ($tpm) { [ordered]@{ name = [string]$tpm.FriendlyName; ok = ([string]$tpm.Status -eq 'OK') } } else { $null })
+try { $bl = (New-Object -ComObject Shell.Application).NameSpace($env:SystemDrive + '\').Self.ExtendedProperty('System.Volume.BitLockerProtection'); $o.bitlocker = $(if ($null -ne $bl) { [int]$bl } else { $null }) } catch { $o.bitlocker = $null }
+$pol = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' -ErrorAction SilentlyContinue
+$o.uac = $(if ($pol) { [ordered]@{ on = ([int]$pol.EnableLUA -eq 1); level = [int]$pol.ConsentPromptBehaviorAdmin; dim = ([int]$pol.PromptOnSecureDesktop -eq 1) } } else { $null })
+$lic = Get-CimInstance SoftwareLicensingProduct -Filter "ApplicationID = '55c92734-d682-4d71-983e-d6ec3f16059f' AND PartialProductKey IS NOT NULL" -ErrorAction SilentlyContinue | Select-Object -First 1
+$o.activated = $(if ($lic) { [int]$lic.LicenseStatus -eq 1 } else { $null })
+try { $mp = Get-MpComputerStatus -ErrorAction Stop; $o.defender = [ordered]@{ mode = [string]$mp.AMRunningMode; realtime = [bool]$mp.RealTimeProtectionEnabled; tamper = [bool]$mp.IsTamperProtected; age = [int]$mp.AntivirusSignatureAge } } catch { $o.defender = $null }
+$ts = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' -ErrorAction SilentlyContinue
+$o.rdp = $(if ($ts) { [int]$ts.fDenyTSConnections -eq 0 } else { $null })
+$o.remote = @(Get-ItemProperty -Path @(UNINSTALL_KEYS) -ErrorAction SilentlyContinue | Where-Object { [string]$_.DisplayName -match $env:ND_RE } | ForEach-Object { [string]$_.DisplayName } | Sort-Object -Unique)
+$o.remoteRunning = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match $env:ND_RE } | ForEach-Object { [string]$_.ProcessName } | Sort-Object -Unique)
+$o | ConvertTo-Json -Compress -Depth 4`.replace('UNINSTALL_KEYS', UNINSTALL_KEYS);
+
+const PROBLEMS_PS = String.raw`
+$o = [ordered]@{}
+$since = (Get-Date).AddDays(-7)
+function Get-NdCount($events) { @($events | ForEach-Object { [string]$_.Properties[0].Value } | Where-Object { $_ } | Group-Object | Sort-Object Count -Descending | Select-Object -First 8 | ForEach-Object { [ordered]@{ app = [string]$_.Name; count = [int]$_.Count } }) }
+$o.crashes = Get-NdCount (Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error'; Id = 1000; StartTime = $since } -MaxEvents 300 -ErrorAction SilentlyContinue)
+$o.hangs = Get-NdCount (Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Hang'; Id = 1002; StartTime = $since } -MaxEvents 300 -ErrorAction SilentlyContinue)
+$o.bsod = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 1001; StartTime = (Get-Date).AddDays(-30) } -MaxEvents 100 -ErrorAction SilentlyContinue | Where-Object { $_.ProviderName -match 'WER-SystemErrorReporting|BugCheck' } | ForEach-Object { $_.TimeCreated.ToString('o') })
+$o.shutdowns = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-Kernel-Power'; Id = 41; StartTime = $since } -MaxEvents 100 -ErrorAction SilentlyContinue).Count
+$ev = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Level = 1, 2; StartTime = $since } -MaxEvents 300 -ErrorAction SilentlyContinue | Where-Object { $_.ProviderName -notmatch 'DistributedCOM' })
+$o.errors = @($ev | Group-Object ProviderName, Id | Sort-Object Count -Descending | Select-Object -First 10 | ForEach-Object {
+  $e = $_.Group[0]
+  $m = ([string]$e.Message -split '\r?\n')[0]
+  [ordered]@{ source = [string]$e.ProviderName; id = [int]$e.Id; count = [int]$_.Count; last = $e.TimeCreated.ToString('o'); msg = $m.Substring(0, [Math]::Min(240, $m.Length)) }
+})
+$o.devices = @(Get-CimInstance Win32_PnPEntity -Filter 'ConfigManagerErrorCode <> 0' -ErrorAction SilentlyContinue | Select-Object -First 20 | ForEach-Object { [ordered]@{ name = [string]$_.Name; code = [int]$_.ConfigManagerErrorCode; cls = [string]$_.PNPClass } })
+$o | ConvertTo-Json -Compress -Depth 4`;
+
+const APPS_PS = String.raw`
+$seen = @{}
+$out = New-Object System.Collections.ArrayList
+foreach ($k in @(UNINSTALL_KEYS)) {
+  $tag = $(if ($k -like 'HKCU*') { 'u' } elseif ($k -like '*WOW6432Node*') { 'w' } else { 'm' })
+  foreach ($p in @(Get-ItemProperty -Path $k -ErrorAction SilentlyContinue)) {
+    if (-not $p.DisplayName -or -not $p.UninstallString -or [int]$p.SystemComponent -eq 1 -or $p.ParentKeyName -or [string]$p.ReleaseType -match 'Update|Hotfix') { continue }
+    $key = ([string]$p.DisplayName).ToLower() + '|' + [string]$p.DisplayVersion
+    if ($seen[$key]) { continue }
+    $seen[$key] = 1
+    [void]$out.Add([ordered]@{ id = $tag + ':' + $p.PSChildName; name = [string]$p.DisplayName; ver = [string]$p.DisplayVersion; pub = [string]$p.Publisher; size = [int64]$p.EstimatedSize * 1024; date = [string]$p.InstallDate })
+  }
+}
+ConvertTo-Json -InputObject @($out) -Compress`.replace('UNINSTALL_KEYS', UNINSTALL_KEYS);
+
+// Finds the program's own uninstaller (from the registry of this PC). It runs as the person at the
+// PC: Windows asks them for admin if the uninstaller needs it, and its window shows on their screen.
+const UNINSTALL_FIND_PS = String.raw`
+$root = switch ($env:ND_ID.Substring(0, 1)) { 'u' { 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall' } 'w' { 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall' } default { 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall' } }
+$p = Get-ItemProperty -LiteralPath (Join-Path $root $env:ND_ID.Substring(2)) -ErrorAction SilentlyContinue
+if (-not $p -or -not $p.UninstallString) { '{"error":"gone"}'; exit 0 }
+$u = ([string]$p.UninstallString).Trim()
+if ($u -match '(?i)^"?msiexec(\.exe)?"?\s+/[IX]\s*(\{[0-9A-F-]+\})') { $exe = 'msiexec.exe'; $rest = '/X' + $Matches[2] }
+elseif ($u -match '^"([^"]+)"\s*(.*)$') { $exe = $Matches[1]; $rest = $Matches[2] }
+elseif ($u -match '(?i)^(.+?\.exe)\s*(.*)$') { $exe = $Matches[1]; $rest = $Matches[2] }
+else { $exe = $u; $rest = '' }
+[ordered]@{ name = [string]$p.DisplayName; exe = $exe; args = $rest } | ConvertTo-Json -Compress`;
+
+async function netInfo() {
+  if (!isWin) {
+    return Object.entries(os.networkInterfaces()).map(([name, list]) => ({ name, desc: name, up: true, speed: '', mac: list[0]?.mac || '', virtual: /^(lo|docker|veth|br-)/.test(name), wifi: /^wl/.test(name),
+      ipv4: list.filter((a) => a.family === 'IPv4').map((a) => a.cidr), ipv6: list.filter((a) => a.family === 'IPv6' && !/^fe80/i.test(a.address)).slice(0, 2).map((a) => a.address), gateway: '', dns: [], dhcp: false, w: null }));
+  }
+  return arr(clean(json(await ps(NET_PS, { timeout: 30000 }).catch(() => '[]'), [])));
+}
+async function netTest() {
+  if (!isWin) return { gateway: null, internet: null, dns: null, web: null };
+  return clean(json(await ps(NETTEST_PS, { timeout: 40000 }).catch(() => ''), {})) || {};
+}
+async function security() {
+  if (!isWin) return {};
+  const v = clean(json(await ps(SECURITY_PS, { timeout: 40000, env: { ND_RE: REMOTE_RE } }).catch(() => ''), {})) || {};
+  for (const k of ['firewall', 'remote', 'remoteRunning']) v[k] = arr(v[k]);
+  return v;
+}
+async function problems() {
+  if (!isWin) return { crashes: [], hangs: [], bsod: [], shutdowns: 0, errors: [], devices: [] };
+  const v = clean(json(await ps(PROBLEMS_PS, { timeout: 60000 }).catch(() => ''), {})) || {};
+  for (const k of ['crashes', 'hangs', 'bsod', 'errors', 'devices']) v[k] = arr(v[k]);
+  return v;
+}
+async function apps() {
+  if (!isWin) return [];
+  return arr(json(await ps(APPS_PS, { timeout: 40000 }).catch(() => '[]'), [])).map((a) => ({ id: String(a.id), name: String(a.name || ''), ver: String(a.ver || ''), pub: String(a.pub || ''), size: Number(a.size) || 0, date: String(a.date || '') }));
+}
+async function uninstall(id) {
+  if (!isWin) return { ok: false, error: 'windows-only' };
+  if (!/^[umw]:[^\\/\0]{1,200}$/.test(String(id))) return { ok: false, error: 'bad' };
+  const f = json(await ps(UNINSTALL_FIND_PS, { env: { ND_ID: String(id) } }).catch(() => ''), null);
+  if (!f || f.error || !f.exe) return { ok: false, error: f?.error || 'gone' };
+  // Start-Process waits while Windows asks for admin: started on its own, so nothing here waits on it
+  const cmd = f.args ? 'Start-Process -FilePath $env:ND_EXE -ArgumentList $env:ND_ARGS' : 'Start-Process -FilePath $env:ND_EXE';
+  const child = spawn(PS_EXE(), ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', cmd],
+    { windowsHide: true, detached: true, stdio: 'ignore', env: { ...process.env, ND_EXE: String(f.exe), ND_ARGS: String(f.args || '') } });
+  child.on('error', () => {});
+  child.unref();
+  return { ok: true, name: String(f.name || '') };
+}
+
+// ---------------------------------------------------------------- tweaks (read; changes run as fixes)
+// states: true / false, or null when unknown; na: tweaks this Windows doesn't have
+async function tweaks() {
+  if (!isWin) return { build: 0, states: {}, na: [] };
+  const v = json(await ps(TWEAKS_READ_PS, { timeout: 30000 }).catch(() => ''), null);
+  if (!v || typeof v !== 'object') return { build: 0, states: {}, na: [], error: 'read' };
+  const build = Number(v.build) || 0;
+  const states = {}, na = [];
+  for (const [id, t] of Object.entries(TWEAKS)) {
+    const s = v.states?.[id];
+    states[id] = typeof s === 'boolean' ? s : null;
+    if ((t.win11 && build < 22000) || (t.minBuild && build < t.minBuild) || (t.noBuilds && build >= t.noBuilds[0] && build < t.noBuilds[1])) na.push(id);
+  }
+  return { build, states, na };
+}
+
 // ---------------------------------------------------------------- fixes
 const runs = new Map(); // run id -> {stop, tail}
 function fixDir() {
@@ -364,4 +534,4 @@ function stopAll() {
   stopShell();
 }
 
-module.exports = { specs, live, endTask, startupList, startupSet, startupSetDirect, startFix, stopFix, stopAll, stopShell, ps };
+module.exports = { specs, live, endTask, startupList, startupSet, startupSetDirect, tweaks, netInfo, netTest, security, problems, apps, uninstall, startFix, stopFix, stopAll, stopShell, ps };
