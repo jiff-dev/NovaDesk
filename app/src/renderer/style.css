@@ -1150,3 +1150,5 @@ i[data-icon] svg.ln { stroke-width: 1.75; }
 .titlebar, .sidebar { background: var(--surface); }
 .card, .stat, .quick-card, .invite-card, .feed-list, .partner, .help-link { background: var(--surface-2); border-color: var(--line); }
 :root[data-theme="light"] :is(.card, .stat, .quick-card, .invite-card, .feed-list, .partner, .help-link) { box-shadow: 0 1px 2px rgba(20, 24, 40, .06); }
+/* no glows left on the logo and charts */
+.logo, .about-logo, .news.big .news-logo, .spark polyline, .spark.ram polyline { filter: none; }

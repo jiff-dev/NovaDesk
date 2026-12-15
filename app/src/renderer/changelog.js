@@ -7,6 +7,16 @@
 (function (root) {
   const CHANGELOG = [
     {
+      version: '1.0.18',
+      date: '2026-12-15',
+      title: 'More colour, still clean',
+      items: [
+        { icon: 'eye', title: 'Colour where it helps', text: 'Each number on the home screen, each menu item and each kind of activity has its own colour, so you can tell them apart at a glance. Still no gradients or glows.' },
+        { icon: 'monitor', title: 'Easier to read', text: 'The background is a little darker and slightly blue, so cards and panels stand out from it. Your ID card is lightly tinted so it is easy to find.' },
+        { icon: 'settings', title: 'Small clean-ups', text: 'The logo and the CPU and memory graphs lost their glow, and the video engine setting no longer starts with an emoji.' },
+      ],
+    },
+    {
       version: '1.0.15',
       date: '2026-12-14',
       title: 'A new look, and lighter',
