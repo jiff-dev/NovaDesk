@@ -7,6 +7,16 @@
 (function (root) {
   const CHANGELOG = [
     {
+      version: '1.0.28',
+      date: '2026-12-17',
+      title: 'Smooth on slow internet',
+      items: [
+        { icon: 'gauge', title: 'Fits their connection', text: 'NovaDesk now measures how much their internet can upload and sends only that. On slow connections the picture stays smooth instead of freezing and falling seconds behind.' },
+        { icon: 'bolt', title: 'Much less delay', text: 'On a 5 Mbps upload the delay dropped from about 0.9 seconds to under 0.1, and the picture went from about 20 to 55 frames per second.' },
+        { icon: 'activity', title: 'Quality comes back by itself', text: 'When the connection gets better, the quality goes back up step by step.' },
+      ],
+    },
+    {
       version: '1.0.26',
       date: '2026-12-15',
       title: 'Survives driver reinstalls',

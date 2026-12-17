@@ -23,6 +23,7 @@ const FastVideo = (() => {
     balanced: { fps: 60, bpp: 0.05 },
     sharp: { fps: 30, bpp: 0.20 },
   };
+  const MIN_RATE = 1_200_000, START_RATE = 8_000_000;
   const bitrateFor = (w, h, fps, bpp) => Math.round(Math.min(80e6, Math.max(3e6, w * h * fps * bpp)));
 
   function supported() {
@@ -56,6 +57,7 @@ const FastVideo = (() => {
       // per-second counters (read and reset by stats)
       sentBytes: 0, frames: 0, droppedNet: 0, droppedEnc: 0,
       scale: 1, stalls: 0, softwareOnly,
+      rate: 0, target: 0, // bits/s: what the encoder makes now, and what the preset wants
     };
     // Settings: upload limit (Mbps -> bits/s), 0 = no limit
     const cap = (b) => (maxBitrate > 0 ? Math.min(b, maxBitrate) : b);
@@ -72,8 +74,40 @@ const FastVideo = (() => {
     // CPU encoder falling behind -> capture smaller (75%, then 50%); back up when it's easy again.
     let behindSecs = 0, easySecs = 0, secFrames = 0, secDropped = 0;
     let lastDown = 0;
+    // Fit the connection, like AnyDesk: the PC at the other end often uploads only 1-10 Mbps. Sending
+    // more than gets through makes data queue up: seconds of delay, skipped frames, freezes.
+    // linkCap = what the connection carries (measured while it's full, else allowed to grow). The
+    // channel may hold ~150 ms of that; the encoder's bitrate drops when data stays queued up and
+    // climbs back step by step once it's been clear for a couple of seconds.
+    let cleanSecs = 0, secNetDropped = 0, secBytes = 0, lastRateChange = 0, lastBuffered = 0, secBufSum = 0, secBufN = 0;
+    let linkCap = START_RATE;
+    const adaptRate = () => {
+      const queued = channel.bufferedAmount;
+      const carried = Math.max(0, secBytes - (queued - lastBuffered)) * 8; // bits that left this second
+      lastBuffered = queued;
+      const sent = secFrames + secNetDropped;
+      const fill = secBufN ? secBufSum / secBufN / maxBuffered : 0; // how full the channel was on average
+      // full most of the time AND skipping frames = sending more than the connection carries
+      const congested = sent > 3 && fill > 0.4 && secNetDropped / sent > 0.05;
+      linkCap = congested ? Math.max(MIN_RATE, carried) : Math.max(linkCap * 1.05, carried);
+      st.link = linkCap;
+      if (!encoder || encoder.state !== 'configured' || !st.target) return;
+      cleanSecs = congested || fill > 0.25 ? 0 : cleanSecs + 1;
+      const now = performance.now();
+      let next = st.rate;
+      if (congested) next = Math.max(MIN_RATE, Math.min(st.rate * 0.75, carried * 0.85));
+      else if (cleanSecs >= 2 && st.rate < st.target) next = Math.min(st.target, st.rate * 1.25);
+      // small or too-frequent changes aren't worth it (each one can cost the encoder a keyframe)
+      if (Math.abs(next - st.rate) / st.rate < 0.1 || (now - lastRateChange < 1500 && !congested)) return;
+      lastRateChange = now;
+      cleanSecs = 0;
+      setRate(next);
+    };
     const scaler = setInterval(() => {
       if (st.stopped) return clearInterval(scaler);
+      adaptRate();
+      maxBuffered = bufferFor(linkCap);
+      secNetDropped = 0; secBytes = 0; secBufSum = 0; secBufN = 0;
       const total = secFrames + secDropped;
       const p = PRESETS[st.quality] || PRESETS.smooth;
       const budget = 1000 / p.fps;
@@ -125,8 +159,19 @@ const FastVideo = (() => {
         }
       }
       st.sentBytes += len;
+      secBytes += len;
       st.frames++;
     };
+    let encConfig = null;
+    // How much may wait in the channel before we skip frames: ~150 ms of what the connection carries.
+    // On a slow link a big fixed buffer is what turns into seconds of delay.
+    const bufferFor = (rate) => Math.max(64 * 1024, Math.round((rate / 8) * 0.15));
+    function setRate(r) {
+      st.rate = Math.round(r);
+      if (!encConfig || !encoder || encoder.state !== 'configured') return;
+      encConfig = { ...encConfig, bitrate: st.rate };
+      try { encoder.configure(encConfig); } catch (e) { console.warn('bitrate change', e); st.reconfig = true; }
+    }
 
     async function configure(w, h) {
       const p = PRESETS[st.quality] || PRESETS.smooth;
@@ -160,11 +205,14 @@ const FastVideo = (() => {
           st.reconfig = true;
         },
       });
-      encoder.configure(pick.config);
-      Object.assign(st, { gpu: pick.gpu, codec: pick.config.codec, width: w, height: h, forceKey: true });
+      // Start at what the connection carried so far (or a rate most connections handle), then climb
+      const start = Math.min(bitrate, st.rate || START_RATE);
+      encConfig = { ...pick.config, bitrate: start };
+      encoder.configure(encConfig);
+      Object.assign(st, { gpu: pick.gpu, codec: pick.config.codec, width: w, height: h, forceKey: true, target: bitrate, rate: start });
       busySince = 0;
-      // ~3 frames of data may wait in the channel; beyond that we skip frames instead of adding delay
-      maxBuffered = Math.max(512 * 1024, Math.round((bitrate / 8 / fps) * 3));
+      maxBuffered = bufferFor(linkCap);
+      cleanSecs = 0;
       if (channel.readyState === 'open') channel.send(JSON.stringify({ t: 'cfg', codec: pick.config.codec, w, h }));
       onConfig?.(st);
     }
@@ -192,7 +240,8 @@ const FastVideo = (() => {
             else if (t - busySince > 1500) { busySince = 0; stuck(); }
             continue;
           }
-          if (channel.bufferedAmount > maxBuffered) { st.droppedNet++; frame.close(); continue; }
+          secBufSum += channel.bufferedAmount; secBufN++;
+          if (channel.bufferedAmount > maxBuffered) { st.droppedNet++; secNetDropped++; frame.close(); continue; }
           const now = performance.now();
           // The channel is reliable, so keyframes are only needed on start, resize or when the viewer asks.
           // A safety keyframe every 60 s; frequent ones only cause hitches (keyframes are big).
