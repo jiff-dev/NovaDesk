@@ -504,6 +504,16 @@ app.whenReady().then(() => {
   ipcMain.on('input:prepare', () => input.startHelper());
   ipcMain.on('cursor:watch', (_e, on) => input.watchCursorShape(!!on, (v) => { if (win && !win.isDestroyed()) win.webContents.send('cursor:shape', v); }));
   ipcMain.handle('input:helperStatus', () => input.helperStatus());
+  // Is NovaDesk itself running as admin ("Run as administrator")? Only used to explain a failed capture.
+  let elevated = null;
+  ipcMain.handle('app:elevated', () => {
+    if (process.platform !== 'win32') return false;
+    if (elevated === null) {
+      try { elevated = !!require('koffi').load('shell32.dll').func('bool __stdcall IsUserAnAdmin()')(); } catch { elevated = false; }
+    }
+    return elevated;
+  });
+  ipcMain.handle('input:elevate', () => input.elevateHelper(process.execPath, app.isPackaged ? [] : [app.getAppPath()]));
 
   // ---- files
   ipcMain.handle('files:expand', (_e, paths) => files.expand(paths.filter((p) => typeof p === 'string' && p)));

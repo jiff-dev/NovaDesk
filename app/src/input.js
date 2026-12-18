@@ -72,6 +72,32 @@ function startHelper() {
   });
 }
 
+// No helper (portable build, or its task didn't start): start it once through a Windows admin
+// prompt. The person at this PC sees the prompt and decides; nothing happens unless they click Yes.
+// The pipe name is passed along: if they type another admin account's password, the helper runs
+// as that account and would otherwise look for that account's pipe.
+let elevating = null;
+function elevateHelper(exePath, exeArgs = []) {
+  if (!isWin) return Promise.resolve('n/a');
+  if (helperSock && !helperSock.destroyed) return Promise.resolve('on');
+  if (elevating) return elevating;
+  const { pipeName } = require('./helper');
+  const args = [...exeArgs, '--input-helper', '--pipe', pipeName()].map((a) => `"${String(a).replace(/"/g, '')}"`).join(' ');
+  const ps = require('path').join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  elevating = new Promise((resolve) => {
+    let done = false;
+    const finish = (v) => { if (done) return; done = true; clearInterval(poll); clearTimeout(limit); elevating = null; resolve(v); };
+    const poll = setInterval(() => { if (helperSock && !helperSock.destroyed) finish('on'); }, 250);
+    const limit = setTimeout(() => finish('timeout'), 120000);
+    execFile(ps, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', 'Start-Process -FilePath $env:ND_EXE -ArgumentList $env:ND_ARGS -Verb RunAs -WindowStyle Hidden'],
+      { windowsHide: true, env: { ...process.env, ND_EXE: exePath, ND_ARGS: args } }, (err) => {
+        if (err) return finish('declined'); // clicked No (or closed the prompt)
+        setTimeout(() => finish(helperSock ? 'on' : 'failed'), 12000); // started but never connected
+      });
+  });
+  return elevating;
+}
+
 // ---------------------------------------------------------------- Linux
 function initXdotool() {
   const { execFileSync, spawn } = require('child_process');
@@ -249,6 +275,7 @@ module.exports = {
   releaseAll,
   supported: !!backend,
   startHelper,
+  elevateHelper,
   watchCursorShape,
   helperStatus: () => (!isWin ? 'n/a' : helperSock ? 'on' : helperTaskMissing ? 'missing' : 'off'),
   onPause(cb) { onPauseChange = cb; },

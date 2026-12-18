@@ -119,6 +119,12 @@ function pipeName() {
   return `\\\\.\\pipe\\novadesk-input-${user}`;
 }
 
+function pipeArg() {
+  const i = process.argv.indexOf('--pipe');
+  const v = i > 0 ? String(process.argv[i + 1] || '') : '';
+  return /^\\\\\.\\pipe\\novadesk-input-[\w.-]+$/.test(v) ? v : null;
+}
+
 function run(app) {
   const koffi = require('koffi');
   const k32 = koffi.load('kernel32.dll');
@@ -137,7 +143,7 @@ function run(app) {
   let pipe = null;
   const deadline = Date.now() + 10000;
   const tryOpen = () => {
-    pipe = CreateFileW(pipeName(), GENERIC_READ, 0, null, OPEN_EXISTING, 0, null);
+    pipe = CreateFileW(pipeArg() || pipeName(), GENERIC_READ, 0, null, OPEN_EXISTING, 0, null);
     if (!isInvalid(pipe)) return start();
     if (Date.now() > deadline) return quit(1);
     setTimeout(tryOpen, 200);

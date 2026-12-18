@@ -410,6 +410,10 @@ i[data-icon] svg.ph, i[data-icon] svg.brand-ic { fill: currentColor; stroke: non
 .tools-wrap { position: relative; }
 .tb-btn.on { background: var(--surface-3); color: var(--text); }
 .tools-menu { position: absolute; top: 40px; right: 0; z-index: 30; width: 440px; padding: 12px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line-2); box-shadow: 0 20px 50px rgba(0, 0, 0, .55); animation: pop .14s ease-out; }
+.tools-admin { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: rgba(245, 184, 61, .1); border: 1px solid rgba(245, 184, 61, .35); font-size: 12px; line-height: 1.4; }
+.tools-admin > i { width: 18px; height: 18px; color: var(--warn); flex: none; }
+.tools-admin > span > span { color: var(--muted); }
+.tools-admin .btn { flex: none; white-space: nowrap; }
 .tools-head { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 2px 4px 8px; }
 .tools-head .muted { text-transform: none; letter-spacing: 0; font-weight: 500; }
 .tools-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 12px; }

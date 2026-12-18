@@ -50,6 +50,50 @@ function dropAsks(sess) {
   sess?.asks?.clear();
 }
 
+// ---------------------------------------------------------------- admin control (viewer)
+// Windows blocks input from a normal app into admin windows (Task Manager, installers, regedit).
+// The installed version has a helper for that; the portable one (or a helper that didn't start)
+// needs one Yes on a Windows prompt at that PC. The person there sees it and decides.
+function adminHintShown(helper) {
+  const sess = S;
+  const show = sess?.role === 'viewer' && sess.peerPlatform === 'win32' && helper && helper !== 'on' && helper !== 'n/a';
+  $('toolsAdmin')?.classList.toggle('hidden', !show);
+}
+async function refreshAdminHint() {
+  const sess = S;
+  if (!sess || sess.role !== 'viewer') return;
+  adminHintShown(sess.peerHelper);
+  try {
+    const r = await ask('helper', {}, 8000);
+    if (S !== sess) return;
+    sess.peerHelper = r.helper; sess.peerPlatform = r.platform;
+    adminHintShown(r.helper);
+  } catch { /* older NovaDesk there: no hint */ }
+}
+async function askAdminControl() {
+  const sess = S;
+  if (!sess || sess.role !== 'viewer' || sess.adminAsking) return;
+  sess.adminAsking = true;
+  const btn = $('toolsAdminBtn');
+  btn.disabled = true; btn.textContent = 'Waiting for Yes…';
+  toast(`Asked ${sess.peerName || 'the other PC'} for admin control. Someone there has to click Yes on the Windows prompt.`);
+  try {
+    const r = await ask('admin', {}, 135000);
+    if (S !== sess) return;
+    sess.peerHelper = r.helper;
+    adminHintShown(r.helper);
+    if (r.result === 'on') toast('Admin control is on. Admin windows take your clicks now.', 'ok');
+    else if (r.result === 'declined') toast('They clicked No on the Windows prompt. Admin windows still won\'t take clicks.', 'bad');
+    else toast('Admin control didn\'t start on that PC.', 'bad');
+    if (dockTab === 'fixes') renderFixes();
+  } catch (e) {
+    if (S === sess) toast(e.code === 'unknown' ? 'That PC needs the latest NovaDesk for admin control.' : 'No answer from that PC.', 'bad');
+  } finally {
+    if (S === sess) sess.adminAsking = false;
+    btn.disabled = false; btn.textContent = 'Get admin control';
+  }
+}
+
 // ---------------------------------------------------------------- host: answering
 const PART = 600;
 async function onHostAsk(m) {
@@ -75,6 +119,13 @@ const HOST_ASK = {
   async specs(m) {
     const specs = await window.nova.sys.specs(!!m.fresh);
     return { specs, helper: await window.nova.helperStatus(), platform: window.nova.platform };
+  },
+  async helper() { return { helper: await window.nova.helperStatus(), platform: window.nova.platform }; },
+  async admin(m, sess) {
+    hostActivity('shield', 'Asked for admin control, so they can use admin windows like Task Manager. Windows shows a prompt: click Yes to allow it, or No.');
+    const result = await window.nova.elevateHelper();
+    if (S === sess) hostActivity('shield', result === 'on' ? 'Admin control is on until NovaDesk closes' : 'Admin control was not allowed');
+    return { result, helper: await window.nova.helperStatus() };
   },
   seen() { hostActivity('pulse', 'Looked at the health and specs of this PC', 'specs'); return {}; },
   live(m, sess) {

@@ -506,7 +506,7 @@ async function onSignal(from, d) {
         endSession(null, false);
         return connectTo(id);
       }
-      const why = { denied: 'The remote user declined.', locked: 'Too many wrong passwords. Wait a minute.', capture: 'The remote PC could not share its screen.' };
+      const why = { denied: 'The remote user declined.', locked: 'Too many wrong passwords. Wait a minute.', capture: 'The remote PC could not share its screen.', 'capture-admin': 'The remote PC could not share its screen because NovaDesk there was opened as admin. Ask them to close it and open it normally. For Task Manager and other admin windows, use Tools › Get admin control.' };
       return endSession(why[d.reason] || 'Connection refused.');
     }
     if (d.kind === 'reoffer' && S.pc && d.sdp) {
@@ -748,13 +748,18 @@ async function startHosting() {
   S.stage = 'live';
   const peer = S.peer;
   let stream;
-  try {
-    const opts = { video: { frameRate: { ideal: 60, max: 120 }, cursor: 'always' } };
-    try { stream = await navigator.mediaDevices.getDisplayMedia({ ...opts, audio: window.nova.platform === 'win32' }); }
-    catch { stream = await navigator.mediaDevices.getDisplayMedia(opts); }
-  } catch {
-    signal(peer, { kind: 'auth-fail', reason: 'capture' });
-    return endSession('Could not capture the screen.', false);
+  const opts = { video: { frameRate: { ideal: 60, max: 120 }, cursor: 'always' } };
+  // with sound, then without, then once more after a moment (capture can fail right after a
+  // driver or display change)
+  for (let i = 0; i < 3 && !stream; i++) {
+    if (i === 2) await new Promise((r) => setTimeout(r, 1200));
+    try { stream = await navigator.mediaDevices.getDisplayMedia(i === 0 ? { ...opts, audio: window.nova.platform === 'win32' } : opts); }
+    catch (e) { console.warn('capture try', i, e?.name, e?.message); }
+  }
+  if (!stream) {
+    const elevated = await window.nova.isElevated?.().catch(() => false);
+    signal(peer, { kind: 'auth-fail', reason: elevated ? 'capture-admin' : 'capture' });
+    return endSession(elevated ? 'Could not capture the screen. NovaDesk is running as admin: close it and open it normally.' : 'Could not capture the screen.', false);
   }
   if (!S || S.peer !== peer) { stream.getTracks().forEach((t) => t.stop()); return; }
   S.stream = stream;
@@ -2002,7 +2007,8 @@ function initTools() {
     return b;
   }));
   const closeTools = () => { menu.classList.add('hidden'); $('tbTools').classList.remove('on'); $('stage').focus(); };
-  $('tbTools').onclick = (e) => { e.stopPropagation(); const show = menu.classList.contains('hidden'); menu.classList.toggle('hidden', !show); $('tbTools').classList.toggle('on', show); resetConfirm(); };
+  $('tbTools').onclick = (e) => { e.stopPropagation(); const show = menu.classList.contains('hidden'); menu.classList.toggle('hidden', !show); $('tbTools').classList.toggle('on', show); resetConfirm(); if (show) refreshAdminHint(); };
+  $('toolsAdminBtn').onclick = () => askAdminControl();
   // Only when the Tools menu is actually open; otherwise clicks elsewhere (e.g. the quality list) are left alone
   document.addEventListener('click', (e) => {
     if (menu.classList.contains('hidden')) return;
@@ -2092,7 +2098,10 @@ function onCtl(raw) {
     window.nova.runTool(String(m.what)).then((r) => sendCtl({ t: 'tool-ok', what: m.what, ...r }));
   } else if (m.t === 'tool-ok' && S?.role === 'viewer') {
     const name = TOOL_NAMES[m.what] || m.what;
-    toast(m.ok ? `Opened ${name}${m.admin ? ' as admin' : ''} on ${S.peerName || 'the other PC'}` : `Couldn't open ${name}`, m.ok ? 'ok' : 'bad');
+    if (m.ok && m.admin === false && S.peerHelper !== 'on') {
+      // opened, but as a normal app can't click into admin windows (Task Manager etc.)
+      toast(`Opened ${name} on ${S.peerName || 'the other PC'}. If it ignores your clicks, get admin control.`, 'ok', { label: 'Get admin control', run: () => askAdminControl() });
+    } else toast(m.ok ? `Opened ${name}${m.admin ? ' as admin' : ''} on ${S.peerName || 'the other PC'}` : `Couldn't open ${name}`, m.ok ? 'ok' : 'bad');
   } else if (m.t === 'power' && S?.role === 'host') {
     hostActivity(m.action === 'restart' ? 'restart' : 'power', m.action === 'restart' ? 'Is restarting this PC' : 'Is shutting down this PC');
     window.nova.power(String(m.action), m.action === 'restart' ? String(S.peer).split('#')[0] : null).then((r) => sendCtl({ t: 'power-ok', action: m.action, ...r }));

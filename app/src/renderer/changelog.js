@@ -7,6 +7,15 @@
 (function (root) {
   const CHANGELOG = [
     {
+      version: '1.0.30',
+      date: '2026-12-18',
+      title: 'Admin control without Run as admin',
+      items: [
+        { icon: 'shield', title: 'Get admin control', text: 'Task Manager and other admin windows ignored your clicks on PCs with the portable version. Open Tools › Get admin control: the person there clicks Yes once, and admin windows take your clicks until NovaDesk closes.' },
+        { icon: 'monitor', title: 'Clear message when sharing fails', text: "If NovaDesk was opened with Run as administrator and can't share the screen, you now see why and what to do. It also tries again before giving up." },
+      ],
+    },
+    {
       version: '1.0.28',
       date: '2026-12-17',
       title: 'Smooth on slow internet',

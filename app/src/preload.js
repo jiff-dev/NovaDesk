@@ -11,6 +11,8 @@ contextBridge.exposeInMainWorld('nova', {
   inputSupported: () => ipcRenderer.invoke('input:supported'),
   prepareInput: () => ipcRenderer.send('input:prepare'),
   helperStatus: () => ipcRenderer.invoke('input:helperStatus'),
+  elevateHelper: () => ipcRenderer.invoke('input:elevate'),
+  isElevated: () => ipcRenderer.invoke('app:elevated'),
   sendInput: (ev) => ipcRenderer.send('input:event', ev),
   releaseAll: () => ipcRenderer.send('input:releaseAll'),
   sessionEnded: () => ipcRenderer.send('input:sessionEnded'),
