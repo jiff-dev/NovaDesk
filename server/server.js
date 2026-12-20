@@ -9,6 +9,7 @@ const { WebSocketServer } = require('ws');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const auth = require('./auth'); // optional Discord / Google sign-in for technicians
 
 const PORT = Number(process.env.PORT || 8080);
 const DB_FILE = process.env.DB_FILE || path.join(__dirname, 'ids.json');
@@ -485,6 +486,7 @@ const httpServer = http.createServer((req, res) => {
   if (!LIMITS.httpPerIp(clientIp(req))) { res.writeHead(429, { 'content-type': 'text/plain', 'retry-after': '10' }); return res.end('Too many requests\n'); }
   const url = new URL(req.url, 'http://x');
   const p = url.pathname;
+  if (auth.handle(url, req, res)) return;
   if (req.method === 'POST' && p === '/admin') return adminPost(req, res).catch(() => { if (!res.headersSent) res.writeHead(400); res.end(); });
   if (req.method === 'GET' || req.method === 'HEAD') {
     if (p === '/stats' || p === '/admin') return serveStats(url, res, req);
@@ -535,6 +537,9 @@ wss.on('connection', (ws, req) => {
 
     if (msg.type === 'register') {
       if (ws.id) return;
+      // Signed in (optional): the checked name goes along with this device's connection requests
+      ws.who = msg.auth ? auth.readToken(msg.auth) : null;
+      const authInfo = msg.auth ? { who: ws.who, authBad: !ws.who } : {};
       const key = typeof msg.key === 'string' && msg.key.length >= 32 ? msg.key : null;
       if (!key) return send(ws, { type: 'error', error: 'bad-key' });
       // Extra connection for a session tab: "<id>#<tab>", only for the device that owns <id>.
@@ -547,7 +552,7 @@ wss.on('connection', (ws, req) => {
         if (prev && prev !== ws) prev.close();
         ws.id = addr;
         online.set(addr, ws);
-        return send(ws, { type: 'registered', id: addr });
+        return send(ws, { type: 'registered', id: addr, ...authInfo });
       }
       let id = typeof msg.id === 'string' && /^\d{9}$/.test(msg.id) ? msg.id : null;
       // Keep the requested ID only if this device owns it (or nobody does yet).
@@ -563,7 +568,7 @@ wss.on('connection', (ws, req) => {
       saveOwners();
       ws.id = id;
       online.set(id, ws);
-      send(ws, { type: 'registered', id });
+      send(ws, { type: 'registered', id, ...authInfo });
       console.log(`[+] ${id} online (${online.size} total)`);
       return;
     }
@@ -593,7 +598,8 @@ wss.on('connection', (ws, req) => {
         meta.sessions[day()] = (meta.sessions[day()] || 0) + 1;
         saveMeta();
       }
-      send(target, { type: 'relay', from: ws.id, data: msg.data });
+      // The checked sign-in rides along with the connection request, set here by the server (never by the app)
+      send(target, msg.data?.kind === 'hello' && ws.who ? { type: 'relay', from: ws.id, data: msg.data, who: ws.who } : { type: 'relay', from: ws.id, data: msg.data });
     }
   });
 

@@ -1372,3 +1372,30 @@ input.switch:indeterminate::after { transform: translateX(8px); opacity: .55; }
   .page.enter :is(.card, .list-row, .stat, .feed-item, .quick-item), .stat.fresh .mspark span, .presence.on::after, .card.came-on, .bump { animation: none; }
 }
 .conn-ms::before { content: '·'; margin-right: 6px; }
+
+/* sign-in (Settings) and the checked name on the Accept window */
+.acct-why { margin: 0 0 12px; max-width: 560px; }
+.acct-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.acct-btn { display: inline-flex; align-items: center; gap: 8px; }
+.acct-btn i { width: 18px; height: 18px; }
+.acct-btn.discord { background: #5865f2; border-color: #5865f2; color: #fff; }
+.acct-btn.discord:hover { background: #4752c4; }
+.acct-btn.google { background: #fff; border-color: #dadce0; color: #1f1f1f; }
+.acct-btn.google:hover { background: #f3f4f6; }
+.g-mark { width: 18px; height: 18px; border-radius: 50%; display: inline-grid; place-items: center; font-weight: 800; font-size: 13px; color: #4285f4; }
+.acct-wait { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.acct-in { display: flex; align-items: center; gap: 14px; }
+.acct-in .avatar { width: 44px; height: 44px; overflow: hidden; }
+.acct-in .avatar img, .ask-who-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.acct-who { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.acct-who b { font-size: 15px; }
+.ask-who { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; font-size: 13px; line-height: 1.35; }
+.ask-who > span:not(.ask-who-pic) { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ask-who b { font-size: 14px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ask-who > i { width: 18px; height: 18px; flex: none; }
+.ask-who b em { font-style: normal; font-weight: 500; color: var(--muted); }
+.ask-who.ok { background: rgba(61, 214, 140, .1); border: 1px solid rgba(61, 214, 140, .35); color: var(--muted); }
+.ask-who.ok > i { color: var(--ok, #3dd68c); }
+.ask-who.none { background: var(--surface-3); border: 1px solid var(--line); color: var(--muted); }
+.ask-who.none > span { display: block; }
+.ask-who-pic { width: 32px; height: 32px; border-radius: 50%; overflow: hidden; flex: none; display: grid; place-items: center; font-size: 12px; font-weight: 700; color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent-2)); }

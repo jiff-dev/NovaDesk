@@ -44,6 +44,8 @@ Put it behind TLS (Caddy or nginx) for internet use, then set **Settings → ID 
 
 Optional environment variables: `GITHUB_REPO` and `GITHUB_TOKEN` (to serve updates from GitHub Releases), `DISCORD_WEBHOOK`, `STATS_KEY`, `DB_FILE`.
 
+Optional sign-in for technicians (Discord, Google): set `AUTH_SECRET` (a long random string), `PUBLIC_URL` (the server's public address, for example `https://novadesk.download`) and, for each provider you want, `DISCORD_CLIENT_ID` + `DISCORD_CLIENT_SECRET` and/or `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET`. The return addresses to register with the providers are `<PUBLIC_URL>/auth/callback/discord` and `<PUBLIC_URL>/auth/callback/google`. Buttons for providers that aren't set up stay hidden. Changing `AUTH_SECRET` signs everyone out.
+
 ## Run or build the app
 
 Needs Node.js LTS. On Windows:
@@ -77,6 +79,8 @@ Every release is approved by hand before it is signed.
 ## Privacy
 
 NovaDesk sends nothing about you or your PC to anyone except the PC you connect to. The ID server stores each PC's ID, the app version and when it was last online, so it can connect PCs and count how many are in use. It never sees your screen, files, chat or keystrokes.
+
+Signing in is optional. If you sign in with Discord or Google, NovaDesk asks only for your account's name, picture and ID (and your username on Discord), never your email, password or contacts. The server keeps no account database: the name goes into a signed token saved in the app on your PC, and is shown to people you connect to, on their Accept window. Sign out in Settings to delete it.
 
 ## License
 

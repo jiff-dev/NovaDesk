@@ -7,6 +7,15 @@
 (function (root) {
   const CHANGELOG = [
     {
+      version: '1.0.34',
+      date: '2026-12-21',
+      title: 'Sign in with Discord or Google',
+      items: [
+        { icon: 'shield', title: 'A name they can trust', text: 'Sign in with Discord or Google in Settings. When you connect, the Accept window on their PC shows a green check with the name NovaDesk checked (and your @username on Discord), so nobody can pretend to be you. Signing in is optional and they still click Accept every time.' },
+        { icon: 'eye', title: "Know who's connecting", text: "When someone who isn't signed in connects, the Accept window now says the name wasn't checked, so only accept people you know." },
+      ],
+    },
+    {
       version: '1.0.32',
       date: '2026-12-20',
       title: 'Back in faster after a crash',

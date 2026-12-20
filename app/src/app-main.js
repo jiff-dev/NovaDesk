@@ -344,6 +344,69 @@ app.whenReady().then(() => {
     if (tabSettings() !== before) refreshSpare();
     return cfg;
   });
+  // ---- optional sign-in (Discord / Google) for technicians: see server/auth.js
+  // Done here, not in the page: the page may only talk to the ID server over WebSocket.
+  const httpBases = () => [cfg.serverUrl, cfg.fallbackUrl].filter(Boolean).map((u) => {
+    try { const x = new URL(u); return (x.protocol === 'wss:' ? 'https://' : 'http://') + x.host; } catch { return null; }
+  }).filter(Boolean);
+  const getJson = async (url) => {
+    const r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+    return { status: r.status, body: r.status === 200 ? await r.json() : null };
+  };
+  // Their picture, as a data: URL the page may show (only from Discord's or Google's picture servers)
+  const avatars = new Map();
+  async function avatarData(url) {
+    if (typeof url !== 'string' || !/^https:\/\/(cdn\.discordapp\.com\/avatars|lh\d\.googleusercontent\.com)\//.test(url)) return '';
+    if (avatars.has(url)) return avatars.get(url);
+    let out = '';
+    try {
+      const r = await fetch(url, { signal: AbortSignal.timeout(6000) });
+      const type = (r.headers.get('content-type') || '').split(';')[0];
+      const buf = Buffer.from(await r.arrayBuffer());
+      if (r.ok && /^image\/(png|jpeg|webp|gif)$/.test(type) && buf.length < 300 * 1024) out = `data:${type};base64,${buf.toString('base64')}`;
+    } catch {}
+    if (avatars.size > 50) avatars.clear();
+    avatars.set(url, out);
+    return out;
+  }
+  const accountChanged = () => { refreshSpare(); tellPages('auth:changed'); };
+  ipcMain.handle('auth:providers', async () => {
+    for (const base of httpBases()) {
+      try { const r = await getJson(base + '/api/auth'); if (r.body) return { base, providers: (r.body.providers || []).filter((x) => /^\w+$/.test(x)) }; } catch {}
+    }
+    return { base: null, providers: [] };
+  });
+  let signingIn = null;
+  ipcMain.handle('auth:start', async (_e, provider) => {
+    if (!/^(discord|google|dev)$/.test(String(provider))) return { ok: false, error: 'unknown' };
+    const { base, providers } = await (async () => {
+      for (const b of httpBases()) { try { const r = await getJson(b + '/api/auth'); if (r.body) return { base: b, providers: r.body.providers || [] }; } catch {} }
+      return { base: null, providers: [] };
+    })();
+    if (!base) return { ok: false, error: 'offline' };
+    if (!providers.includes(provider)) return { ok: false, error: 'not-set-up' };
+    const state = crypto.randomBytes(16).toString('hex');
+    const mine = (signingIn = { state, cancelled: false });
+    shell.openExternal(`${base}/auth/start?p=${provider}&s=${state}`);
+    const until = Date.now() + 5 * 60000; // 5 minutes to finish in the browser
+    let opened = false; // the browser reached the server (until then the server doesn't know this sign-in)
+    while (Date.now() < until && !mine.cancelled) {
+      await new Promise((r) => setTimeout(r, 1500));
+      let r; try { r = await getJson(`${base}/auth/poll?s=${state}`); } catch { continue; }
+      if (r.status === 202) opened = true;
+      if (r.status === 404 && opened) return { ok: false, error: 'failed' }; // cancelled or failed in the browser
+      if (r.status !== 200 || !r.body?.token) continue;
+      const b = r.body;
+      cfg.account = { token: String(b.token), name: String(b.name || '').slice(0, 40), handle: /^@[\w.]{2,32}$/.test(b.handle || '') ? b.handle : '', via: provider, avatar: await avatarData(b.avatar) };
+      saveConfig(cfg);
+      accountChanged();
+      return { ok: true, name: cfg.account.name };
+    }
+    return { ok: false, error: mine.cancelled ? 'cancelled' : 'timeout' };
+  });
+  ipcMain.on('auth:cancel', () => { if (signingIn) signingIn.cancelled = true; });
+  ipcMain.handle('auth:signout', () => { if (cfg.account) { delete cfg.account; saveConfig(cfg); accountChanged(); } return true; });
+  ipcMain.handle('auth:avatar', (_e, url) => avatarData(url));
   ipcMain.handle('displays:list', () => displayList());
   // ---- PC health + one-click fixes (this PC, for the technician connected to it)
   const asHelper = (op) => input.helperOp(op);

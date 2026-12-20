@@ -166,6 +166,25 @@
       <section id="page-settings" class="page hidden">
         <div class="section-head"><h2>Settings</h2></div>
 
+        <div class="panel acct-panel">
+          <h3>Account <span class="muted">· optional</span></h3>
+          <div id="acctOut">
+            <p class="hint acct-why">Sign in so the people you help see a name NovaDesk checked when you connect, not just a name anyone could type. They still click Accept every time. The people you help never need an account.</p>
+            <div id="acctBtns" class="acct-btns">
+              <button id="acctDiscord" class="btn acct-btn discord hidden" data-p="discord"><i data-icon="discord"></i><span>Sign in with Discord</span></button>
+              <button id="acctGoogle" class="btn acct-btn google hidden" data-p="google"><span class="g-mark">G</span><span>Sign in with Google</span></button>
+              <button id="acctDev" class="btn acct-btn hidden" data-p="dev"><span>Sign in (test)</span></button>
+            </div>
+            <div id="acctWait" class="acct-wait hidden"><span class="spinner"></span><span>Finish signing in in your browser…</span><button id="acctCancel" class="btn ghost xs">Cancel</button></div>
+            <span id="acctMsg" class="hint"></span>
+          </div>
+          <div id="acctIn" class="acct-in hidden">
+            <div id="acctAvatar" class="avatar"></div>
+            <div class="acct-who"><b id="acctName"></b><span id="acctVia" class="muted"></span></div>
+            <button id="acctSignOut" class="btn ghost">Sign out</button>
+          </div>
+        </div>
+
         <div class="panel">
           <h3>This desk</h3>
           <div class="field">
@@ -642,6 +661,7 @@
           <div id="askId" class="muted"></div>
         </div>
       </div>
+      <div id="askWho" class="ask-who hidden"></div>
       <p class="muted">wants to connect with full control of this PC: mouse and keyboard, files, clipboard and all monitors.</p>
       <div class="actions">
         <button id="denyBtn" class="btn ghost">Dismiss <span id="askCountdown" class="muted"></span></button>

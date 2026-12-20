@@ -405,6 +405,7 @@ function connectServer() {
   sock.onopen = () => {
     wsRetry = 0;
     const reg = { type: 'register', id: cfg.id || null, key: cfg.deviceKey, v: APP_VERSION };
+    if (cfg.account?.token) reg.auth = cfg.account.token; // signed in: the server checks it and vouches for the name
     if (TAB) reg.tab = TAB + randHex(3);
     sock.send(JSON.stringify(reg));
   };
@@ -418,6 +419,8 @@ function connectServer() {
       }
       myId = m.id;
       $('myId').textContent = fmtId(myId);
+      // The server no longer accepts the sign-in (too old, or sign-in was reset on the server)
+      if (m.authBad && cfg.account) window.nova.auth.signOut().then(() => toast('You were signed out. Sign in again in Settings.', 'bad'));
       setConn('on', 'Online');
       if (cfg.id !== myId) window.nova.setConfig({ id: myId }).then((c) => (cfg = c));
       queryPresence();
@@ -437,7 +440,7 @@ function connectServer() {
       renderSessions();
     } else if (m.type === 'error' && m.error === 'bad-tab') {
       window.nova.closeTab(null, 'Could not open the session. Try again.');
-    } else if (m.type === 'relay') onSignal(m.from, m.data);
+    } else if (m.type === 'relay') onSignal(m.from, m.data, m.who);
     else if (m.type === 'relay-failed') {
       if (S?.role === 'viewer' && S.peer === m.to) endSession(m.error === 'rate-limited' ? 'Too many connection attempts. Wait a minute and try again.' : 'That desk is offline.');
     }
@@ -458,7 +461,7 @@ function signal(to, data) { if (ws?.readyState === 1) ws.send(JSON.stringify({ t
 // viewer -> auth {mac|null}            (null = ask the host's user)
 // host   -> waiting | auth-fail {reason} | offer {sdp, name}
 // viewer -> answer;  both -> ice, bye
-async function onSignal(from, d) {
+async function onSignal(from, d, who) {
   if (!d || typeof d !== 'object') return;
 
   if (d.kind === 'hello') {
@@ -474,7 +477,8 @@ async function onSignal(from, d) {
     S = { role: 'host', peer: from, peerName: String(d.name || '').slice(0, 40), nonce: randHex(16), stage: 'auth', iceQueue: [],
       fast: Array.isArray(d.caps) && d.caps.includes('fast') && FastVideo.supported(),
       peerCaps: Array.isArray(d.caps) ? d.caps.map(String).slice(0, 20) : [],
-      perm: { input: true, clipboard: setting('clipText') } }; // always full control; copied text only if allowed in Settings
+      perm: { input: true, clipboard: setting('clipText') }, // always full control; copied text only if allowed in Settings
+      who: checkedWho(who) };
     S.timer = setTimeout(() => { if (S?.stage === 'auth') endSession(); }, 90000);
     S.resume = window.nova.takeResume(String(from).split('#')[0]);
     return signal(from, { kind: 'challenge', nonce: S.nonce });
@@ -558,6 +562,7 @@ function askUser() {
   $('askName').textContent = name;
   $('askId').textContent = fmtId(S.peer);
   $('askAvatar').textContent = initials(S.peerName, S.peer);
+  renderAskWho(S);
   $('askDlg').classList.remove('hidden');
   if (setting('askFocus')) window.nova.attention();
   if (setting('askSound')) chime(true);
@@ -569,6 +574,63 @@ function askUser() {
     $('askCountdown').textContent = `(${left})`;
     if (left <= 0) answerAsk(false);
   }, 1000);
+}
+// ---------------------------------------------------------------- sign-in (optional, for technicians)
+// The server sends a checked name with the connection request when the other side is signed in
+// (see server/auth.js). Only the server can set it: what they typed as their desk name is separate.
+const VIA_NAMES = { discord: 'Discord', google: 'Google', dev: 'Test' };
+function checkedWho(w) {
+  if (!w || typeof w.name !== 'string' || !VIA_NAMES[w.via]) return null;
+  return { name: w.name.slice(0, 40), handle: typeof w.handle === 'string' && /^@[\w.]{2,32}$/.test(w.handle) ? w.handle : '', via: w.via, avatar: typeof w.avatar === 'string' ? w.avatar : '' };
+}
+function renderAskWho(sess) {
+  const box = $('askWho');
+  const w = sess.who;
+  box.classList.remove('hidden');
+  box.className = 'ask-who ' + (w ? 'ok' : 'none');
+  if (!w) {
+    box.innerHTML = `${icon('info')}<span>${esc(T('Name not checked: they are not signed in. Only accept people you know.'))}</span>`;
+    return;
+  }
+  box.innerHTML = `<span class="ask-who-pic"></span><span>${esc(T(`Signed in with ${VIA_NAMES[w.via]}`))}<b>${esc(w.name)}${w.handle ? ` <em>${esc(w.handle)}</em>` : ''}</b></span>${icon('check')}`;
+  const pic = box.querySelector('.ask-who-pic');
+  pic.textContent = initials(w.name, '');
+  if (w.avatar) window.nova.auth.avatar(w.avatar).then((src) => {
+    if (!src || S !== sess) return;
+    const img = new Image(); img.alt = ''; img.src = src; pic.replaceChildren(img);
+  });
+}
+async function renderAccount() {
+  if (TAB) return;
+  const a = cfg.account;
+  $('acctIn').classList.toggle('hidden', !a);
+  $('acctOut').classList.toggle('hidden', !!a);
+  if (a) {
+    $('acctName').textContent = a.name + (a.handle ? ' · ' + a.handle : '');
+    $('acctVia').textContent = T(`Signed in with ${VIA_NAMES[a.via] || a.via}`);
+    if (a.avatar && /^data:image\//.test(a.avatar)) { const img = new Image(); img.alt = ''; img.src = a.avatar; $('acctAvatar').replaceChildren(img); }
+    else $('acctAvatar').textContent = initials(a.name, '');
+    return;
+  }
+  const { providers } = await window.nova.auth.providers().catch(() => ({ providers: [] }));
+  for (const [id, p] of [['acctDiscord', 'discord'], ['acctGoogle', 'google'], ['acctDev', 'dev']]) $(id).classList.toggle('hidden', !providers.includes(p));
+  $('acctMsg').textContent = providers.length ? '' : T("Sign-in isn't available right now.");
+}
+function initAccount() {
+  if (TAB) return;
+  const busy = (on) => { $('acctBtns').classList.toggle('hidden', on); $('acctWait').classList.toggle('hidden', !on); };
+  for (const b of $('acctBtns').querySelectorAll('button')) b.onclick = async () => {
+    $('acctMsg').textContent = '';
+    busy(true);
+    const r = await window.nova.auth.start(b.dataset.p).catch(() => ({ ok: false, error: 'failed' }));
+    busy(false);
+    if (r.ok) { toast(`Signed in as ${r.name}`, 'ok'); return; }
+    const why = { offline: "Can't reach the NovaDesk server.", 'not-set-up': "Sign-in isn't available right now.", timeout: 'Sign-in took too long. Try again.', cancelled: '' }[r.error];
+    $('acctMsg').textContent = T(why ?? 'Sign-in didn\'t work. Try again.');
+  };
+  $('acctCancel').onclick = () => window.nova.auth.cancel();
+  $('acctSignOut').onclick = async () => { await window.nova.auth.signOut(); toast('Signed out', 'ok'); };
+  window.nova.auth.onChanged(async () => { cfg = await window.nova.getConfig(); renderAccount(); });
 }
 function answerAsk(accept) {
   $('askDlg').classList.add('hidden');
@@ -2598,6 +2660,7 @@ function bindSettings() {
 }
 async function fillSettings() {
   fillSettingFields();
+  renderAccount();
   $('setAlias').value = cfg.alias || '';
   $('setEngine').value = store.get('engine', 'fast');
   $('setKbd').value = store.get('kbdMode', 'layout');
@@ -2903,6 +2966,7 @@ async function init() {
   initCall();
   initChat();
   initTools();
+  initAccount();
   initViewerInput();
   initDropAndPick();
   connectServer();
