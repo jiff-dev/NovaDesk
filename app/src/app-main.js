@@ -109,8 +109,13 @@ function createWindow() {
   win.on('resize', layoutTabs);
   win.on('focus', () => updateKeyboardCapture());
   win.on('blur', () => updateKeyboardCapture());
-  win.on('minimize', () => updateKeyboardCapture());
-  win.on('hide', () => updateKeyboardCapture());
+  // The page keeps running when hidden (on purpose, for sessions), so it doesn't know on its own
+  // that nobody can see it: tell it, so decorations stop drawing right away.
+  const seen = (v) => { if (win && !win.isDestroyed()) win.webContents.send('window:visible', v); };
+  win.on('minimize', () => { updateKeyboardCapture(); seen(false); });
+  win.on('hide', () => { updateKeyboardCapture(); seen(false); });
+  win.on('show', () => seen(!win.isMinimized()));
+  win.on('restore', () => seen(true));
   win.on('enter-full-screen', layoutTabs);
   win.on('leave-full-screen', () => {
     for (const t of tabs.values()) if (t.fullscreen) { t.fullscreen = false; t.view.webContents.send('tabs:fullscreen', false); }

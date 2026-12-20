@@ -69,7 +69,9 @@
   };
 
   const inTab = () => { const at = document.querySelector('#tabStrip:not(.hidden) .tab.active'); return !!at && at !== at.parentElement.firstElementChild; };
-  const busy = () => document.hidden || inTab() || !$x('viewer').classList.contains('hidden') || !$x('hosting').classList.contains('hidden');
+  let windowShown = true; // false while minimized or hidden in the tray (told by the app)
+  window.nova?.onWindowVisible?.((v) => { windowShown = v; wake(); });
+  const busy = () => !windowShown || document.hidden || inTab() || !$x('viewer').classList.contains('hidden') || !$x('hosting').classList.contains('hidden');
   const area = () => document.querySelector('.content').getBoundingClientRect();
 
   const sizeSnow = () => {
@@ -118,7 +120,7 @@
     timer = 0;
     if (!html.classList.contains('xmas')) return;
     const now = performance.now(), idleFor = now - lastInput;
-    const hide = busy(), still = hide || document.hidden || !document.hasFocus();
+    const hide = busy(), still = hide || !document.hasFocus();
     const out = idleFor > NAP ? 1 - (idleFor - NAP) / FADE_OUT : 1;
     if (out <= 0) asleep = true;
     const fade = Math.min(1, (now - wokeAt) / FADE_IN, out);

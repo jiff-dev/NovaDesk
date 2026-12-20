@@ -7,6 +7,15 @@
 (function (root) {
   const CHANGELOG = [
     {
+      version: '1.0.36',
+      date: '2026-12-21',
+      title: 'Nicer sign-in',
+      items: [
+        { icon: 'star', title: 'Real Discord and Google buttons', text: 'The sign-in buttons now use the real Discord and Google logos and colors, in the dark and the light theme. A small Discord or Google badge on your picture shows how you signed in, also on the Accept window of the PC you connect to.' },
+        { icon: 'gauge', title: 'Quieter in the tray', text: 'When you hide NovaDesk in the tray or minimize it, the Christmas snow and lights stop right away instead of after 30 seconds.' },
+      ],
+    },
+    {
       version: '1.0.34',
       date: '2026-12-21',
       title: 'Sign in with Discord or Google',

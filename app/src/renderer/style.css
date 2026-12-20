@@ -1374,28 +1374,40 @@ input.switch:indeterminate::after { transform: translateX(8px); opacity: .55; }
 .conn-ms::before { content: '·'; margin-right: 6px; }
 
 /* sign-in (Settings) and the checked name on the Accept window */
-.acct-why { margin: 0 0 12px; max-width: 560px; }
-.acct-btns { display: flex; flex-wrap: wrap; gap: 8px; }
-.acct-btn { display: inline-flex; align-items: center; gap: 8px; }
-.acct-btn i { width: 18px; height: 18px; }
-.acct-btn.discord { background: #5865f2; border-color: #5865f2; color: #fff; }
-.acct-btn.discord:hover { background: #4752c4; }
-.acct-btn.google { background: #fff; border-color: #dadce0; color: #1f1f1f; }
-.acct-btn.google:hover { background: #f3f4f6; }
-.g-mark { width: 18px; height: 18px; border-radius: 50%; display: inline-grid; place-items: center; font-weight: 800; font-size: 13px; color: #4285f4; }
+.acct-why { margin: 0 0 14px; max-width: 560px; }
+.acct-btns { display: flex; flex-wrap: wrap; gap: 10px; }
+.acct-btn { display: inline-flex; align-items: center; gap: 10px; height: 40px; padding: 0 18px 0 14px; border-radius: 10px; font-weight: 600; font-size: 14px; letter-spacing: .1px; border: 1px solid transparent; transition: background .15s, box-shadow .15s, transform .1s; }
+.acct-btn:active { transform: translateY(1px); }
+.acct-btn .brand-logo { width: 20px; height: 20px; flex: none; }
+.acct-btn.discord { background: #5865f2; color: #fff; box-shadow: 0 1px 0 rgba(255, 255, 255, .12) inset, 0 4px 14px rgba(88, 101, 242, .35); }
+.acct-btn.discord .brand-logo { width: 22px; height: 17px; }
+.acct-btn.discord:hover { background: #4752c4; box-shadow: 0 1px 0 rgba(255, 255, 255, .12) inset, 0 6px 18px rgba(88, 101, 242, .45); }
+.acct-btn.google { background: #131314; border-color: #8e918f; color: #e3e3e3; font-family: Roboto, "Segoe UI", system-ui, sans-serif; font-weight: 500; }
+.acct-btn.google:hover { background: #1f1f20; border-color: #b5b8b6; }
+:root[data-theme="light"] .acct-btn.google { background: #fff; border-color: #747775; color: #1f1f1f; }
+:root[data-theme="light"] .acct-btn.google:hover { background: #f8f9fa; box-shadow: 0 1px 3px rgba(60, 64, 67, .3); }
 .acct-wait { display: flex; align-items: center; gap: 10px; font-size: 13px; }
 .acct-in { display: flex; align-items: center; gap: 14px; }
-.acct-in .avatar { width: 44px; height: 44px; overflow: hidden; }
+.acct-in .avatar { position: relative; width: 46px; height: 46px; overflow: visible; background: none; }
+.acct-in .avatar .pic, .ask-who-pic .pic { width: 100%; height: 100%; border-radius: 50%; overflow: hidden; display: grid; place-items: center; font-weight: 700; color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
 .acct-in .avatar img, .ask-who-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.via-badge { position: absolute; right: -3px; bottom: -3px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; border: 2px solid var(--surface-2); }
+.via-badge .brand-logo { width: 11px; height: 11px; }
+.via-badge.discord { background: #5865f2; color: #fff; }
+.via-badge.discord .brand-logo { width: 12px; height: 9px; }
+.via-badge.google { background: #fff; }
 .acct-who { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 .acct-who b { font-size: 15px; }
-.ask-who { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; font-size: 13px; line-height: 1.35; }
+.ask-who { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; font-size: 13px; line-height: 1.35; }
 .ask-who > span:not(.ask-who-pic) { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .ask-who b { font-size: 14px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ask-who > i { width: 18px; height: 18px; flex: none; }
 .ask-who b em { font-style: normal; font-weight: 500; color: var(--muted); }
+.ask-who > i { width: 18px; height: 18px; flex: none; }
 .ask-who.ok { background: rgba(61, 214, 140, .1); border: 1px solid rgba(61, 214, 140, .35); color: var(--muted); }
 .ask-who.ok > i { color: var(--ok, #3dd68c); }
+.ask-who.ok .via-badge { border-color: #1a2a24; }
 .ask-who.none { background: var(--surface-3); border: 1px solid var(--line); color: var(--muted); }
 .ask-who.none > span { display: block; }
-.ask-who-pic { width: 32px; height: 32px; border-radius: 50%; overflow: hidden; flex: none; display: grid; place-items: center; font-size: 12px; font-weight: 700; color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
+.ask-who-pic { position: relative; width: 36px; height: 36px; flex: none; font-size: 12px; }
+.ask-who-pic .via-badge { width: 18px; height: 18px; right: -4px; bottom: -4px; }
+:root[data-theme="light"] .ask-who.ok .via-badge { border-color: #e6f6ee; }
