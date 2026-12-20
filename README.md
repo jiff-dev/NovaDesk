@@ -46,6 +46,8 @@ Optional environment variables: `GITHUB_REPO` and `GITHUB_TOKEN` (to serve updat
 
 Optional sign-in for technicians (Discord, Google): set `AUTH_SECRET` (a long random string), `PUBLIC_URL` (the server's public address, for example `https://novadesk.download`) and, for each provider you want, `DISCORD_CLIENT_ID` + `DISCORD_CLIENT_SECRET` and/or `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET`. The return addresses to register with the providers are `<PUBLIC_URL>/auth/callback/discord` and `<PUBLIC_URL>/auth/callback/google`. Buttons for providers that aren't set up stay hidden. Changing `AUTH_SECRET` signs everyone out.
 
+Badges (Owner, Staff, Partner, Supporter, Beta tester) next to a signed-in name: set `BADGES` to a comma-separated list of `<account id>=<badges>`, for example `BADGES=discord:123456789012345678=owner,google:1098765=staff+beta`. The account ID is shown in the app under **Settings → Account** with a Copy button. Only the server gives out badges, and changes show the next time the app connects.
+
 ## Run or build the app
 
 Needs Node.js LTS. On Windows:

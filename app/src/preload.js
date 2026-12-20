@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('nova', {
     cancel: () => ipcRenderer.send('auth:cancel'),
     signOut: () => ipcRenderer.invoke('auth:signout'),
     avatar: (url) => ipcRenderer.invoke('auth:avatar', url),
+    who: (w) => ipcRenderer.send('auth:who', w),
     onChanged: (cb) => ipcRenderer.on('auth:changed', () => cb()),
   },
   sendInput: (ev) => ipcRenderer.send('input:event', ev),

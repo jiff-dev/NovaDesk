@@ -599,7 +599,7 @@ wss.on('connection', (ws, req) => {
         saveMeta();
       }
       // The checked sign-in rides along with the connection request, set here by the server (never by the app)
-      send(target, msg.data?.kind === 'hello' && ws.who ? { type: 'relay', from: ws.id, data: msg.data, who: ws.who } : { type: 'relay', from: ws.id, data: msg.data });
+      send(target, msg.data?.kind === 'hello' && ws.who ? { type: 'relay', from: ws.id, data: msg.data, who: { ...ws.who, uid: undefined } } : { type: 'relay', from: ws.id, data: msg.data });
     }
   });
 

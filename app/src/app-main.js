@@ -374,6 +374,8 @@ app.whenReady().then(() => {
     avatars.set(url, out);
     return out;
   }
+  const cleanBadges = (b) => (Array.isArray(b) ? b.filter((x) => ['owner', 'staff', 'partner', 'supporter', 'beta'].includes(x)).slice(0, 5) : []);
+  const cleanUid = (u) => (typeof u === 'string' && /^\w+:[\w.-]{1,64}$/.test(u) ? u : '');
   const accountChanged = () => { refreshSpare(); tellPages('auth:changed'); };
   ipcMain.handle('auth:providers', async () => {
     for (const base of httpBases()) {
@@ -402,7 +404,7 @@ app.whenReady().then(() => {
       if (r.status === 404 && opened) return { ok: false, error: 'failed' }; // cancelled or failed in the browser
       if (r.status !== 200 || !r.body?.token) continue;
       const b = r.body;
-      cfg.account = { token: String(b.token), name: String(b.name || '').slice(0, 40), handle: /^@[\w.]{2,32}$/.test(b.handle || '') ? b.handle : '', via: provider, avatar: await avatarData(b.avatar) };
+      cfg.account = { token: String(b.token), name: String(b.name || '').slice(0, 40), handle: /^@[\w.]{2,32}$/.test(b.handle || '') ? b.handle : '', via: provider, avatar: await avatarData(b.avatar), uid: cleanUid(b.uid), badges: cleanBadges(b.badges) };
       saveConfig(cfg);
       accountChanged();
       return { ok: true, name: cfg.account.name };
@@ -411,6 +413,15 @@ app.whenReady().then(() => {
   });
   ipcMain.on('auth:cancel', () => { if (signingIn) signingIn.cancelled = true; });
   ipcMain.handle('auth:signout', () => { if (cfg.account) { delete cfg.account; saveConfig(cfg); accountChanged(); } return true; });
+  // The ID server sends the current badges each time the app connects (the list can change on the server)
+  ipcMain.on('auth:who', (_e, w) => {
+    if (!cfg.account || !w) return;
+    const badges = cleanBadges(w.badges), uid = cleanUid(w.uid) || cfg.account.uid || '';
+    if (JSON.stringify(badges) === JSON.stringify(cfg.account.badges || []) && uid === (cfg.account.uid || '')) return;
+    cfg.account.badges = badges; cfg.account.uid = uid;
+    saveConfig(cfg);
+    accountChanged();
+  });
   ipcMain.handle('auth:avatar', (_e, url) => avatarData(url));
   ipcMain.handle('displays:list', () => displayList());
   // ---- PC health + one-click fixes (this PC, for the technician connected to it)

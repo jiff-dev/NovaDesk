@@ -7,6 +7,15 @@
 (function (root) {
   const CHANGELOG = [
     {
+      version: '1.0.38',
+      date: '2026-12-21',
+      title: 'Badges',
+      items: [
+        { icon: 'star', title: 'Badges on your name', text: 'Signed-in names can now carry badges like Owner, Staff, Partner, Supporter or Beta tester. They show next to the name in Settings and on the Accept window. Only the NovaDesk server gives them out, so nobody can fake one.' },
+        { icon: 'user', title: 'Your account ID', text: 'Settings now shows the ID of the account you signed in with, with a Copy button.' },
+      ],
+    },
+    {
       version: '1.0.36',
       date: '2026-12-21',
       title: 'Nicer sign-in',

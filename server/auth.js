@@ -14,6 +14,11 @@
 // Environment: AUTH_SECRET, PUBLIC_URL (e.g. https://novadesk.download), DISCORD_CLIENT_ID,
 // DISCORD_CLIENT_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET. AUTH_DEV=1 adds a fake "dev"
 // provider for local tests (never set it on the real server).
+//
+// Badges: BADGES="discord:123456=owner,google:987=staff+partner" gives those accounts badges. Only
+// the server can hand them out (they come from this list, never from the token or the app), so
+// changing the list takes effect the next time the app connects. AUTH_DEV=1 also reads
+// "dev:<code>" entries for tests.
 
 const crypto = require('crypto');
 
@@ -52,6 +57,16 @@ const PROVIDERS = {
 };
 if (process.env.AUTH_DEV === '1') PROVIDERS.dev = { id: 'dev', secret: 'dev', dev: true };
 
+const BADGE_KINDS = ['owner', 'staff', 'partner', 'supporter', 'beta'];
+const BADGES = new Map();
+for (const part of String(process.env.BADGES || '').split(/[,;\s]+/)) {
+  const m = /^(\w+:[\w.-]{1,64})=([\w+|]+)$/.exec(part.trim());
+  if (!m) continue;
+  const list = m[2].toLowerCase().split(/[+|]/).filter((b) => BADGE_KINDS.includes(b));
+  if (list.length) BADGES.set(m[1], [...new Set(list)].sort((a, b) => BADGE_KINDS.indexOf(a) - BADGE_KINDS.indexOf(b)));
+}
+const badgesFor = (uid) => BADGES.get(uid) || [];
+
 const enabled = (p) => !!(SECRET && PUBLIC_URL && PROVIDERS[p]?.id && PROVIDERS[p]?.secret);
 const providers = () => Object.keys(PROVIDERS).filter(enabled);
 
@@ -72,7 +87,7 @@ function readToken(token) {
   if (want.length !== got.length || !crypto.timingSafeEqual(want, got)) return null;
   let d; try { d = JSON.parse(Buffer.from(m[1], 'base64url').toString('utf8')); } catch { return null; }
   if (!d || typeof d.u !== 'string' || !PROVIDERS[d.v] || Date.now() - d.t > TOKEN_DAYS * 86400000) return null;
-  return { name: cleanName(d.n), handle: typeof d.h === 'string' && /^@[\w.]{2,32}$/.test(d.h) ? d.h : '', avatar: typeof d.a === 'string' ? d.a : '', via: d.v };
+  return { name: cleanName(d.n), handle: typeof d.h === 'string' && /^@[\w.]{2,32}$/.test(d.h) ? d.h : '', avatar: typeof d.a === 'string' ? d.a : '', via: d.v, uid: d.u, badges: badgesFor(d.u) };
 }
 
 // state -> { p, t, result }: sign-ins in progress (10 minutes to finish)
@@ -88,7 +103,7 @@ const json = (res, code, obj) => { res.writeHead(code, { 'content-type': 'applic
 
 async function exchange(p, code) {
   const prov = PROVIDERS[p];
-  if (prov.dev) return { uid: 'dev:' + code, name: 'Dev Tester', handle: '@devtester', avatar: '' };
+  if (prov.dev) return { uid: 'dev:tester', name: 'Dev Tester', handle: '@devtester', avatar: '' };
   const r = await fetch(prov.token, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
@@ -125,7 +140,7 @@ function handle(url, req, res) {
     if (!entry || entry.p !== prov || entry.result) { html(res, 400, 'Sign-in expired', 'Go back to NovaDesk and click Sign in again.', false); return true; }
     if (!code || code.length > 2000) { pending.delete(state); html(res, 400, 'Sign-in cancelled', 'Nothing was changed. You can close this tab.', false); return true; }
     exchange(prov, code).then((user) => {
-      entry.result = { token: makeToken(user, prov), name: cleanName(user.name), handle: user.handle || '', avatar: user.avatar || '', via: prov };
+      entry.result = { token: makeToken(user, prov), name: cleanName(user.name), handle: user.handle || '', avatar: user.avatar || '', via: prov, uid: user.uid, badges: badgesFor(user.uid) };
       html(res, 200, 'Signed in', 'Go back to NovaDesk. You can close this tab.', true);
     }).catch((e) => {
       console.warn('sign-in failed:', e.message);

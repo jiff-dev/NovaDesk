@@ -420,6 +420,7 @@ function connectServer() {
       myId = m.id;
       $('myId').textContent = fmtId(myId);
       // The server no longer accepts the sign-in (too old, or sign-in was reset on the server)
+      if (m.who && cfg.account) window.nova.auth.who(m.who);
       if (m.authBad && cfg.account) window.nova.auth.signOut().then(() => toast('You were signed out. Sign in again in Settings.', 'bad'));
       setConn('on', 'Online');
       if (cfg.id !== myId) window.nova.setConfig({ id: myId }).then((c) => (cfg = c));
@@ -581,10 +582,27 @@ function askUser() {
 const VIA_NAMES = { discord: 'Discord', google: 'Google', dev: 'Test' };
 // The same logos as on the sign-in buttons in index.html, for the little badge on a picture
 const VIA_LOGOS = { discord: "<svg class=\"brand-logo\" viewBox=\"0 0 127.14 96.36\" aria-hidden=\"true\"><path fill=\"currentColor\" d=\"M107.7 8.07A105.15 105.15 0 0 0 81.47 0a72.06 72.06 0 0 0-3.36 6.83 97.68 97.68 0 0 0-29.11 0A72.37 72.37 0 0 0 45.64 0a105.89 105.89 0 0 0-26.25 8.09C2.79 32.65-1.71 56.6.54 80.21a105.73 105.73 0 0 0 32.17 16.15 77.7 77.7 0 0 0 6.89-11.11 68.42 68.42 0 0 1-10.85-5.18c.91-.66 1.8-1.34 2.66-2a75.57 75.57 0 0 0 64.32 0c.87.71 1.76 1.39 2.66 2a68.68 68.68 0 0 1-10.87 5.19 77 77 0 0 0 6.89 11.1 105.25 105.25 0 0 0 32.19-16.14c2.64-27.38-4.51-51.11-18.9-72.15ZM42.45 65.69C36.18 65.69 31 60 31 53s5-12.74 11.43-12.74S54 46 53.89 53s-5.05 12.69-11.44 12.69Zm42.24 0C78.41 65.69 73.25 60 73.25 53s5-12.74 11.44-12.74S96.23 46 96.12 53s-5.04 12.69-11.43 12.69Z\"/></svg>", google: "<svg class=\"brand-logo\" viewBox=\"0 0 48 48\" aria-hidden=\"true\"><path fill=\"#EA4335\" d=\"M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z\"/><path fill=\"#4285F4\" d=\"M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z\"/><path fill=\"#FBBC05\" d=\"M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z\"/><path fill=\"#34A853\" d=\"M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z\"/></svg>" };
+// Badges come only from the ID server (server/auth.js, BADGES), never from the other app
+const BADGES = {
+  owner: { label: 'Owner', ic: 'crown' },
+  staff: { label: 'Staff', ic: 'shield' },
+  partner: { label: 'Partner', ic: 'handshake' },
+  supporter: { label: 'Supporter', ic: 'heart' },
+  beta: { label: 'Beta tester', ic: 'flask' },
+};
+const BADGE_SVG = {
+  crown: '<path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5L3 8z"/>',
+  shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
+  handshake: '<path d="M2 12l4-4 4 2 3-2 3 1 6 3"/><path d="M6 8v7l4 4 2-1 2 1 3-3 5-4"/><path d="M10 13l3 3"/>',
+  heart: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
+  flask: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 18l-5-9V3"/><path d="M7.5 15h9"/>',
+};
+const cleanBadgeList = (b) => (Array.isArray(b) ? b.filter((x) => BADGES[x]).slice(0, 5) : []);
+const badgePills = (list) => cleanBadgeList(list).map((b) => `<span class="badge-pill b-${b}" title="${esc(T(BADGES[b].label))}"><svg viewBox="0 0 24 24" aria-hidden="true">${BADGE_SVG[BADGES[b].ic]}</svg>${esc(T(BADGES[b].label))}</span>`).join('');
 const viaBadge = (via) => (VIA_LOGOS[via] ? `<span class="via-badge ${via}">${VIA_LOGOS[via]}</span>` : '');
 function checkedWho(w) {
   if (!w || typeof w.name !== 'string' || !VIA_NAMES[w.via]) return null;
-  return { name: w.name.slice(0, 40), handle: typeof w.handle === 'string' && /^@[\w.]{2,32}$/.test(w.handle) ? w.handle : '', via: w.via, avatar: typeof w.avatar === 'string' ? w.avatar : '' };
+  return { name: w.name.slice(0, 40), handle: typeof w.handle === 'string' && /^@[\w.]{2,32}$/.test(w.handle) ? w.handle : '', via: w.via, avatar: typeof w.avatar === 'string' ? w.avatar : '', badges: cleanBadgeList(w.badges) };
 }
 function renderAskWho(sess) {
   const box = $('askWho');
@@ -595,7 +613,7 @@ function renderAskWho(sess) {
     box.innerHTML = `${icon('info')}<span>${esc(T('Name not checked: they are not signed in. Only accept people you know.'))}</span>`;
     return;
   }
-  box.innerHTML = `<span class="ask-who-pic"><span class="pic"></span>${viaBadge(w.via)}</span><span>${esc(T(`Signed in with ${VIA_NAMES[w.via]}`))}<b>${esc(w.name)}${w.handle ? ` <em>${esc(w.handle)}</em>` : ''}</b></span>${icon('check')}`;
+  box.innerHTML = `<span class="ask-who-pic"><span class="pic"></span>${viaBadge(w.via)}</span><span>${esc(T(`Signed in with ${VIA_NAMES[w.via]}`))}<b>${esc(w.name)}${w.handle ? ` <em>${esc(w.handle)}</em>` : ''}</b>${w.badges.length ? `<span class="badge-row">${badgePills(w.badges)}</span>` : ''}</span>${icon('check')}`;
   const pic = box.querySelector('.ask-who-pic .pic');
   pic.textContent = initials(w.name, '');
   if (w.avatar) window.nova.auth.avatar(w.avatar).then((src) => {
@@ -611,6 +629,10 @@ async function renderAccount() {
   if (a) {
     $('acctName').textContent = a.name + (a.handle ? ' · ' + a.handle : '');
     $('acctVia').textContent = T(`Signed in with ${VIA_NAMES[a.via] || a.via}`);
+    $('acctBadges').innerHTML = badgePills(a.badges);
+    $('acctBadges').classList.toggle('hidden', !cleanBadgeList(a.badges).length);
+    $('acctIdRow').classList.toggle('hidden', !a.uid);
+    $('acctUid').textContent = a.uid || '';
     const pic = document.createElement('span'); pic.className = 'pic';
     if (a.avatar && /^data:image\//.test(a.avatar)) { const img = new Image(); img.alt = ''; img.src = a.avatar; pic.append(img); }
     else pic.textContent = initials(a.name, '');
@@ -635,6 +657,7 @@ function initAccount() {
     $('acctMsg').textContent = T(why ?? 'Sign-in didn\'t work. Try again.');
   };
   $('acctCancel').onclick = () => window.nova.auth.cancel();
+  $('acctCopyId').onclick = () => { if (!cfg.account?.uid) return; window.nova.writeClipboard(cfg.account.uid); toast('Account ID copied', 'ok'); };
   $('acctSignOut').onclick = async () => { await window.nova.auth.signOut(); toast('Signed out', 'ok'); };
   window.nova.auth.onChanged(async () => { cfg = await window.nova.getConfig(); renderAccount(); });
 }
