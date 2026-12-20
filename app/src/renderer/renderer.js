@@ -462,6 +462,13 @@ async function onSignal(from, d) {
   if (!d || typeof d !== 'object') return;
 
   if (d.kind === 'hello') {
+    // The same technician back with a new connection (their app crashed or restarted, or their
+    // internet dropped) while this PC still holds the old one: drop the dead session and ask again.
+    // Accept is still needed. A second tab while the first one still works stays "busy".
+    const sameDesk = S?.role === 'host' && String(S.peer).split('#')[0] === String(from).split('#')[0] && S.peer !== from;
+    if (sameDesk && !TAB && (S.reconnecting || S.stage !== 'live' || !S.pc || S.pc.connectionState !== 'connected' || await peerSilent(S))) {
+      if (S) endSession(null, false);
+    }
     if (S || TAB) return signal(from, { kind: 'busy' });
     window.nova.prepareInput();
     S = { role: 'host', peer: from, peerName: String(d.name || '').slice(0, 40), nonce: randHex(16), stage: 'auth', iceQueue: [],
@@ -596,6 +603,27 @@ function newPeer() {
     S.dropTimer = setTimeout(() => { if (S?.pc === pc && pc.connectionState !== 'connected') endSession('Connection lost.'); }, 8000);
   };
   return pc;
+}
+// Nothing at all from the other side for a few seconds (WebRTC checks the link every second or so,
+// even when nobody moves the mouse): it's gone, even if the connection doesn't say so yet.
+async function peerSilent(sess, waitMs = 3000) {
+  const lastIn = async () => {
+    try {
+      const st = await sess.pc.getStats();
+      let t = 0;
+      st.forEach((r) => { if (r.type === 'candidate-pair' && r.nominated && r.lastPacketReceivedTimestamp) t = Math.max(t, r.lastPacketReceivedTimestamp); });
+      return t;
+    } catch { return 0; }
+  };
+  const end = performance.now() + waitMs;
+  while (performance.now() < end) {
+    const t = await lastIn();
+    if (!t) return false; // can't tell: assume it's alive
+    if (Date.now() - t > 2500) return true; // stats times are wall-clock ms
+    if (S !== sess) return false;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return false;
 }
 function recoverConnection(pc) {
   const sess = S;

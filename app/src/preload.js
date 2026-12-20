@@ -1,5 +1,10 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
+// The pre-loaded spare tab can be handed a desk ("connect to this one") before its page has finished
+// starting up. Keep it until the page listens, or the tab would sit on "Connecting…" forever.
+let assignCb = null, assignedPeer = null;
+ipcRenderer.on('tabs:assign', (_e, peer) => { assignedPeer = peer; assignCb?.(peer); });
+
 contextBridge.exposeInMainWorld('nova', {
   getConfig: () => ipcRenderer.invoke('config:get'),
   setConfig: (patch) => ipcRenderer.invoke('config:set', patch),
@@ -32,7 +37,7 @@ contextBridge.exposeInMainWorld('nova', {
   onTabs: (cb) => ipcRenderer.on('tabs:list', (_e, v) => cb(v)),
   onTabFullscreen: (cb) => ipcRenderer.on('tabs:fullscreen', (_e, v) => cb(v)),
   onTabEnd: (cb) => ipcRenderer.on('tabs:end', () => cb()),
-  onTabAssign: (cb) => ipcRenderer.on('tabs:assign', (_e, peer) => cb(peer)),
+  onTabAssign: (cb) => { assignCb = cb; if (assignedPeer) cb(assignedPeer); },
   keyboardCapture: (on) => ipcRenderer.send('kbd:capture', on),
   sessionActive: (on) => ipcRenderer.send('session:active', on),
   runTool: (what) => ipcRenderer.invoke('tools:run', what),

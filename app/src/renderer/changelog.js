@@ -7,6 +7,15 @@
 (function (root) {
   const CHANGELOG = [
     {
+      version: '1.0.32',
+      date: '2026-12-20',
+      title: 'Back in faster after a crash',
+      items: [
+        { icon: 'restart', title: 'Reconnect right after a crash', text: "If NovaDesk on your PC crashed or lost the internet, connecting again was refused for a minute (\"already in a session\"). Now the Accept window shows on their PC within a few seconds. They still have to click Accept." },
+        { icon: 'bolt', title: 'Sessions open reliably', text: 'A session tab opened right after another one could get stuck on "Connecting…". It now always starts.' },
+      ],
+    },
+    {
       version: '1.0.30',
       date: '2026-12-18',
       title: 'Admin control without Run as admin',
