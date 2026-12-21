@@ -7,6 +7,14 @@
 (function (root) {
   const CHANGELOG = [
     {
+      version: '1.0.42',
+      date: '2026-12-21',
+      title: 'Honest fps',
+      items: [
+        { icon: 'gauge', title: 'Ultra is about picture quality', text: 'The Ultra setting said 120 fps, but sessions run at up to 60 fps. It is now called "Ultra · best picture": it uses more data for a sharper picture.' },
+      ],
+    },
+    {
       version: '1.0.40',
       date: '2026-12-21',
       title: 'Your name on the home screen',

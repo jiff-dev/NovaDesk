@@ -23,7 +23,7 @@ By verifying you agree to the rules in #rules.
 # 👋 Welcome to NovaDesk
 **NovaDesk** is a free, fast remote support app for Windows, built for PC techs, tweakers and IT support.
 
-🖥️ Control any Windows PC at **60–120 fps**
+🖥️ Control any Windows PC at up to **60 fps**
 🛠️ Open Task Manager, regedit, Services, PowerShell **as admin** on their PC in one click
 📁 **Copy & paste** and **drag & drop** files between PCs
 🔁 **Restart** the other PC and get **reconnected automatically**
@@ -61,7 +61,7 @@ First post (use this to launch):
 @everyone NovaDesk, a free remote support app made for PC techs and tweakers, is out now.
 
 ✨ **What you get**
-• Smooth **60–120 fps** with GPU video encoding
+• Smooth, up to **60 fps**, with GPU video encoding
 • **Admin tools** menu: Task Manager, Services, Device Manager, regedit, PowerShell (as admin)
 • **Restart** the remote PC and NovaDesk **reconnects by itself**
 • **Copy & paste** and **drag & drop** files both ways
@@ -79,7 +79,7 @@ First post (use this to launch):
 # 📝 Changelog: latest updates
 
 **⚡ Performance**
-• New **Fast mode** video engine: lower delay, no buffering, up to 120 fps
+• New **Fast mode** video engine: lower delay, no buffering, up to 60 fps
 • GPU encoding (H.264), automatic quality on weaker PCs
 • NovaDesk gets higher priority during a session so it stays smooth when the other PC is busy
 

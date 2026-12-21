@@ -753,7 +753,8 @@ async function restartIce(sess, pc) {
     signal(sess.peer, { kind: 'reoffer', sdp: pc.localDescription.toJSON() });
   } catch (e) { console.warn('ice restart', e); }
 }
-// fps = capture + encode rate per preset.
+// fps = capture + encode rate asked for per preset. Ultra asks for 120, but sessions top out around 60
+// in practice, so the app and website never promise more than 60.
 const QUALITY = {
   // Every preset keeps full resolution (sharp text). When the PC or network can't keep up,
   // the frame rate dips a little instead of the picture getting blurry.
@@ -846,13 +847,13 @@ async function pickCodecs(width, height) {
 }
 
 // Viewer: say once per session when the other PC has no GPU video encoder.
-function warnCpuEncode(gpu, capped) {
+function warnCpuEncode(gpu) {
   if (gpu || !S || S.cpuWarned) return;
   S.cpuWarned = true;
-  toast(`${S.peerName || 'The other PC'} is encoding on its CPU: no GPU video encoder found (graphics driver missing or being installed?). Expect lower fps${capped ? '; Ultra is limited to 60 fps' : ''}.`, 'bad');
+  toast(`${S.peerName || 'The other PC'} is encoding on its CPU: no GPU video encoder found (graphics driver missing or being installed?). Expect lower fps.`, 'bad');
 }
 // Fast mode: the encoder was (re)configured. Without a GPU encoder, Ultra is capped at 60 fps:
-// capture at 60 too, and tell the viewer once why it isn't 120.
+// capture at 60 too.
 function onEncoderConfig(sess, st) {
   if (S !== sess) return;
   if (st.cpuCapped) sess.videoTrack?.applyConstraints({ frameRate: { ideal: 60, max: 60 } }).catch(() => {});
@@ -2218,12 +2219,12 @@ function onCtl(raw) {
   else if (m.t === 'monitors' && S?.role === 'viewer') renderMonitors(m.list, m.current);
   else if (m.t === 'enc' && S?.role === 'viewer') {
     S.remoteEnc = { gpu: !!m.gpu, impl: String(m.impl || '').slice(0, 60), limit: String(m.limit || 'none').slice(0, 20), encMs: Number.isFinite(m.encMs) ? m.encMs : null };
-    warnCpuEncode(!!m.gpu, !!m.capped);
+    warnCpuEncode(!!m.gpu);
   }
   else if (m.t === 'chat' && S && typeof m.text === 'string') addChat(m.text.slice(0, 2000), false);
   else if (m.t === 'typing' && S) showTyping();
   else if (m.t === 'cursor' && S?.role === 'viewer' && CURSORS.has(m.v)) $('stage').style.cursor = m.v;
-  else if (m.t === 'encinfo' && S?.role === 'viewer') warnCpuEncode(!!m.gpu, !!m.capped);
+  else if (m.t === 'encinfo' && S?.role === 'viewer') warnCpuEncode(!!m.gpu);
   // Remote-support tools and restart (host runs them; viewer gets the result)
   else if (m.t === 'tool' && S?.role === 'host') {
     if (TOOL_NAMES[m.what]) hostActivity(TOOL_ICONS[m.what] || 'wrench', m.what === 'lock' ? 'Locked this PC' : `Opened ${TOOL_NAMES[m.what]}`);
