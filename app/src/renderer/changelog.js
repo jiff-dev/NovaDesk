@@ -7,6 +7,14 @@
 (function (root) {
   const CHANGELOG = [
     {
+      version: '1.0.40',
+      date: '2026-12-21',
+      title: 'Your name on the home screen',
+      items: [
+        { icon: 'user', title: 'Your name and badges, always in view', text: 'When you are signed in, the "This desk" card shows your picture, name and badges. Click it to open your account in Settings.' },
+      ],
+    },
+    {
       version: '1.0.38',
       date: '2026-12-21',
       title: 'Badges',

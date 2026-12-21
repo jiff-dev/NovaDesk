@@ -1430,3 +1430,10 @@ input.switch:indeterminate::after { transform: translateX(8px); opacity: .55; }
 :root[data-theme="light"] .badge-pill.b-beta { color: #6a3fc9; background: #efe8ff; border-color: #c7b3f3; }
 .acct-id { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; }
 .acct-id code { font-size: 11.5px; padding: 2px 6px; border-radius: 6px; background: var(--surface-3, rgba(127,127,127,.12)); user-select: text; overflow: hidden; text-overflow: ellipsis; }
+
+/* Signed-in name on top of the "This desk" card */
+.desk-me { display: flex; align-items: center; gap: 10px; width: 100%; margin: 0 0 12px; padding: 0 0 12px; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.desk-me-txt { min-width: 0; flex: 1; }
+.desk-me-txt b { display: block; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.desk-me:hover b { color: var(--accent); }
+.desk-me .badge-row:empty { display: none; }

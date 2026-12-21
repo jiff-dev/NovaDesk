@@ -621,8 +621,19 @@ function renderAskWho(sess) {
     const img = new Image(); img.alt = ''; img.src = src; pic.replaceChildren(img);
   });
 }
+// Who's signed in, with badges, on top of the "This desk" card. A click opens the account in Settings.
+function renderDeskMe() {
+  const a = cfg.account, el = $('deskMe');
+  el.classList.toggle('hidden', !a);
+  if (!a) { el.replaceChildren(); return; }
+  el.innerHTML = `<span class="ask-who-pic"><span class="pic no-tr"></span>${viaBadge(a.via)}</span><span class="desk-me-txt"><b class="no-tr">${esc(a.name)}</b><span class="badge-row">${badgePills(a.badges)}</span></span>`;
+  const pic = el.querySelector('.pic');
+  if (a.avatar && /^data:image\//.test(a.avatar)) { const img = new Image(); img.alt = ''; img.src = a.avatar; pic.append(img); }
+  else pic.textContent = initials(a.name, '');
+}
 async function renderAccount() {
   if (TAB) return;
+  renderDeskMe();
   const a = cfg.account;
   $('acctIn').classList.toggle('hidden', !a);
   $('acctOut').classList.toggle('hidden', !!a);
@@ -657,6 +668,8 @@ function initAccount() {
     $('acctMsg').textContent = T(why ?? 'Sign-in didn\'t work. Try again.');
   };
   $('acctCancel').onclick = () => window.nova.auth.cancel();
+  renderDeskMe();
+  $('deskMe').onclick = () => { document.querySelector('.nav-item[data-page="settings"]').click(); document.querySelector('.acct-panel').scrollIntoView({ block: 'nearest' }); };
   $('acctCopyId').onclick = () => { if (!cfg.account?.uid) return; window.nova.writeClipboard(cfg.account.uid); toast('Account ID copied', 'ok'); };
   $('acctSignOut').onclick = async () => { await window.nova.auth.signOut(); toast('Signed out', 'ok'); };
   window.nova.auth.onChanged(async () => { cfg = await window.nova.getConfig(); renderAccount(); });
