@@ -10,6 +10,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const auth = require('./auth'); // optional Discord / Google sign-in for technicians
+const turn = require('./turn'); // optional relay for PCs that can't connect directly
 
 const PORT = Number(process.env.PORT || 8080);
 const DB_FILE = process.env.DB_FILE || path.join(__dirname, 'ids.json');
@@ -108,6 +109,9 @@ function clientIp(req) {
 }
 
 const send = (ws, obj) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); };
+// Relay logins go out with every 'registered', and to everyone online whenever a fresh one is made
+const iceInfo = () => { const ice = turn.servers(); return ice.length ? { ice } : {}; };
+turn.start((ice) => { const msg = JSON.stringify({ type: 'ice', ice }); for (const ws of online.values()) if (ws.readyState === 1) ws.send(msg); });
 
 // ---- auto-update feed
 // The app checks <server>/update/latest.yml. We answer from the newest GitHub Release.
@@ -552,7 +556,7 @@ wss.on('connection', (ws, req) => {
         if (prev && prev !== ws) prev.close();
         ws.id = addr;
         online.set(addr, ws);
-        return send(ws, { type: 'registered', id: addr, ...authInfo });
+        return send(ws, { type: 'registered', id: addr, ...authInfo, ...iceInfo() });
       }
       let id = typeof msg.id === 'string' && /^\d{9}$/.test(msg.id) ? msg.id : null;
       // Keep the requested ID only if this device owns it (or nobody does yet).
@@ -568,7 +572,7 @@ wss.on('connection', (ws, req) => {
       saveOwners();
       ws.id = id;
       online.set(id, ws);
-      send(ws, { type: 'registered', id, ...authInfo });
+      send(ws, { type: 'registered', id, ...authInfo, ...iceInfo() });
       console.log(`[+] ${id} online (${online.size} total)`);
       return;
     }

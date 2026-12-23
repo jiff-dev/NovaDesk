@@ -351,7 +351,7 @@
         <div>
           <div class="label">Peer to peer</div>
           <h2>Straight from PC to PC.</h2>
-          <p>Our server only introduces the two PCs. Your screen, sound, keystrokes and files never pass through it.</p>
+          <p>Our server only introduces the two PCs. Your screen, sound, keystrokes and files go straight between them. Only when two networks can't reach each other directly does the stream go through a relay, still encrypted, so the relay can't see it.</p>
           <ul>
             <li><i data-ic="check" data-mono></i>Encrypted end to end</li>
             <li><i data-ic="check" data-mono></i>No account needed, nothing stored about you</li>
@@ -456,6 +456,10 @@
         <details>
           <summary>I can't click in Task Manager or another admin window. What do I do?</summary>
           <p>Open <b>Tools</b> in the session and click <b>Get admin control</b>. The person at the PC sees the normal Windows "Do you want to allow…" prompt and clicks <b>Yes</b>. After that your mouse and keyboard work in admin windows too.</p>
+        </details>
+        <details>
+          <summary>It says "Couldn't connect" or "Connection lost". What do I do?</summary>
+          <p>Some networks, like phone hotspots or strict office routers, don't let two PCs connect directly. NovaDesk then goes through an encrypted relay on its own, and the toolbar says <b>relayed</b>. If it still can't connect, make sure both PCs have the latest NovaDesk, allow NovaDesk in any third-party firewall, or try another network (Wi-Fi instead of a phone hotspot).</p>
         </details>
         <details>
           <summary>Can someone get into my PC without me knowing?</summary>

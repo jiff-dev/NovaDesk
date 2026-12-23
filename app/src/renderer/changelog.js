@@ -7,6 +7,15 @@
 (function (root) {
   const CHANGELOG = [
     {
+      version: '1.0.44',
+      date: '2026-12-23',
+      title: 'Connects on any network',
+      items: [
+        { icon: 'network', title: 'Connects on any network', text: 'Some PCs couldn\'t connect and got "Connection lost", for example on a phone hotspot or behind a strict router. Now, when two PCs can\'t reach each other directly, NovaDesk goes through an encrypted relay instead. The toolbar then says "relayed".' },
+        { icon: 'info', title: 'A clear message instead of waiting', text: 'If two PCs really can\'t connect, NovaDesk now says why after about 35 seconds, instead of showing "Connecting…" forever.' },
+      ],
+    },
+    {
       version: '1.0.42',
       date: '2026-12-21',
       title: 'Honest fps',

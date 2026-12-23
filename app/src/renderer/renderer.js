@@ -170,6 +170,7 @@ let myId = null;
 let ws = null;
 let wsRetry = 0;
 let S = null; // current session
+let serverIce = []; // relay (TURN) servers from the NovaDesk server, for PCs that can't connect directly
 let tabStarted = false;
 let presence = {}; // desk id -> online?
 const failed = { count: 0, until: 0 };
@@ -411,6 +412,7 @@ function connectServer() {
   };
   sock.onmessage = (e) => {
     let m; try { m = JSON.parse(e.data); } catch { return; }
+    if (m.type === 'registered' || m.type === 'ice') setServerIce(m.ice);
     if (m.type === 'registered') {
       if (TAB) {
         myId = m.id.split('#')[0];
@@ -454,6 +456,17 @@ function connectServer() {
     setTimeout(() => { if (ws === sock) connectServer(); }, delay);
   };
 }
+const connectFailMsg = () => (hasRelay()
+  ? "Couldn't connect: a firewall on one of the PCs blocks NovaDesk."
+  : "Couldn't connect: the two networks can't reach each other directly. Try again, or put one PC on another network (Wi-Fi instead of a phone hotspot).");
+function setServerIce(list) {
+  if (!Array.isArray(list)) return;
+  serverIce = list.filter((s) => s && (typeof s.urls === 'string' || Array.isArray(s.urls))).slice(0, 4).map((s) => {
+    const urls = [].concat(s.urls).filter((u) => typeof u === 'string' && /^(stun|turns?):\S{3,200}$/.test(u));
+    return s.username ? { urls, username: String(s.username), credential: String(s.credential || '') } : { urls };
+  }).filter((s) => s.urls.length);
+}
+const hasRelay = () => serverIce.some((s) => s.urls.some((u) => u.startsWith('turn'))) || (cfg?.iceServers || []).some((s) => [].concat(s?.urls).some((u) => String(u).startsWith('turn')));
 function signal(to, data) { if (ws?.readyState === 1) ws.send(JSON.stringify({ type: 'relay', to, data })); }
 
 // ---------------------------------------------------------------- signaling protocol
@@ -684,12 +697,17 @@ function answerAsk(accept) {
 
 // ---------------------------------------------------------------- WebRTC common
 function newPeer() {
-  const pc = new RTCPeerConnection({ iceServers: cfg.iceServers });
+  // Straight from PC to PC when possible; through the relay only when the networks don't allow that
+  const pc = new RTCPeerConnection({ iceServers: [...(cfg.iceServers || []), ...serverIce] });
   const peer = S.peer;
   pc.onicecandidate = (e) => { if (e.candidate) signal(peer, { kind: 'ice', candidate: e.candidate.toJSON() }); };
+  // Never got through at all (no path between the two networks): say so instead of "Connecting…" forever
+  const sess = S;
+  setTimeout(() => { if (S === sess && sess.pc === pc && !pc.everConnected && pc.connectionState !== 'connected') endSession(connectFailMsg()); }, 35000);
   pc.onconnectionstatechange = () => {
     if (!S || S.pc !== pc) return;
     const st = pc.connectionState;
+    if (st === 'connected') pc.everConnected = true;
     if (st === 'connected' && S.reconnecting) {
       S.reconnecting = false;
       clearTimeout(S.dropTimer); S.dropTimer = null;
@@ -702,7 +720,7 @@ function newPeer() {
     // Both sides know how: keep the session and find a new path (a network driver reinstall or a
     // Wi-Fi hiccup drops the connection for a while). Gives up after a minute.
     if (S.peerCaps?.includes('iceR') && (S.role === 'viewer' ? S.connected : S.stage === 'live')) return recoverConnection(pc);
-    if (st === 'failed') return endSession('Connection lost. If this keeps happening, add a TURN server in Settings.');
+    if (st === 'failed') return endSession(pc.everConnected ? 'Connection lost.' : connectFailMsg());
     clearTimeout(S.dropTimer);
     S.dropTimer = setTimeout(() => { if (S?.pc === pc && pc.connectionState !== 'connected') endSession('Connection lost.'); }, 8000);
   };
@@ -2274,7 +2292,7 @@ function startStats() {
   sess.statsTimer = setInterval(async () => {
     if (S !== sess || !sess.pc) return clearInterval(sess.statsTimer);
     const r = await sess.pc.getStats();
-    let fps = 0, bytes = 0, rtt = null, w = 0, h = 0, codec = '', enc = null;
+    let fps = 0, bytes = 0, rtt = null, w = 0, h = 0, codec = '', enc = null, relayed = false;
     const codecs = {};
     r.forEach((s) => { if (s.type === 'codec') codecs[s.id] = s.mimeType; });
     r.forEach((s) => {
@@ -2298,7 +2316,7 @@ function startStats() {
           sess.recv = { bufMs: dje > 0 ? Math.round((dj / dje) * 1000) : null, decMs: ddn > 0 ? Math.round((dd / ddn) * 1000) : null, dropped: s.framesDropped || 0, freezes: s.freezeCount || 0 };
         }
       }
-      if (s.type === 'candidate-pair' && s.nominated && s.state === 'succeeded' && s.currentRoundTripTime != null) rtt = s.currentRoundTripTime;
+      if (s.type === 'candidate-pair' && s.nominated && s.state === 'succeeded' && s.currentRoundTripTime != null) { rtt = s.currentRoundTripTime; relayed = r.get(s.localCandidateId)?.candidateType === 'relay' || r.get(s.remoteCandidateId)?.candidateType === 'relay'; }
     });
     // Fast mode: numbers come from our own encoder / decoder
     if (sess.fastVideo) {
@@ -2332,7 +2350,7 @@ function startStats() {
       sess.delayParts = parts;
     }
     if (sess.role === 'viewer') qualityCheck(sess, { rtt: rtt != null ? rtt * 1000 : null, limit: e?.limit || 'none', freezes: sess.recv?.freezes || 0 });
-    const txt = `${sess.fast ? '⚡ ' : ''}${w}×${h} · ${Math.round(fps)} fps · ${rate}${rtt != null ? ` · ${Math.round(rtt * 1000)} ms ping` : ''}${delayTxt}${codec ? ' · ' + codec : ''}${encTxt}`;
+    const txt = `${sess.fast ? '⚡ ' : ''}${w}×${h} · ${Math.round(fps)} fps · ${rate}${rtt != null ? ` · ${Math.round(rtt * 1000)} ms ping` : ''}${relayed ? ' · ' + T('relayed') : ''}${delayTxt}${codec ? ' · ' + codec : ''}${encTxt}`;
     const el = $(sess.role === 'viewer' ? 'stats' : 'hostStats');
     el.textContent = txt;
     const dp = sess.delayParts;

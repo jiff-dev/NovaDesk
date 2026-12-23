@@ -46,6 +46,11 @@ Optional environment variables: `GITHUB_REPO` and `GITHUB_TOKEN` (to serve updat
 
 Optional sign-in for technicians (Discord, Google): set `AUTH_SECRET` (a long random string), `PUBLIC_URL` (the server's public address, for example `https://novadesk.download`) and, for each provider you want, `DISCORD_CLIENT_ID` + `DISCORD_CLIENT_SECRET` and/or `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET`. The return addresses to register with the providers are `<PUBLIC_URL>/auth/callback/discord` and `<PUBLIC_URL>/auth/callback/google`. Buttons for providers that aren't set up stay hidden. Changing `AUTH_SECRET` signs everyone out.
 
+Relay for PCs that can't connect directly (phone hotspots, carrier-grade NAT, strict firewalls): without one, those sessions fail with "Couldn't connect". The app always tries the direct path first and only uses the relay when it must; the relayed stream stays end-to-end encrypted. Set one of these on the server, which hands the app short-lived logins:
+- Cloudflare (has a free monthly allowance): `CF_TURN_KEY_ID` and `CF_TURN_API_TOKEN` from the Cloudflare dashboard, Realtime → TURN Server → Create.
+- Your own coturn with `use-auth-secret`: `TURN_URLS` (comma-separated, e.g. `turn:turn.example.com:3478,turns:turn.example.com:443?transport=tcp`) and `TURN_SECRET`.
+- Any TURN service with a fixed login: `TURN_URLS`, `TURN_USERNAME`, `TURN_CREDENTIAL`.
+
 Badges (Owner, Staff, Partner, Supporter, Beta tester) next to a signed-in name: set `BADGES` to a comma-separated list of `<account id>=<badges>`, for example `BADGES=discord:123456789012345678=owner,google:1098765=staff+beta`. The account ID is shown in the app under **Settings → Account** with a Copy button. Only the server gives out badges, and changes show the next time the app connects.
 
 ## Run or build the app
