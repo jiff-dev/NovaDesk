@@ -7,7 +7,7 @@
 (function (root) {
   const CHANGELOG = [
     {
-      version: '1.0.44',
+      version: '1.0.45',
       date: '2026-12-23',
       title: 'Connects on any network',
       items: [

@@ -46,16 +46,22 @@ function clean(list) {
   return out;
 }
 
+// Newer API answers {iceServers: [...]}, the older one {iceServers: {urls, username, credential}};
+// clean() takes either. If the newer address isn't there, the older one is tried.
 async function cloudflare() {
-  const r = await fetch(`${CF_API}/turn/keys/${encodeURIComponent(CF_ID)}/credentials/generate-ice-servers`, {
-    method: 'POST',
-    headers: { authorization: 'Bearer ' + CF_TOKEN, 'content-type': 'application/json' },
-    body: JSON.stringify({ ttl: TTL }),
-    signal: AbortSignal.timeout(10000),
-  });
-  if (!r.ok) throw new Error('cloudflare turn ' + r.status);
-  const j = await r.json();
-  return clean(j.iceServers);
+  let last = '';
+  for (const path of ['generate-ice-servers', 'generate']) {
+    const r = await fetch(`${CF_API}/turn/keys/${encodeURIComponent(CF_ID)}/credentials/${path}`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + CF_TOKEN, 'content-type': 'application/json' },
+      body: JSON.stringify({ ttl: TTL }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (r.status === 404) { last = '404'; continue; }
+    if (!r.ok) throw new Error('cloudflare turn ' + r.status + (r.status === 401 || r.status === 403 ? ' (check CF_TURN_KEY_ID and CF_TURN_API_TOKEN)' : ''));
+    return clean((await r.json()).iceServers);
+  }
+  throw new Error('cloudflare turn ' + last);
 }
 
 // coturn "use-auth-secret": user = expiry time, password = HMAC of it
