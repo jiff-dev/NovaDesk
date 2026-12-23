@@ -1,0 +1,248 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: Inter; src: url(inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: JB; src: url(jetbrains-mono-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #05060b; color: #eef0f6; font-family: Inter, sans-serif; -webkit-font-smoothing: antialiased; }
+#bg { position: absolute; inset: -200px; background: radial-gradient(700px 600px at 20% 15%, rgba(59,91,255,.32), transparent 70%), radial-gradient(700px 700px at 85% 75%, rgba(170,70,255,.26), transparent 70%); }
+#grid { position: absolute; inset: 0; background-image: linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px); background-size: 60px 60px; }
+#vig { position: absolute; inset: 0; z-index: 60; pointer-events: none; background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.55)); }
+#flash { position: absolute; inset: 0; background: #fff; opacity: 0; z-index: 55; }
+.scene { position: absolute; inset: 0; opacity: 0; }
+.tk { display: inline; padding: 6px 22px; line-height: 1.55; border-radius: 18px; background: #fff; color: #0b0c10; font-weight: 850; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.grad { background: linear-gradient(110deg, #7aa2ff, #b37bff 45%, #f07bff 60%, #7aa2ff); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; }
+.cap { position: absolute; left: 60px; right: 60px; text-align: center; font-size: 60px; letter-spacing: -.01em; }
+.lab { position: absolute; left: 0; right: 0; text-align: center; font: 800 32px JB, monospace; letter-spacing: .22em; color: #9aa6c6; }
+
+#hook { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: #05060b; z-index: 20; }
+#hk1 { font: 800 40px JB, monospace; letter-spacing: .16em; color: #9aa6c6; line-height: 1.5; }
+#hk2 { white-space: nowrap; font-size: 96px; font-weight: 900; letter-spacing: -.055em; line-height: 1; margin-top: 50px; color: #ff5a6a; position: relative; display: inline-block; }
+#hk2 i { position: absolute; left: -20px; right: -20px; top: 54%; height: 16px; border-radius: 8px; background: #fff; transform-origin: left center; transform: scaleX(0); }
+#hk3 { font-size: 110px; font-weight: 900; letter-spacing: -.05em; margin-top: 50px; }
+
+#net .pc { position: absolute; top: 860px; width: 330px; text-align: center; }
+#net .scr { width: 330px; height: 220px; border-radius: 26px; background: linear-gradient(160deg, #1a2032, #0f131e); border: 3px solid #2f3850; display: flex; align-items: center; justify-content: center; font-size: 110px; box-shadow: 0 30px 80px rgba(0,0,0,.5); }
+#net .stand { width: 120px; height: 30px; margin: 0 auto; background: #2f3850; border-radius: 0 0 14px 14px; }
+#net .pc b { display: block; margin-top: 22px; font-size: 40px; font-weight: 850; }
+#net .pc span { font: 700 26px JB, monospace; color: #8f98b2; }
+#pcL { left: 60px; } #pcR { right: 60px; }
+#direct { position: absolute; left: 400px; width: 280px; top: 968px; height: 8px; border-radius: 4px; background: repeating-linear-gradient(90deg, #ff5a6a 0 26px, transparent 26px 44px); }
+#xmark { position: absolute; left: 490px; top: 920px; width: 100px; height: 100px; border-radius: 50%; background: #ff5a6a; color: #fff; font: 900 70px Inter; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 60px rgba(255,90,106,.7); }
+#relay { position: absolute; left: 370px; top: 500px; width: 340px; height: 190px; border-radius: 40px; background: linear-gradient(160deg, #162a24, #0d1a17); border: 3px solid #4be39a; text-align: center; box-shadow: 0 0 80px rgba(75,227,154,.35); }
+#relay b { display: block; font-size: 80px; margin-top: 18px; }
+#relay span { font: 800 30px JB, monospace; color: #4be39a; letter-spacing: .08em; }
+svg#path { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; overflow: visible; }
+#status { position: absolute; left: 90px; right: 90px; top: 1270px; padding: 30px 0; border-radius: 99px; text-align: center; font: 900 46px JB, monospace; letter-spacing: -.01em; }
+#status.bad { background: rgba(255,90,106,.14); border: 3px solid #ff5a6a; color: #ff8b97; }
+#status.ok { background: rgba(75,227,154,.14); border: 3px solid #4be39a; color: #6ff0b0; box-shadow: 0 0 60px rgba(75,227,154,.35); }
+
+#acc .shot { position: absolute; left: 50%; top: 360px; width: 980px; height: 726px; margin-left: -490px; border-radius: 40px; overflow: hidden; border: 3px solid #303a52; box-shadow: 0 50px 120px rgba(0,0,0,.7); background: #0d0f14; }
+#acc .shot img { position: absolute; width: 2754px; left: -887px; top: -523px; }
+#ring { position: absolute; border: 8px solid #ffd36b; border-radius: 99px; box-shadow: 0 0 60px rgba(255,211,107,.8), inset 0 0 30px rgba(255,211,107,.4); }
+#crown { position: absolute; font-size: 96px; }
+
+#fix .panel { position: absolute; left: 90px; right: 90px; top: 330px; border-radius: 40px; background: linear-gradient(170deg, #161b29, #0e121c); border: 3px solid #2c3449; padding: 40px 44px; box-shadow: 0 40px 100px rgba(0,0,0,.6); }
+#fix .ph { display: flex; align-items: center; gap: 22px; font-size: 50px; font-weight: 850; }
+#fix .ph span { margin-left: auto; font: 800 28px JB, monospace; color: #8f98b2; }
+.frow { display: flex; align-items: center; gap: 26px; margin-top: 26px; padding: 28px 30px; border-radius: 28px; background: rgba(255,255,255,.04); border: 2px solid rgba(255,255,255,.08); }
+.frow .ic { width: 84px; height: 84px; border-radius: 24px; background: rgba(91,140,255,.14); display: flex; align-items: center; justify-content: center; font-size: 46px; flex: none; }
+.frow .tx { flex: 1; }
+.frow .tx b { display: block; font-size: 42px; font-weight: 820; letter-spacing: -.015em; }
+.frow .tx i { font-style: normal; font: 700 27px JB, monospace; color: #8f98b2; }
+.frow .bar { margin-top: 14px; height: 12px; border-radius: 6px; background: rgba(255,255,255,.1); overflow: hidden; }
+.frow .bar div { height: 100%; width: 0; border-radius: 6px; background: linear-gradient(90deg, #5b8cff, #8a63ff, #4be39a); }
+.frow .ok { width: 74px; height: 74px; border-radius: 50%; background: #4be39a; color: #062014; font: 900 46px Inter; display: flex; align-items: center; justify-content: center; flex: none; box-shadow: 0 0 40px rgba(75,227,154,.6); }
+.frow.done { border-color: rgba(75,227,154,.55); background: rgba(75,227,154,.07); }
+#fcount { position: absolute; left: 0; right: 0; top: 1330px; text-align: center; }
+#fcount b { font: 900 230px JB, monospace; letter-spacing: -.06em; line-height: 1; }
+#fcount span { display: block; font-size: 56px; font-weight: 850; margin-top: 6px; }
+
+#adm .tool { position: absolute; left: 140px; right: 140px; top: 400px; padding: 40px; border-radius: 36px; background: linear-gradient(170deg, #2a2111, #1a150c); border: 3px solid #ffb84d; text-align: center; }
+#adm .tool b { display: block; font-size: 46px; font-weight: 850; }
+#adm .tool .btn { display: inline-block; margin-top: 26px; padding: 24px 50px; border-radius: 22px; background: #ffb84d; color: #231700; font-size: 44px; font-weight: 900; }
+#adm .ask { position: absolute; left: 110px; right: 110px; top: 900px; padding: 44px 50px; border-radius: 30px; background: #f3f4f8; color: #14161c; box-shadow: 0 50px 120px rgba(0,0,0,.7); }
+#adm .ask .t { font: 800 26px JB, monospace; letter-spacing: .12em; color: #6a7080; }
+#adm .ask .q { font-size: 50px; font-weight: 850; letter-spacing: -.02em; margin-top: 16px; line-height: 1.15; }
+#adm .ask .row { display: flex; gap: 20px; justify-content: flex-end; margin-top: 36px; }
+#adm .ask .row div { padding: 20px 50px; border-radius: 16px; font-size: 40px; font-weight: 800; background: #dfe2ea; }
+#adm .ask .row .yes { background: #2f6bff; color: #fff; }
+#cursor { position: absolute; width: 70px; height: 70px; z-index: 5; }
+#admok { position: absolute; left: 0; right: 0; top: 1460px; text-align: center; font-size: 64px; font-weight: 900; color: #4be39a; }
+
+#end { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: #05060b; z-index: 30; }
+#ebg { position: absolute; inset: 0; background: radial-gradient(800px 600px at 30% 20%, rgba(59,91,255,.45), transparent 70%), radial-gradient(700px 600px at 80% 80%, rgba(193,59,255,.35), transparent 70%); }
+#end > *:not(#ebg) { position: relative; }
+#logo { width: 230px; height: 230px; filter: drop-shadow(0 20px 70px rgba(106,76,255,.9)); }
+#e0 { font-size: 72px; font-weight: 900; letter-spacing: -.03em; margin-top: 34px; }
+#e1 { font-size: 104px; font-weight: 900; letter-spacing: -.045em; line-height: 1.04; margin-top: 20px; }
+#chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; margin-top: 46px; max-width: 940px; }
+#chips span { padding: 16px 28px; border-radius: 99px; border: 1px solid #343c52; background: rgba(255,255,255,.06); font-size: 34px; font-weight: 750; }
+#url { position: relative; margin-top: 56px; padding: 34px 64px; border-radius: 30px; font-size: 64px; font-weight: 900; background: linear-gradient(135deg, #5b8cff, #8a63ff); overflow: hidden; }
+#shine { position: absolute; inset: 0; background: linear-gradient(110deg, transparent 30%, rgba(255,255,255,.5) 48%, transparent 66%); }
+#efoot { position: absolute !important; bottom: 120px; left: 0; right: 0; font-size: 28px; font-weight: 650; color: rgba(255,255,255,.5); }
+</style></head>
+<body>
+<div id="bg"></div>
+<div id="grid"></div>
+
+<div id="net" class="scene">
+  <div class="lab" style="top:150px">YOUR PC ↔ THEIR PC</div>
+  <div class="cap" style="top:230px"><span class="tk" id="netcap">Phone hotspot. Strict router.</span></div>
+  <svg id="path"><path id="rp" d="M 225 860 C 225 650, 330 595, 370 595 M 710 595 C 750 595, 855 650, 855 860" fill="none" stroke="#4be39a" stroke-width="10" stroke-linecap="round" stroke-dasharray="30 22"/></svg>
+  <div id="relay"><b>🔒</b><span>ENCRYPTED RELAY</span></div>
+  <div class="pc" id="pcL"><div class="scr">🧑‍💻</div><div class="stand"></div><b>You</b><span>Help desk</span></div>
+  <div class="pc" id="pcR"><div class="scr">👵</div><div class="stand"></div><b>Grandma</b><span>📶 phone hotspot</span></div>
+  <div id="direct"></div>
+  <div id="xmark">✕</div>
+  <div id="status" class="bad">Connecting…</div>
+  <div class="cap" style="top:1480px" id="netcap2"><b>No direct path?</b><br>NovaDesk goes <span class="grad">around it.</span></div>
+</div>
+
+<div id="acc" class="scene">
+  <div class="lab" style="top:150px">ON GRANDMA'S SCREEN</div>
+  <div class="cap" style="top:220px"><span class="tk">Who's connecting? 🤔</span></div>
+  <div class="shot"><img src="app-incoming.jpg"></div>
+  <div id="ring"></div>
+  <div id="crown">👑</div>
+  <div class="cap" style="top:1200px"><b>A name NovaDesk checked</b><br>with Discord or Google.<br><span class="grad">Badges nobody can fake.</span></div>
+</div>
+
+<div id="fix" class="scene">
+  <div class="lab" style="top:170px">ONE CLICK EACH</div>
+  <div class="panel">
+    <div class="ph">⚡ Fixes<span>GRANDMA-PC</span></div>
+    <div class="frow" id="f0"><div class="ic">🧹</div><div class="tx"><b>Clean temp files</b><i>2.4 GB freed</i><div class="bar"><div></div></div></div><div class="ok">✓</div></div>
+    <div class="frow" id="f1"><div class="ic">🌐</div><div class="tx"><b>Flush DNS</b><i>websites load again</i><div class="bar"><div></div></div></div><div class="ok">✓</div></div>
+    <div class="frow" id="f2"><div class="ic">🖨️</div><div class="tx"><b>Fix printing</b><i>3 stuck jobs cleared</i><div class="bar"><div></div></div></div><div class="ok">✓</div></div>
+    <div class="frow" id="f3"><div class="ic">🛠️</div><div class="tx"><b>Repair system files</b><i>SFC · as admin</i><div class="bar"><div></div></div></div><div class="ok">✓</div></div>
+  </div>
+  <div id="fcount"><b class="grad" id="fnum">0</b><span>one-click fixes built in</span></div>
+</div>
+
+<div id="adm" class="scene">
+  <div class="lab" style="top:170px">TASK MANAGER WON'T CLICK?</div>
+  <div class="tool"><b>🛡️ Tools</b><div class="btn" id="admbtn">Get admin control</div></div>
+  <div class="ask" id="ask"><div class="t">ON THEIR PC</div><div class="q">Allow NovaDesk admin control for this session?</div><div class="row"><div>No</div><div class="yes" id="yes">Yes</div></div></div>
+  <svg id="cursor" viewBox="0 0 24 24"><path d="M3 2l16 9-7 2-3 7z" fill="#fff" stroke="#000" stroke-width="1.2" stroke-linejoin="round"/></svg>
+  <div id="admok">✓ They click Yes. You're in.</div>
+</div>
+
+<div id="hook" class="scene">
+  <div id="hk1">POV · YOUR CUSTOMER<br>IS ON A PHONE HOTSPOT 📶</div>
+  <div id="hk2">"Connection lost."<i></i></div>
+  <div id="hk3"><span class="grad">Not anymore.</span></div>
+</div>
+
+<div id="end" class="scene">
+  <div id="ebg"></div>
+  <img id="logo" src="icon.svg">
+  <div id="e0">NovaDesk</div>
+  <div id="e1">Remote support<br><span class="grad">that just connects.</span></div>
+  <div id="chips"><span>💸 100% free</span><span>🌐 Any network</span><span>👑 Checked names</span><span>⚡ 26 fixes</span><span>🔒 Accept to connect</span></div>
+  <div id="url">novadesk.download<div id="shine"></div></div>
+  <div id="efoot">Windows 10 &amp; 11 · no passwords</div>
+</div>
+<div id="flash"></div>
+<div id="vig"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const lin = (t, a, b) => clamp((t - a) / (b - a));
+const eo = (x) => 1 - Math.pow(1 - x, 3);
+const back = (x) => { const c = 1.7; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+const mix = (a, b, k) => a + (b - a) * k;
+const show = (el, t, a, b, f = .25) => { const v = Math.min(lin(t, a, a + f), 1 - lin(t, b - f, b)); el.style.opacity = v; return v; };
+const pop = (el, t, at, d = .35) => { const k = lin(t, at, at + d); el.style.opacity = clamp(k * 3); el.style.transform = `scale(${mix(.6, 1, back(k))})`; };
+
+const S = { hook: [0, 2.7], net: [2.6, 7.3], acc: [7.2, 11.4], fix: [11.3, 15.4], adm: [15.3, 18.3], end: [18.2, 22] };
+const DUR = 22;
+
+function seek(t) {
+  $('bg').style.transform = `translate(${Math.sin(t * .4) * 40}px, ${Math.cos(t * .3) * 30}px)`;
+  // hook
+  show($('hook'), t, S.hook[0] - 1, S.hook[1], .2);
+  $('hk1').style.opacity = lin(t, .05, .3);
+  pop($('hk2'), t, .35);
+  $('hk2').querySelector('i').style.transform = `scaleX(${eo(lin(t, 1.25, 1.55))})`;
+  $('hk2').style.color = t > 1.55 ? '#5b6278' : '#ff5a6a';
+  pop($('hk3'), t, 1.7);
+  $('hk3').querySelector('span').style.backgroundPosition = `${-t * 60}% 0`;
+  // network
+  show($('net'), t, S.net[0], S.net[1]);
+  const nt = t - S.net[0];
+  $('direct').style.opacity = nt < 1.6 ? .4 + .6 * Math.abs(Math.sin(nt * 8)) : Math.max(0, 1 - (nt - 1.6) * 3) * .4;
+  const xk = lin(nt, .9, 1.15);
+  $('xmark').style.opacity = nt > 2.2 ? Math.max(0, 1 - (nt - 2.2) * 4) : xk;
+  $('xmark').style.transform = `scale(${mix(.3, 1, back(xk))}) translateX(${nt > 1.15 && nt < 1.5 ? Math.sin(nt * 90) * 10 : 0}px)`;
+  const rk = lin(nt, 1.7, 2.1);
+  $('relay').style.opacity = rk;
+  $('relay').style.transform = `translateY(${mix(-60, 0, eo(rk))}px) scale(${mix(.8, 1, back(rk))})`;
+  const rp = $('rp');
+  rp.style.opacity = lin(nt, 2.0, 2.3);
+  rp.style.strokeDashoffset = -nt * 220;
+  const ok = nt > 2.55;
+  $('status').className = ok ? 'ok' : 'bad';
+  $('status').textContent = ok ? '✓ Connected · relayed' : nt > 1.0 ? '✕ No direct path' : 'Connecting' + '.'.repeat(1 + Math.floor(Math.max(0, nt) * 4) % 3);
+  $('status').style.transform = `scale(${ok ? mix(1.12, 1, eo(lin(nt, 2.55, 2.9))) : 1})`;
+  $('netcap2').style.opacity = lin(nt, 2.7, 3.0);
+  // accept
+  show($('acc'), t, S.acc[0], S.acc[1]);
+  const at = t - S.acc[0];
+  const zk = eo(lin(at, 0, .9));
+  $('acc').querySelector('.shot').style.transform = `scale(${mix(.9, 1, zk)}) translateY(${mix(60, 0, zk)}px)`;
+  const rgk = lin(at, 1.3, 1.6);
+  Object.assign($('ring').style, { left: '236px', top: '703px', width: '190px', height: '66px', opacity: rgk * (0.75 + .25 * Math.sin(at * 9)), transform: `scale(${mix(1.6, 1, eo(rgk))})` });
+  const ck = lin(at, 1.5, 1.85);
+  Object.assign($('crown').style, { left: '440px', top: '676px', opacity: ck, transform: `rotate(${mix(-30, 12, back(ck))}deg) scale(${mix(.3, 1, back(ck))})` });
+  $('acc').querySelectorAll('.cap')[1].style.opacity = lin(at, 1.9, 2.2);
+  // fixes
+  show($('fix'), t, S.fix[0], S.fix[1]);
+  const ft = t - S.fix[0];
+  for (let i = 0; i < 4; i++) {
+    const r = $('f' + i), s0 = .35 + i * .6;
+    const k = lin(ft, s0, s0 + .5);
+    r.style.opacity = lin(ft, .1 + i * .08, .35 + i * .08);
+    r.querySelector('.bar div').style.width = (k * 100) + '%';
+    const done = ft > s0 + .5;
+    r.classList.toggle('done', done);
+    const o = r.querySelector('.ok');
+    const dk = lin(ft, s0 + .5, s0 + .75);
+    o.style.opacity = dk; o.style.transform = `scale(${mix(.3, 1, back(dk))})`;
+  }
+  const nk = lin(ft, 2.9, 3.5);
+  $('fnum').textContent = Math.round(eo(nk) * 26);
+  $('fcount').style.opacity = lin(ft, 2.8, 3.0);
+  $('fnum').style.backgroundPosition = `${-t * 60}% 0`;
+  // admin
+  show($('adm'), t, S.adm[0], S.adm[1]);
+  const dt = t - S.adm[0];
+  const press = dt > .55 && dt < .75;
+  $('admbtn').style.transform = `scale(${press ? .93 : 1})`;
+  const ak = lin(dt, .8, 1.1);
+  $('ask').style.opacity = ak; $('ask').style.transform = `translateY(${mix(80, 0, eo(ak))}px) scale(${mix(.92, 1, eo(ak))})`;
+  const cur = dt < .6 ? [mix(700, 560, eo(lin(dt, .1, .55))), mix(800, 560, eo(lin(dt, .1, .55)))] : [mix(560, 850, eo(lin(dt, 1.2, 1.7))), mix(560, 1210, eo(lin(dt, 1.2, 1.7)))];
+  Object.assign($('cursor').style, { left: cur[0] + 'px', top: cur[1] + 'px' });
+  const yp = dt > 1.75 && dt < 1.95;
+  $('yes').style.transform = `scale(${yp ? .92 : 1})`;
+  const ok2 = lin(dt, 2.0, 2.25);
+  $('admok').style.opacity = ok2; $('admok').style.transform = `scale(${mix(.7, 1, back(ok2))})`;
+  // end
+  show($('end'), t, S.end[0], 99, .3);
+  const et = t - S.end[0];
+  pop($('logo'), t, S.end[0] + .1, .5);
+  $('e0').style.opacity = lin(et, .35, .6);
+  pop($('e1'), t, S.end[0] + .5, .4);
+  $('eg') && 0;
+  $('e1').querySelector('span').style.backgroundPosition = `${-t * 60}% 0`;
+  [...$('chips').children].forEach((c, i) => { const k = lin(et, .9 + i * .1, 1.2 + i * .1); c.style.opacity = k; c.style.transform = `translateY(${mix(30, 0, eo(k))}px)`; });
+  pop($('url'), t, S.end[0] + 1.6, .4);
+  $('shine').style.transform = `translateX(${mix(-120, 120, lin(et, 2.2, 3.0))}%)`;
+  $('efoot').style.opacity = lin(et, 2.0, 2.3);
+  // flashes on cuts
+  const fl = [S.net[0], S.acc[0], S.fix[0], S.adm[0], S.end[0]].reduce((m, c) => Math.max(m, 1 - Math.abs(t - c - .05) / .12), 0);
+  $('flash').style.opacity = clamp(fl) * .35;
+}
+seek(0);
+</script>
+</body></html>
