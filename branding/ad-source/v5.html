@@ -1,0 +1,79 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: Inter; src: url(inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: JB; src: url(jetbrains-mono-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #000; color: #fff; font-family: Inter, sans-serif; -webkit-font-smoothing: antialiased; }
+.half { position: absolute; left: 0; right: 0; height: 960px; overflow: hidden; }
+#old { top: 0; background: #0a2a8a; font-family: JB, monospace; color: #e8e8e8; }
+#old::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgba(0,0,0,.28) 0 3px, transparent 3px 6px); }
+#new { top: 960px; background: radial-gradient(800px 600px at 70% 30%, rgba(120,80,255,.5), transparent 70%), radial-gradient(700px 500px at 20% 90%, rgba(60,140,255,.45), transparent 70%), #07081a; }
+.tag { position: absolute; top: 44px; left: 50px; padding: 12px 28px; border-radius: 12px; font: 900 44px JB, monospace; letter-spacing: .1em; z-index: 3; }
+#old .tag { background: #e8e8e8; color: #0a2a8a; }
+#new .tag { background: linear-gradient(135deg, #5b8cff, #b37bff); color: #fff; }
+.st { position: absolute; left: 50px; right: 50px; top: 170px; z-index: 2; }
+#old .st div { font-size: 48px; font-weight: 700; line-height: 1.45; opacity: 0; }
+#new .st div { font-size: 54px; font-weight: 800; line-height: 1.45; letter-spacing: -.02em; opacity: 0; }
+#oldclock, #newclock { position: absolute; right: 50px; bottom: 50px; font: 900 96px JB, monospace; letter-spacing: -.04em; z-index: 2; }
+#oldclock { color: #ff6b6b; }
+#newclock { color: #4be39a; }
+#mid { position: absolute; left: 50%; top: 960px; width: 150px; height: 150px; margin: -75px 0 0 -75px; border-radius: 50%; background: #fff; color: #000; font: 950 58px Inter; display: flex; align-items: center; justify-content: center; z-index: 5; box-shadow: 0 0 0 10px #000; }
+#end { position: absolute; inset: 0; background: #07081a; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; opacity: 0; z-index: 10; }
+#end img { width: 200px; filter: drop-shadow(0 20px 60px rgba(106,76,255,.9)); }
+#e1 { font-size: 110px; font-weight: 950; letter-spacing: -.05em; line-height: 1; margin-top: 40px; }
+#e1 span { background: linear-gradient(110deg, #7aa2ff, #c27bff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+#e2 { font-size: 44px; font-weight: 650; color: #a8aec4; margin-top: 30px; }
+#url { margin-top: 56px; padding: 32px 62px; border-radius: 26px; background: linear-gradient(135deg, #5b8cff, #8a63ff); font-size: 60px; font-weight: 900; }
+</style></head><body>
+<div class="half" id="old">
+  <div class="tag">THE OLD WAY</div>
+  <div class="st">
+    <div>&gt; drive 40 min to grandma's 🚗</div>
+    <div>&gt; or: "read me the password"</div>
+    <div>&gt; "is that a 0 or an O?"</div>
+    <div>&gt; "what do you see now?"</div>
+    <div>&gt; "the blue thing. no, the other one"</div>
+  </div>
+  <div id="oldclock">0:00</div>
+</div>
+<div class="half" id="new">
+  <div class="tag">NOVADESK</div>
+  <div class="st">
+    <div>① They read you 9 numbers</div>
+    <div>② They click Accept</div>
+    <div>③ You see their screen</div>
+    <div style="color:#4be39a">✓ Fixed. Coffee still hot ☕</div>
+  </div>
+  <div id="newclock">0:00</div>
+</div>
+<div id="mid">VS</div>
+<div id="end">
+  <img src="icon.svg">
+  <div id="e1">Stop driving.<br><span>Start fixing.</span></div>
+  <div id="e2">Free remote support for Windows</div>
+  <div id="url">novadesk.download</div>
+</div>
+<script src="common.js"></script>
+<script>
+const fmt = (m) => `${Math.floor(m / 60)}:${String(Math.floor(m % 60)).padStart(2, '0')}`;
+function seek(t) {
+  const olds = $('old').querySelectorAll('.st div'), news = $('new').querySelectorAll('.st div');
+  olds.forEach((d, i) => rise(d, t, .4 + i * 1.6, .3, 20));
+  news.forEach((d, i) => rise(d, t, 1.2 + i * 1.4, .3, 20));
+  const om = Math.min(95, eo(lin(t, .3, 10.5)) * 95);
+  $('oldclock').textContent = fmt(om * 60).replace(/:(\d\d)$/, (m, s) => ':' + s) ;
+  $('oldclock').textContent = Math.floor(om / 60) + 'h ' + String(Math.floor(om % 60)).padStart(2, '0') + 'm';
+  const nm = Math.min(2, lin(t, 1.0, 6.0) * 2);
+  $('newclock').textContent = '0h 0' + Math.floor(nm) + 'm';
+  $('newclock').style.transform = `scale(${t > 6.0 && t < 6.4 ? 1.12 : 1})`;
+  $('old').style.filter = `saturate(${mix(1, .4, lin(t, 9, 10.5))}) brightness(${mix(1, .6, lin(t, 9, 10.5))})`;
+  $('old').style.transform = `translate(${t > 8 && t < 10.5 ? Math.sin(t * 50) * 4 : 0}px, 0)`;
+  $('mid').style.transform = `scale(${mix(.2, 1, back(lin(t, .1, .5)))}) rotate(${Math.sin(t * 2) * 6}deg)`;
+  show($('end'), t, 11.2, 99, .3);
+  pop($('end').querySelector('img'), t, 11.3, .5);
+  rise($('e1'), t, 11.7);
+  rise($('e2'), t, 12.3);
+  pop($('url'), t, 12.8);
+}
+seek(0);
+</script></body></html>

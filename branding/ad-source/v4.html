@@ -1,0 +1,77 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: Inter; src: url(inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: JB; src: url(jetbrains-mono-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #f4efe4; color: #141414; font-family: Inter, sans-serif; -webkit-font-smoothing: antialiased; }
+#hook { position: absolute; left: 70px; right: 70px; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; }
+#hk1 { font: 800 36px JB, monospace; letter-spacing: .2em; color: #e8452c; }
+#hk2 { font-size: 160px; font-weight: 950; letter-spacing: -.06em; line-height: .92; margin-top: 24px; }
+#hk3 { font-size: 56px; font-weight: 700; margin-top: 40px; color: #555; }
+.tw { position: absolute; left: 70px; right: 70px; top: 0; bottom: 0; }
+.tw .n { position: absolute; top: 180px; left: 0; font: 900 380px JB, monospace; letter-spacing: -.08em; color: #141414; line-height: 1; }
+.tw .h { position: absolute; top: 640px; left: 0; right: 0; font-size: 104px; font-weight: 950; letter-spacing: -.05em; line-height: .98; }
+.tw .p { position: absolute; top: 1010px; left: 0; right: 0; font-size: 48px; font-weight: 600; color: #4a4a4a; line-height: 1.3; }
+.sw { position: absolute; top: 1330px; left: 0; right: 0; display: flex; align-items: center; gap: 34px; padding: 40px 44px; border: 5px solid #141414; border-radius: 34px; background: #fff; box-shadow: 12px 12px 0 #141414; }
+.sw span { flex: 1; font-size: 46px; font-weight: 800; }
+.sw .tg { width: 190px; height: 100px; border-radius: 50px; background: #cfc8b8; position: relative; flex: none; }
+.sw .tg i { position: absolute; top: 10px; left: 10px; width: 80px; height: 80px; border-radius: 50%; background: #fff; box-shadow: 0 4px 10px rgba(0,0,0,.25); }
+#end { position: absolute; inset: 0; background: #141414; color: #f4efe4; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; opacity: 0; }
+#end img { width: 190px; }
+#e1 { font-size: 300px; font-weight: 950; letter-spacing: -.07em; line-height: .9; margin-top: 40px; color: #e8452c; }
+#e2 { font-size: 66px; font-weight: 900; letter-spacing: -.03em; margin-top: 10px; line-height: 1.1; }
+#e3 { font-size: 40px; font-weight: 600; color: #b9b2a3; margin-top: 30px; }
+#url { margin-top: 56px; padding: 30px 58px; border-radius: 20px; background: #f4efe4; color: #141414; font-size: 58px; font-weight: 900; }
+</style></head><body>
+<div id="hook"><div id="hk1">WINDOWS 11 · SAVE THIS</div><div id="hk2">5 tweaks<br>every PC<br>needs.</div><div id="hk3">Number 2 changes everything.</div></div>
+<div id="tws"></div>
+<div id="end">
+  <img src="icon.svg">
+  <div id="e1">22</div>
+  <div id="e2">tweaks, one switch each,<br>on any PC you help.</div>
+  <div id="e3">NovaDesk's Tweaks tab · free</div>
+  <div id="url">novadesk.download</div>
+</div>
+<script src="common.js"></script>
+<script>
+const TW = [
+  ['Show file extensions', 'See "invoice.pdf.exe" for what it really is.', 'File extensions'],
+  ['Bring back the classic right-click menu', 'No more "Show more options" every time.', 'Classic menu'],
+  ['Taskbar on the left', 'Start button back where it always was.', 'Align left'],
+  ['Turn off tips and ads', 'No more suggestions in Start and Settings.', 'Tips & ads off'],
+  ['Turn off mouse acceleration', 'Your aim stays the same at any speed.', 'Raw mouse'],
+];
+const T0 = 2.4, STEP = 2.55;
+const box = $('tws');
+TW.forEach(([h, p, s], i) => {
+  const d = document.createElement('div'); d.className = 'tw'; d.id = 'tw' + i;
+  d.innerHTML = `<div class="n">0${i + 1}</div><div class="h">${h}</div><div class="p">${p}</div><div class="sw"><span>${s}</span><div class="tg"><i></i></div></div>`;
+  box.append(d);
+});
+function seek(t) {
+  show($('hook'), t, -1, T0 + .05, .2);
+  rise($('hk1'), t, .1); rise($('hk2'), t, .3, .45, 80); rise($('hk3'), t, 1.1);
+  TW.forEach((_, i) => {
+    const a = T0 + i * STEP, el = $('tw' + i);
+    show(el, t, a, a + STEP + .05, .15);
+    const k = lin(t, a, a + .4);
+    el.querySelector('.n').style.transform = `translateY(${mix(-120, 0, eo(k))}px)`;
+    rise(el.querySelector('.h'), t, a + .15, .4, 60);
+    rise(el.querySelector('.p'), t, a + .5);
+    rise(el.querySelector('.sw'), t, a + .7, .35, 80);
+    const on = lin(t, a + 1.45, a + 1.7);
+    el.querySelector('.tg').style.background = on > .5 ? '#2fbf71' : '#cfc8b8';
+    el.querySelector('.tg i').style.transform = `translateX(${mix(0, 90, eo(on))}px)`;
+  });
+  const E = T0 + 5 * STEP;
+  show($('end'), t, E, 99, .2);
+  pop($('end').querySelector('img'), t, E + .1, .4);
+  const ek = lin(t, E + .3, E + 1.0);
+  $('e1').textContent = Math.round(eo(ek) * 22);
+  $('e1').style.opacity = ek > 0 ? 1 : 0;
+  rise($('e2'), t, E + .8);
+  rise($('e3'), t, E + 1.2);
+  pop($('url'), t, E + 1.5);
+}
+seek(0);
+</script></body></html>

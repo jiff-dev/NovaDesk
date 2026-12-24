@@ -1,0 +1,74 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: Inter; src: url(inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #eceef3; color: #111318; font-family: Inter, sans-serif; -webkit-font-smoothing: antialiased; }
+#top { position: absolute; left: 0; right: 0; top: 0; height: 250px; background: rgba(248,249,252,.96); border-bottom: 2px solid #dde0e8; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 26px; box-sizing: border-box; z-index: 5; }
+#top .av { width: 96px; height: 96px; border-radius: 50%; background: linear-gradient(135deg, #ffb26b, #ff6f91); display: flex; align-items: center; justify-content: center; font-size: 56px; }
+#top b { display: block; font-size: 40px; font-weight: 750; margin-left: 22px; }
+#top span { display: block; font-size: 26px; color: #6b7280; margin-left: 22px; }
+#chat { position: absolute; left: 0; right: 0; top: 250px; bottom: 0; padding: 30px 46px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: flex-end; gap: 18px; }
+.m { max-width: 760px; padding: 28px 36px; border-radius: 44px; font-size: 50px; font-weight: 560; line-height: 1.2; letter-spacing: -.01em; opacity: 0; }
+.them { align-self: flex-start; background: #fff; border-bottom-left-radius: 12px; box-shadow: 0 2px 6px rgba(0,0,0,.05); }
+.me { align-self: flex-end; background: #3b6cff; color: #fff; border-bottom-right-radius: 12px; }
+.dots { align-self: flex-start; background: #fff; padding: 30px 38px; border-radius: 44px; border-bottom-left-radius: 12px; display: flex; gap: 12px; opacity: 0; }
+.dots i { width: 18px; height: 18px; border-radius: 50%; background: #9aa1b0; }
+.big { font-size: 74px; font-weight: 850; }
+#card { position: absolute; left: 0; right: 0; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; background: #111318; color: #fff; font-size: 96px; font-weight: 900; letter-spacing: -.04em; opacity: 0; z-index: 10; }
+#end { position: absolute; inset: 0; background: linear-gradient(170deg, #fff7ef, #ffe4ec 55%, #e8edff); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; opacity: 0; z-index: 20; }
+#end img { width: 200px; height: 200px; filter: drop-shadow(0 20px 50px rgba(106,76,255,.45)); }
+#e1 { font-size: 104px; font-weight: 900; letter-spacing: -.05em; line-height: 1.02; margin-top: 40px; }
+#e1 span { color: #ff5a7a; }
+#e2 { font-size: 44px; font-weight: 650; color: #4b5162; margin-top: 30px; line-height: 1.35; }
+#url { margin-top: 56px; padding: 32px 62px; border-radius: 99px; background: #111318; color: #fff; font-size: 60px; font-weight: 850; }
+</style></head><body>
+<div id="top"><div class="av">👩‍🦳</div><div><b>Mom ❤️</b><span>online</span></div></div>
+<div id="chat"></div>
+<div id="card">2 minutes later…</div>
+<div id="end">
+  <img src="icon.svg">
+  <div id="e1">Fix your parents' PC<br><span>from anywhere.</span></div>
+  <div id="e2">They read you 9 numbers.<br>They click Accept. Done.</div>
+  <div id="url">novadesk.download</div>
+</div>
+<script src="common.js"></script>
+<script>
+const MSGS = [
+  [.3, 'them', 'the internet is broken AGAIN 😭'],
+  [1.3, 'them', 'and the printer'],
+  [2.3, 'them', "and a popup says I won an iPhone??"],
+  [3.6, 'me', 'open NovaDesk and send me the 9 numbers'],
+  [5.0, 'them', '814 220 973'],
+  [5.9, 'me', 'now click Accept'],
+  [6.7, 'them', 'ok 👍'],
+  [9.0, 'them', 'IT WORKS 😍', 'big'],
+  [9.9, 'them', 'how did you do that from your house'],
+  [11.1, 'me', 'magic ✨'],
+  [11.9, 'them', "you're my favorite child"],
+];
+const chat = $('chat');
+const els = MSGS.map(([at, who, txt, cls]) => {
+  const d = document.createElement('div'); d.className = 'dots'; d.innerHTML = '<i></i><i></i><i></i>';
+  const m = document.createElement('div'); m.className = 'm ' + who + (cls ? ' ' + cls : ''); m.textContent = txt;
+  return { at, who, d, m };
+});
+function seek(t) {
+  chat.replaceChildren();
+  const part2 = t >= 8.3;
+  for (const e of els) {
+    if ((e.at >= 8.3) !== part2) continue;
+    const typing = e.who === 'them' && t >= e.at - .55 && t < e.at;
+    if (typing) { chat.append(e.d); e.d.style.opacity = 1; e.d.querySelectorAll('i').forEach((i, k) => { i.style.transform = `translateY(${Math.sin(t * 14 - k) * 6}px)`; }); }
+    if (t >= e.at) { chat.append(e.m); const k = lin(t, e.at, e.at + .28); e.m.style.opacity = k; e.m.style.transform = `translateY(${mix(30, 0, eo(k))}px) scale(${mix(.9, 1, back(k))})`; }
+  }
+  $('top').querySelector('span').textContent = els.some((e) => e.who === 'them' && t >= e.at - .55 && t < e.at) ? 'typing…' : 'online';
+  show($('card'), t, 7.4, 8.4, .2);
+  $('card').style.transform = `scale(${mix(.8, 1, back(lin(t, 7.4, 7.7)))})`;
+  show($('end'), t, 13.0, 99, .3);
+  pop($('end').querySelector('img'), t, 13.1, .5);
+  rise($('e1'), t, 13.5);
+  rise($('e2'), t, 14.1);
+  pop($('url'), t, 14.7);
+}
+seek(0);
+</script></body></html>

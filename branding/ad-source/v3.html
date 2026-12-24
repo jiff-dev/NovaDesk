@@ -1,0 +1,76 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: Inter; src: url(inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #111; color: #fff; font-family: Inter, sans-serif; -webkit-font-smoothing: antialiased; }
+.tape { position: absolute; left: -100px; right: -100px; height: 110px; background: repeating-linear-gradient(45deg, #ffd400 0 60px, #111 60px 120px); box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+#t1 { top: 60px; transform: rotate(-3deg); } #t2 { bottom: 60px; transform: rotate(2deg); }
+#hook { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+#h1 { font-size: 64px; font-weight: 800; color: #ffd400; letter-spacing: .02em; }
+#h2 { font-size: 150px; font-weight: 950; letter-spacing: -.05em; line-height: .98; margin-top: 20px; }
+#h2 span { background: #ff2d4a; padding: 0 22px; border-radius: 16px; }
+.sign { position: absolute; left: 70px; right: 70px; top: 330px; }
+.sign .n { font-size: 300px; font-weight: 950; color: #ffd400; line-height: .9; letter-spacing: -.06em; }
+.sign .h { font-size: 92px; font-weight: 900; letter-spacing: -.04em; line-height: 1.02; margin-top: 30px; }
+.sign .p { font-size: 48px; font-weight: 600; color: #c9c9c9; margin-top: 34px; line-height: 1.3; }
+.sign .x { position: absolute; right: 0; top: 40px; font-size: 200px; }
+#real { position: absolute; inset: 0; background: #0b1220; opacity: 0; }
+#real .h { position: absolute; left: 70px; right: 70px; top: 230px; font-size: 96px; font-weight: 950; letter-spacing: -.045em; line-height: 1; }
+#real .h span { color: #4be39a; }
+.row { position: absolute; left: 70px; right: 70px; display: flex; align-items: center; gap: 32px; padding: 34px 38px; border-radius: 34px; background: rgba(75,227,154,.08); border: 3px solid rgba(75,227,154,.45); }
+.row i { font-style: normal; width: 104px; height: 104px; flex: none; border-radius: 30px; background: #4be39a; color: #052014; font-size: 60px; font-weight: 900; display: flex; align-items: center; justify-content: center; }
+.row b { font-size: 50px; font-weight: 820; letter-spacing: -.02em; line-height: 1.15; }
+#end { position: absolute; inset: 0; background: #ffd400; color: #111; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; opacity: 0; }
+#end img { width: 190px; }
+#e1 { font-size: 100px; font-weight: 950; letter-spacing: -.05em; line-height: 1.02; margin-top: 36px; }
+#e2 { font-size: 44px; font-weight: 700; margin-top: 30px; }
+#url { margin-top: 56px; padding: 32px 60px; border-radius: 22px; background: #111; color: #ffd400; font-size: 60px; font-weight: 900; }
+</style></head><body>
+<div id="hook"><div id="h1">🚨 SAVE THIS FOR YOUR PARENTS</div><div id="h2">3 signs it's<br>a <span>SCAM</span></div></div>
+<div class="sign" id="s1"><div class="n">1</div><div class="x">📞</div><div class="h">They called YOU first.</div><div class="p">Microsoft, your bank or "Windows support" never call out of nowhere about a virus.</div></div>
+<div class="sign" id="s2"><div class="n">2</div><div class="x">🎁</div><div class="h">They want gift cards or crypto.</div><div class="p">No real tech support asks to be paid in gift cards. Ever.</div></div>
+<div class="sign" id="s3"><div class="n">3</div><div class="x">🙈</div><div class="h">They black out your screen.</div><div class="p">"Don't look, don't touch, don't tell anyone." Hang up.</div></div>
+<div id="real">
+  <div class="h">Real help<br><span>hides nothing.</span></div>
+  <div class="row" id="r1"><i>✓</i><b>Nobody gets in until you click Accept</b></div>
+  <div class="row" id="r2"><i>✓</i><b>You see their checked name</b></div>
+  <div class="row" id="r3"><i>✓</i><b>A live list of everything they do</b></div>
+  <div class="row" id="r4"><i>✓</i><b>Move your mouse and they stop</b></div>
+</div>
+<div id="end">
+  <img src="icon.svg">
+  <div id="e1">Remote help<br>you can watch.</div>
+  <div id="e2">NovaDesk · free for Windows</div>
+  <div id="url">novadesk.download</div>
+</div>
+<div class="tape" id="t1"></div><div class="tape" id="t2"></div>
+<script src="common.js"></script>
+<script>
+const SIG = [[2.4, 5.4], [5.4, 8.4], [8.4, 11.4]];
+const RT = [700, 900, 1100, 1300];
+document.querySelectorAll('.row').forEach((r, i) => { r.style.top = RT[i] + 'px'; });
+function seek(t) {
+  show($('hook'), t, -1, 2.5, .2);
+  rise($('h1'), t, .1);
+  pop($('h2'), t, .45, .4);
+  SIG.forEach(([a, b], i) => {
+    const el = $('s' + (i + 1));
+    show(el, t, a, b, .2);
+    const k = lin(t, a, a + .35);
+    el.querySelector('.n').style.transform = `translateX(${mix(-200, 0, eo(k))}px)`;
+    el.querySelector('.x').style.transform = `rotate(${Math.sin(t * 6) * 8}deg) scale(${mix(.3, 1, back(lin(t, a + .15, a + .5)))})`;
+    rise(el.querySelector('.h'), t, a + .2);
+    rise(el.querySelector('.p'), t, a + .6);
+  });
+  ['t1', 't2'].forEach((id, i) => { $(id).style.backgroundPosition = `${(i ? -1 : 1) * t * 120}px 0`; $(id).style.opacity = t < 11.4 ? 1 : 0; });
+  show($('real'), t, 11.4, 16.0, .2);
+  rise($('real').querySelector('.h'), t, 11.5);
+  for (let i = 0; i < 4; i++) rise($('r' + (i + 1)), t, 12.1 + i * .55, .35, 60);
+  show($('end'), t, 15.9, 99, .3);
+  pop($('end').querySelector('img'), t, 16.0, .5);
+  rise($('e1'), t, 16.3);
+  rise($('e2'), t, 16.7);
+  pop($('url'), t, 17.0);
+}
+seek(0);
+</script></body></html>

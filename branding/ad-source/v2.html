@@ -1,0 +1,78 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: JB; src: url(jetbrains-mono-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: Inter; src: url(inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #020604; color: #43f58a; font-family: JB, monospace; }
+#scan { position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgba(0,0,0,.25) 0 2px, transparent 2px 5px); z-index: 30; pointer-events: none; }
+#glow { position: absolute; inset: 0; background: radial-gradient(900px 700px at 50% 35%, rgba(40,255,140,.10), transparent 70%); }
+#lab { position: absolute; top: 140px; left: 0; right: 0; text-align: center; font-size: 34px; font-weight: 800; letter-spacing: .3em; color: #1fa35a; }
+#timer { position: absolute; top: 200px; left: 0; right: 0; text-align: center; font-size: 250px; font-weight: 900; letter-spacing: -.04em; text-shadow: 0 0 40px rgba(67,245,138,.6); }
+#timer.low { color: #ffd34d; text-shadow: 0 0 40px rgba(255,211,77,.6); }
+#log { position: absolute; left: 70px; right: 70px; top: 560px; font-size: 40px; line-height: 1.55; font-weight: 650; white-space: pre-wrap; }
+#log .w { color: #ffd34d; } #log .ok { color: #43f58a; } #log .dim { color: #1e8a4c; } #log .me { color: #9fd7ff; }
+#cur { display: inline-block; width: 22px; height: 44px; background: #43f58a; vertical-align: -6px; }
+#done { position: absolute; left: 60px; right: 60px; top: 1500px; text-align: center; opacity: 0; }
+#done b { display: block; font-size: 120px; font-weight: 900; letter-spacing: -.04em; color: #fff; text-shadow: 0 0 50px rgba(67,245,138,.9); }
+#done span { font-size: 44px; color: #43f58a; font-weight: 750; }
+#end { position: absolute; inset: 0; background: #020604; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; opacity: 0; z-index: 20; }
+#end img { width: 190px; filter: drop-shadow(0 0 50px rgba(67,245,138,.6)); }
+#e1 { font-family: Inter, sans-serif; color: #fff; font-size: 100px; font-weight: 900; letter-spacing: -.05em; line-height: 1.02; margin-top: 40px; }
+#e1 span { color: #43f58a; }
+#e2 { font-size: 36px; margin-top: 34px; color: #1fa35a; font-weight: 700; letter-spacing: .06em; }
+#url { margin-top: 56px; padding: 30px 56px; border: 4px solid #43f58a; border-radius: 18px; font-size: 56px; font-weight: 850; color: #43f58a; box-shadow: 0 0 40px rgba(67,245,138,.35), inset 0 0 30px rgba(67,245,138,.15); }
+</style></head><body>
+<div id="glow"></div>
+<div id="lab">CHALLENGE: FIX IT IN 30s</div>
+<div id="timer">00:30</div>
+<div id="log"></div>
+<div id="done"><b>FIXED.</b><span>with 7 seconds to spare</span></div>
+<div id="end">
+  <img src="icon.svg">
+  <div id="e1">Fix PCs<br><span>at full speed.</span></div>
+  <div id="e2">ONE-CLICK FIXES · LIVE PC HEALTH · FREE</div>
+  <div id="url">novadesk.download</div>
+</div>
+<div id="scan"></div>
+<script src="common.js"></script>
+<script>
+const LINES = [
+  [.5, 'dim', '$ novadesk connect 814 220 973'],
+  [1.4, 'ok', '✓ they clicked Accept · connected'],
+  [2.4, 'dim', '$ pc health'],
+  [3.0, 'w', '⚠ disk C: 97% full'],
+  [3.5, 'w', '⚠ restart waiting for updates'],
+  [4.0, 'w', '⚠ websites not loading'],
+  [5.0, 'dim', '$ fix "Clean temp files"'],
+  [6.2, 'ok', '✓ 4.1 GB freed'],
+  [6.8, 'dim', '$ fix "Flush DNS"'],
+  [7.6, 'ok', '✓ websites load again'],
+  [8.2, 'dim', '$ fix "Fix Windows Update"'],
+  [9.8, 'ok', '✓ updates installed'],
+  [10.4, 'me', '> chat: "try it now"'],
+  [11.4, 'ok', '< "OMG it\'s so fast now 😭"'],
+];
+const T_END = 11.6; // clock: 30 s of "real time" squeezed in, stops at 00:07
+function type(s, k) { return s.slice(0, Math.round(s.length * k)); }
+function seek(t) {
+  const log = $('log');
+  let html = '';
+  for (const [at, cls, s] of LINES) {
+    if (t < at) break;
+    const k = cls === 'dim' ? lin(t, at, at + .4) : 1;
+    html += `<span class="${cls}">${type(s, k).replace(/</g, '&lt;')}</span>\n`;
+  }
+  log.innerHTML = html + (Math.floor(t * 3) % 2 ? '<span id="cur"></span>' : '');
+  const left = Math.max(7, Math.round(30 - 23 * lin(t, .4, T_END)));
+  $('timer').textContent = '00:' + String(left).padStart(2, '0');
+  $('timer').classList.toggle('low', left <= 10);
+  $('timer').style.transform = `scale(${t > T_END && t < T_END + .3 ? 1.08 : 1})`;
+  pop($('done'), t, T_END + .1, .35, .7);
+  show($('end'), t, 13.6, 99, .3);
+  pop($('end').querySelector('img'), t, 13.7, .5);
+  rise($('e1'), t, 14.1);
+  rise($('e2'), t, 14.6);
+  pop($('url'), t, 15.0);
+}
+seek(0);
+</script></body></html>
