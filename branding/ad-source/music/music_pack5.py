@@ -1,4 +1,4 @@
-# Original music + sound effects for the 5 short ads v1..v5 (no outside samples).
+# Original music + sound effects for the short ads v1..v6 (no outside samples).
 # python3 music_pack5.py OUTDIR
 from synth import *
 OUT = sys.argv[1]
@@ -93,3 +93,19 @@ add(s, 6.0, ding(1318.5, .8), .4)
 add(m, 11.2, pad([F(60), F(64), F(67), F(72)], 3.6), .32); add(s, 11.2, impact(1.0), .5)
 for d, n in [(0, 72), (.2, 76), (.4, 79), (.7, 84)]: add(m, 11.3 + d, bell(F(n), 1.4), .3)
 finish(m, s, 'v5', D)
+
+# v6: Christmas bingo. Original festive melody, sleigh bells, a stamp on each square.
+D = 15.0; m, s = track(D)
+bpm = 132; s8 = 60 / bpm / 2
+groove(m, .3, 9.6, bpm, [(60, [60, 64, 67, 72]), (65, [65, 69, 72, 77]), (67, [67, 71, 74, 79]), (60, [60, 64, 67, 72])], arp=False, gain=.8)
+tune = [76, 79, 81, 79, 76, 74, 72, None, 74, 76, 79, 76, 74, 72, 74, None]
+for i in range(int(9.3 / s8)):
+    n = tune[i % 16]
+    if n: add(m, .3 + i * s8, bell(F(n), .5, .8), .28, .15)
+    add(m, .3 + i * s8, sleigh(), .22, -.3)
+for k in range(9): add(s, 1.4 + k * .78, impact(.35), .35); add(s, 1.42 + k * .78, pop(.12, 300, 120), .5)
+add(s, 1.4 + 8 * .78 + .35, ding(1567.98, 1.2), .5); add(s, 1.4 + 8 * .78 + .35, whoosh(.4, True), .3)
+add(m, 9.64, pad([F(60), F(64), F(67), F(72)], 4.5), .3)
+for d, n in [(0, 72), (.25, 76), (.5, 79), (.9, 84)]: add(m, 9.75 + d, bell(F(n), 1.6), .32)
+for k in range(10): add(m, 9.7 + k * .3, sleigh(), .15)
+finish(m, s, 'v6', D)

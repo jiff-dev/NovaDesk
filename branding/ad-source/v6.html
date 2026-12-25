@@ -1,0 +1,72 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: Inter; src: url(inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: JB; src: url(jetbrains-mono-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #7a0f1c; color: #fff; font-family: Inter, sans-serif; -webkit-font-smoothing: antialiased; }
+#bg { position: absolute; inset: 0; background: radial-gradient(900px 800px at 50% 30%, #a3172a, #5e0a15 75%); }
+#snow { position: absolute; inset: 0; }
+.fl { position: absolute; border-radius: 50%; background: #fff; }
+#lab { position: absolute; top: 150px; left: 0; right: 0; text-align: center; font: 800 34px JB, monospace; letter-spacing: .22em; color: #ffd6a0; }
+#ttl { position: absolute; top: 210px; left: 0; right: 0; text-align: center; font-size: 104px; font-weight: 950; letter-spacing: -.05em; line-height: 1; }
+#ttl span { color: #ffd34d; }
+#board { position: absolute; left: 60px; right: 60px; top: 470px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.sq { position: relative; height: 300px; border-radius: 30px; background: #fff7ee; color: #2a0b10; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0 18px; box-sizing: border-box; box-shadow: 0 10px 0 #3e0610; }
+.sq .e { font-size: 84px; }
+.sq b { font-size: 34px; font-weight: 850; letter-spacing: -.02em; line-height: 1.12; margin-top: 10px; }
+.sq.free { background: #1f7a4a; color: #fff; }
+.st { position: absolute; inset: 22px; border-radius: 50%; background: rgba(214,30,55,.28); border: 9px solid #d61e37; opacity: 0; mix-blend-mode: multiply; }
+#bingo { position: absolute; left: 0; right: 0; top: 1520px; text-align: center; font-size: 190px; font-weight: 950; letter-spacing: -.05em; color: #ffd34d; text-shadow: 0 12px 0 #3e0610, 0 0 60px rgba(255,211,77,.6); opacity: 0; }
+#end { position: absolute; inset: 0; background: linear-gradient(170deg, #0f3b27, #072316); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; opacity: 0; }
+#end img { width: 200px; filter: drop-shadow(0 20px 60px rgba(255,211,77,.45)); }
+#e0 { font: 800 34px JB, monospace; letter-spacing: .2em; color: #ffd34d; margin-top: 40px; }
+#e1 { font-size: 104px; font-weight: 950; letter-spacing: -.05em; line-height: 1.02; margin-top: 20px; }
+#e1 span { color: #ffd34d; }
+#e2 { font-size: 42px; font-weight: 650; color: #b9dcc8; margin-top: 30px; line-height: 1.35; }
+#url { margin-top: 56px; padding: 32px 62px; border-radius: 99px; background: #d61e37; font-size: 60px; font-weight: 900; box-shadow: 0 10px 0 #7a0f1c; }
+</style></head><body>
+<div id="bg"></div>
+<div id="snow"></div>
+<div id="lab">CHRISTMAS AT YOUR PARENTS'</div>
+<div id="ttl">Family tech support<br><span>BINGO 🎄</span></div>
+<div id="board"></div>
+<div id="bingo">BINGO!</div>
+<div id="end">
+  <img src="icon.svg">
+  <div id="e0">NEXT CHRISTMAS</div>
+  <div id="e1">Fix it from<br><span>your couch.</span></div>
+  <div id="e2">They read you 9 numbers, click Accept,<br>and you're on their screen. Free.</div>
+  <div id="url">novadesk.download</div>
+</div>
+<script src="common.js"></script>
+<script>
+const SQ = [
+  ['🖨️', 'Printer "is broken"'], ['📶', '"What\'s the Wi-Fi password?"'], ['🐢', '"Why is it so slow?"'],
+  ['💻', 'Set up the new laptop'], ['🎄', 'FREE SPACE', 'free'], ['⚠️', 'Popup says "VIRUS!!"'],
+  ['🔄', '47 updates waiting'], ['📸', 'Photos from phone to PC'], ['🔑', 'Forgot the password'],
+];
+const ORDER = [4, 0, 2, 8, 6, 5, 1, 3, 7];
+const AT = (k) => 1.4 + k * .78;
+const board = $('board');
+SQ.forEach(([e, b, cls], i) => { const d = document.createElement('div'); d.className = 'sq' + (cls ? ' ' + cls : ''); d.id = 'q' + i; d.innerHTML = `<div class="e">${e}</div><b>${b}</b><div class="st"></div>`; board.append(d); });
+const flakes = Array.from({ length: 70 }, (_, i) => { const d = document.createElement('div'); d.className = 'fl'; const r = 3 + (i * 37 % 9); Object.assign(d.style, { width: r + 'px', height: r + 'px', opacity: .35 + (i % 5) / 10 }); $('snow').append(d); return { d, x: (i * 157) % 1080, sp: 40 + (i * 13 % 60), ph: i }; });
+function seek(t) {
+  flakes.forEach((f) => { f.d.style.left = (f.x + Math.sin(t + f.ph) * 30) + 'px'; f.d.style.top = ((f.ph * 97 + t * f.sp) % 2000 - 40) + 'px'; });
+  rise($('lab'), t, .05); pop($('ttl'), t, .25, .45, .7);
+  SQ.forEach((_, i) => {
+    const el = $('q' + i);
+    const k = lin(t, .5 + i * .06, .85 + i * .06);
+    el.style.opacity = k; el.style.transform = `translateY(${mix(60, 0, eo(k))}px)`;
+    const s = el.querySelector('.st'), at = AT(ORDER.indexOf(i));
+    const sk = lin(t, at, at + .22);
+    s.style.opacity = sk; s.style.transform = `scale(${mix(1.8, 1, eo(sk))}) rotate(${-12 + i * 7}deg)`;
+  });
+  const bk = pop($('bingo'), t, AT(8) + .35, .4, .4);
+  $('bingo').style.transform += ` rotate(${Math.sin(t * 8) * 3 * clamp(bk)}deg)`;
+  const E = AT(8) + 2.0;
+  show($('end'), t, E, 99, .3);
+  pop($('end').querySelector('img'), t, E + .1, .5);
+  rise($('e0'), t, E + .4); rise($('e1'), t, E + .6); rise($('e2'), t, E + 1.1); pop($('url'), t, E + 1.5);
+}
+seek(0);
+</script></body></html>
