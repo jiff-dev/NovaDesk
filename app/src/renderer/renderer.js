@@ -878,6 +878,26 @@ function onEncoderConfig(sess, st) {
   sendCtl({ t: 'encinfo', gpu: st.gpu, codec: st.codec, capped: st.cpuCapped });
 }
 
+// Host: Fast mode can't get frames through (lossy network): move the picture to the standby WebRTC
+// video line for the rest of the session. WebRTC video copes with packet loss (resends, smaller
+// frames) instead of freezing. Only when the viewer knows how to switch ('fastfb').
+async function fastFallback(sess) {
+  if (S !== sess || !sess.fast || !sess.videoSender || sess.role !== 'host') return;
+  console.warn('fast video: network too lossy, switching to WebRTC video');
+  sess.fast = false;
+  sess.fastVideo?.stop();
+  sess.fastVideo = null;
+  const track = sess.videoTrack;
+  if (!track || track.readyState === 'ended') { recapture('fast fallback'); }
+  else {
+    // full screen size again (Fast mode may have captured smaller for a slow CPU encoder)
+    if (sess.fullSize) await track.applyConstraints({ width: { max: sess.fullSize.w }, height: { max: sess.fullSize.h } }).catch(() => {});
+    await sess.videoSender.replaceTrack(track).catch((e) => console.warn('fallback track', e));
+  }
+  await applyQuality(sess.quality || DEFAULT_QUALITY);
+  sendCtl({ t: 'engine', v: 'rtp' });
+}
+
 // Fast mode on a PC without a usable GPU encoder: capture a bit smaller when the CPU can't keep up.
 async function scaleCapture(sess, k) {
   const track = sess.videoTrack;
@@ -891,6 +911,7 @@ async function scaleCapture(sess, k) {
 function senderOptions(sess) {
   return {
     quality: sess.quality || DEFAULT_QUALITY, onScale: (k) => scaleCapture(sess, k), onConfig: (st) => onEncoderConfig(sess, st),
+    onStruggle: () => fastFallback(sess),
     softwareOnly: !!setting('cpuEncode'), maxBitrate: (Number(setting('uploadCap')) || 0) * 1e6,
   };
 }
@@ -929,6 +950,13 @@ async function startHosting() {
     const sess = S;
     vch.onopen = () => { if (S === sess) sess.fastVideo = FastVideo.startSender(sess.videoTrack, vch, senderOptions(sess)); };
     S.videoChannel = vch;
+    // Standby: a normal WebRTC video line with no picture yet. If the network turns out to be too
+    // lossy for Fast mode, the picture moves onto it (fastFallback) without reconnecting.
+    if (S.peerCaps.includes('fastfb')) {
+      const vt = pc.addTransceiver('video', { direction: 'sendonly', streams: [stream] });
+      S.videoSender = vt.sender;
+      try { vt.setCodecPreferences(classicCodecs()); } catch (e) { console.warn('codec choice', e); }
+    }
   } else {
     const vt = pc.addTransceiver(vtrack, { direction: 'sendonly', streams: [stream] });
     S.videoSender = vt.sender;
@@ -2226,6 +2254,15 @@ function onCtl(raw) {
   } else if (m.t === 'quality' && S?.role === 'host') applyQuality(m.v);
   else if (m.t === 'monitor' && S?.role === 'host') switchMonitor(Number(m.id));
   else if (m.t === 'kf' && S?.role === 'host') S.fastVideo?.forceKey();
+  else if (m.t === 'engine' && m.v === 'rtp' && S?.role === 'viewer' && S.fast) {
+    S.fastRx?.stop();
+    S.fastRx = null;
+    S.fast = false;
+    $('video').classList.remove('audio-only');
+    $('vcanvas').classList.add('hidden');
+    applyActualSize();
+    toast('Unstable connection: switched to steady video', 'ok');
+  }
   else if (m.t === 'sound' && S?.role === 'host') { S.soundWanted = !!m.v; if (S.audioSender?.track) S.audioSender.track.enabled = !!m.v && !S.call?.on; }
   // 1.0 help-desk tools (dock.js) and talk / draw (call.js)
   else if (m.t === 'q' && S?.role === 'host') onHostAsk(m);

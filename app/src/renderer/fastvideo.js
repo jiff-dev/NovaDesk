@@ -50,7 +50,7 @@ const FastVideo = (() => {
   }
 
   // ---------------------------------------------------------------- host side
-  function startSender(track, channel, { quality = 'smooth', onConfig, onScale, softwareOnly = false, maxBitrate = 0 } = {}) {
+  function startSender(track, channel, { quality = 'smooth', onConfig, onScale, onStruggle, softwareOnly = false, maxBitrate = 0 } = {}) {
     const st = {
       stopped: false, quality, forceKey: true, lastKey: 0, frameId: 0, reconfig: false,
       encMs: 0, gpu: false, codec: '', width: 0, height: 0,
@@ -81,6 +81,7 @@ const FastVideo = (() => {
     // climbs back step by step once it's been clear for a couple of seconds.
     let cleanSecs = 0, secNetDropped = 0, secBytes = 0, lastRateChange = 0, lastBuffered = 0, secBufSum = 0, secBufN = 0;
     let linkCap = START_RATE;
+    const health = [], startedAt = performance.now();
     const adaptRate = () => {
       const queued = channel.bufferedAmount;
       const carried = Math.max(0, secBytes - (queued - lastBuffered)) * 8; // bits that left this second
@@ -89,6 +90,13 @@ const FastVideo = (() => {
       const fill = secBufN ? secBufSum / secBufN / maxBuffered : 0; // how full the channel was on average
       // full most of the time AND skipping frames = sending more than the connection carries
       const congested = sent > 3 && fill > 0.4 && secNetDropped / sent > 0.05;
+      // Lossy network (bad Wi-Fi): the reliable channel slows to a crawl after each lost packet, so
+      // most frames can't get out and the picture freezes. Over the last 5 s, more than a third of
+      // the frames that wanted to go out couldn't -> tell the session, which moves the picture to
+      // WebRTC's own video path (built for packet loss).
+      health.push([sent, secNetDropped]); if (health.length > 5) health.shift();
+      const hs = health.reduce((a, [s]) => a + s, 0), hd = health.reduce((a, [, d]) => a + d, 0);
+      if (!st.struggled && health.length === 5 && hs >= 40 && hd / hs > 0.35 && performance.now() - startedAt > 6000) { st.struggled = true; onStruggle?.(); }
       linkCap = congested ? Math.max(MIN_RATE, carried) : Math.max(linkCap * 1.05, carried);
       st.link = linkCap;
       if (!encoder || encoder.state !== 'configured' || !st.target) return;

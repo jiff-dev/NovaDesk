@@ -7,6 +7,14 @@
 (function (root) {
   const CHANGELOG = [
     {
+      version: '1.0.50',
+      date: '2026-12-26',
+      title: 'No more freezes on bad Wi-Fi',
+      items: [
+        { icon: 'gauge', title: 'No more freezes on bad Wi-Fi', text: 'On a network that loses packets, like weak Wi-Fi, Fast mode could freeze for seconds and drop to 0 fps. NovaDesk now notices within a few seconds and moves the picture to steady video for the rest of the session, without reconnecting. In our test on bad Wi-Fi: from 12 fps with 2-second freezes to 42 fps with none.' },
+      ],
+    },
+    {
       version: '1.0.45',
       date: '2026-12-23',
       title: 'Connects on any network',

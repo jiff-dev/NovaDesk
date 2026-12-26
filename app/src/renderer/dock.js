@@ -12,7 +12,7 @@
 // fix runs. Peers older than 1.0 don't list these caps: the panel says to update them instead.
 
 // fix2: knows the fixes marked since: 2 · tweaks: the Tweaks tab · diag: network, apps, events, devices, security checks
-const HELP_CAPS = ['sys', 'fs', 'voice', 'draw', 'fix2', 'tweaks', 'diag', 'iceR'];
+const HELP_CAPS = ['sys', 'fs', 'voice', 'draw', 'fix2', 'tweaks', 'diag', 'iceR', 'fastfb'];
 const peerHas = (cap) => !!S?.peerCaps?.includes(cap);
 const T = (s) => (window.i18n?.t ? window.i18n.t(s) : s);
 const gb = (n) => {
