@@ -7,6 +7,14 @@
 (function (root) {
   const CHANGELOG = [
     {
+      version: '1.0.52',
+      date: '2026-12-27',
+      title: 'Smoother on big screens',
+      items: [
+        { icon: 'gauge', title: 'Smoother on big screens', text: 'On PCs without a graphics card that can encode H.264, steady video used slow software H.264. It now uses VP8 there, which is about twice as fast: at 2560×1440 from 24 to 54 fps in our test, and from 24 to 35 fps on bad Wi-Fi. The Smooth setting also keeps the frame rate up by sending a slightly smaller picture when the connection struggles.' },
+      ],
+    },
+    {
       version: '1.0.50',
       date: '2026-12-26',
       title: 'No more freezes on bad Wi-Fi',

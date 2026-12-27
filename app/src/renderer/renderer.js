@@ -774,10 +774,11 @@ async function restartIce(sess, pc) {
 // fps = capture + encode rate asked for per preset. Ultra asks for 120, but sessions top out around 60
 // in practice, so the app and website never promise more than 60.
 const QUALITY = {
-  // Every preset keeps full resolution (sharp text). When the PC or network can't keep up,
-  // the frame rate dips a little instead of the picture getting blurry.
+  // Smooth (the default) keeps the frame rate up: when the PC or network can't keep up it may send a
+  // slightly smaller picture for a while. The others keep full resolution (sharp text) and let the
+  // frame rate dip instead.
   ultra: { fps: 120, maxBitrate: 60_000_000, degradationPreference: 'maintain-resolution', hint: 'detail' },
-  smooth: { fps: 60, maxBitrate: 40_000_000, degradationPreference: 'maintain-resolution', hint: 'detail' },
+  smooth: { fps: 60, maxBitrate: 40_000_000, degradationPreference: 'balanced', hint: 'detail' },
   balanced: { fps: 60, maxBitrate: 20_000_000, degradationPreference: 'balanced', hint: 'detail' },
   sharp: { fps: 30, maxBitrate: 50_000_000, degradationPreference: 'maintain-resolution', hint: 'text' },
 };
@@ -836,10 +837,21 @@ function boostSdp(desc) {
 
 // Classic mode: H.264 first (High > Main > Baseline). Chrome uses the graphics card for it when it can,
 // and its own software encoder otherwise. Asking mediaCapabilities first proved unreliable on real PCs.
+// Can this PC's graphics card encode H.264? Without it, H.264 runs in software (OpenH264), which is
+// slow on a big screen: 40 ms a frame at 2560x1440 (24 fps) where VP8 takes 15 ms (50 fps).
+let hwH264 = null;
+async function probeHwH264() {
+  if (hwH264 !== null) return hwH264;
+  try {
+    const r = await VideoEncoder.isConfigSupported({ codec: 'avc1.640034', width: 1920, height: 1080, framerate: 60, bitrate: 8_000_000, hardwareAcceleration: 'prefer-hardware', latencyMode: 'realtime', avc: { format: 'annexb' } });
+    hwH264 = !!r.supported;
+  } catch { hwH264 = false; }
+  return hwH264;
+}
 function classicCodecs() {
   const caps = RTCRtpSender.getCapabilities('video').codecs;
-  const h264 = (c) => { const p = /profile-level-id=([0-9a-f]{2})/i.exec(c.sdpFmtpLine || '')?.[1]?.toLowerCase(); return p === '64' ? 0 : p === '4d' ? 0.01 : 0.02; };
-  const rank = (c) => { const m = c.mimeType.toLowerCase(); return m === 'video/h264' ? h264(c) : m === 'video/vp9' ? 1 : m === 'video/vp8' ? 2 : m === 'video/av1' ? 3 : 99; };
+  const h264 = (c) => { const p = /profile-level-id=([0-9a-f]{2})/i.exec(c.sdpFmtpLine || '')?.[1]?.toLowerCase(); return (p === '64' ? 0 : p === '4d' ? 0.01 : 0.02) + (hwH264 ? 0 : 2); };
+  const rank = (c) => { const m = c.mimeType.toLowerCase(); return m === 'video/h264' ? h264(c) : m === 'video/vp9' ? 1 : m === 'video/vp8' ? (hwH264 ? 2 : 0) : m === 'video/av1' ? 3 : 99; };
   return [...caps].sort((a, b) => rank(a) - rank(b));
 }
 // (old) Pick the codec this PC can encode on its graphics card (fast, no lag). Without one,
@@ -938,6 +950,8 @@ async function startHosting() {
   S.tracks = [...stream.getTracks()];
   S.monitor = await window.nova.currentDisplay();
 
+  await probeHwH264(); // picks the codec for the WebRTC video line below
+  if (!S || S.peer !== peer) { stream.getTracks().forEach((t) => t.stop()); return; }
   const pc = (S.pc = newPeer());
   const vtrack = stream.getVideoTracks()[0];
   vtrack.contentHint = 'detail';
