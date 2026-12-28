@@ -501,6 +501,7 @@ const httpServer = http.createServer((req, res) => {
     if (p === '/' && serveStatic('index.html', res, req)) return;
     if (p === '/changelog' || p === '/changelog/') return serveChangelog(res, false).catch(() => { res.writeHead(500); res.end(); });
     if (p === '/api/changelog') return serveChangelog(res, true).catch(() => { res.writeHead(500); res.end(); });
+    if ((p === '/privacy' || p === '/privacy/') && serveStatic('privacy.html', res, req)) return;
     if ((p === '/robots.txt' || p === '/sitemap.xml') && serveStatic(p.slice(1), res, req)) return;
     if (p.startsWith('/assets/') && serveStatic(p.slice(1), res, req)) return;
   }
