@@ -44,9 +44,13 @@ try {
   Write-Host "Self-test: $(Get-Content $out)"
   if (-not $r.windowsStore) { throw 'app did not run as the Store package (process.windowsStore false)' }
   if (-not $r.reg) { throw 'reg.exe failed inside the package' }
-  if (-not (Test-Path $marker)) { throw 'file write to AppData went to a private copy (file system virtualization is on)' }
-  $val = (Get-ItemProperty 'HKCU:\Software\NovaDeskStoreTest' -ErrorAction SilentlyContinue).ok
-  if ($val -ne 'yes') { throw 'registry write from the package did not reach the real registry (virtualized)' }
+  $fileOk = Test-Path $marker
+  $regOk = (Get-ItemProperty 'HKCU:\Software\NovaDeskStoreTest' -ErrorAction SilentlyContinue).ok -eq 'yes'
+  $priv = Get-ChildItem "$env:LOCALAPPDATA\Packages" -Recurse -Filter 'NovaDeskStoreTest.txt' -ErrorAction SilentlyContinue | Select-Object -First 1
+  Write-Host "Real registry write: $regOk | Real AppData file write: $fileOk | Private copy: $($priv.FullName)"
+  $os = Get-CimInstance Win32_OperatingSystem; Write-Host "Windows: $($os.Caption) $($os.BuildNumber)"
+  if (-not $regOk) { throw 'registry write from the package did not reach the real registry (virtualized)' }
+  if (-not $fileOk) { throw 'file write to AppData went to a private copy (file system virtualization is on)' }
   Write-Host 'PASS Store package: runs as packaged app, real registry and file writes'
 } finally {
   Get-Process NovaDesk -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
