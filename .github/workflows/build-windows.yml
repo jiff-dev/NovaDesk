@@ -62,6 +62,22 @@ jobs:
       - name: Build installer and portable exe
         run: npx electron-builder --win nsis portable --x64 --publish never
 
+      # Microsoft Store package (.appx): the Store signs it, so no SmartScreen warning for Store installs.
+      # Uploaded to Partner Center by hand; identity values come from there (package.json build.appx).
+      - name: Build Microsoft Store package
+        run: npx electron-builder --win appx --x64 --publish never
+
+      - name: Test Microsoft Store package (install, self-test, remove)
+        shell: pwsh
+        run: ./test/store-test.ps1
+
+      - name: Keep Store package
+        uses: actions/upload-artifact@v4
+        with:
+          name: NovaDesk-store-package
+          path: app/dist/NovaDesk-*-store.appx
+          retention-days: 30
+
       - name: Read version
         id: ver
         shell: pwsh

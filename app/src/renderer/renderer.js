@@ -2850,6 +2850,7 @@ function renderUpdate(st) {
       $('aboutUpdate').textContent = `Version ${st.version} is ready. Restart to install.`;
       return;
     case 'portable': text = 'Portable version: no auto-update'; break;
+    case 'store': text = 'Updates through the Microsoft Store'; break;
     case 'dev': text = 'Dev build: updates off'; break;
     case 'error': text = 'Update check failed'; break;
     default: text = '';

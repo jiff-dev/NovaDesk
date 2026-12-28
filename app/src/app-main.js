@@ -8,6 +8,21 @@ const input = require('./input');
 const files = require('./files');
 const system = require('./system');
 
+// Microsoft Store version (MSIX package): the Store does the updates, not our own updater.
+const isStore = !!process.windowsStore;
+
+// CI self-test for the Store package (build-windows.yml): proves that registry and file writes from
+// the packaged app (and the tools it starts, like the tweaks do) reach the real Windows, not a
+// private per-app copy. Writes two harmless markers and quits.
+if (process.argv.includes('--store-selftest')) {
+  const out = path.join(os.homedir(), 'AppData', 'Local', 'NovaDeskStoreTest.json');
+  require('child_process').execFile('reg', ['add', 'HKCU\\Software\\NovaDeskStoreTest', '/v', 'ok', '/t', 'REG_SZ', '/d', 'yes', '/f'], { windowsHide: true }, (err) => {
+    try { fs.writeFileSync(out, JSON.stringify({ windowsStore: isStore, reg: !err, exe: process.execPath })); } catch {}
+    app.exit(0);
+  });
+  return;
+}
+
 // NOVADESK_PROFILE=<dir> lets you run several copies side by side (or a portable profile).
 if (process.env.NOVADESK_PROFILE) app.setPath('userData', path.resolve(process.env.NOVADESK_PROFILE));
 
@@ -732,7 +747,7 @@ function updateBoost() {
 let silentPending = false;
 let silentTried = 0;
 function trySilentUpdate() {
-  if (process.platform !== 'win32' || !isInstalled) return false;
+  if (process.platform !== 'win32' || !isInstalled || isStore) return false;
   if (busySessions.size) { silentPending = true; return true; } // wait until nobody is connected
   if (Date.now() - silentTried < 10 * 60 * 1000) return true;   // at most every 10 minutes
   if (input.helperStatus() !== 'on') return false;
@@ -759,6 +774,7 @@ function sendUpdate(state) {
 function setupUpdater() {
   if (!app.isPackaged) return sendUpdate({ state: 'dev' });
   if (process.env.PORTABLE_EXECUTABLE_DIR) return sendUpdate({ state: 'portable' });
+  if (isStore) return sendUpdate({ state: 'store' });
   try {
     updater = require('electron-updater').autoUpdater;
   } catch (e) {

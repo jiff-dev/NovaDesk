@@ -58,6 +58,26 @@
         "from": "build/task.ps1",
         "to": "task.ps1"
       }
-    ]
-  }
+    ],
+    "appx": {
+      "identityName": "NovaDesk.Test",
+      "publisher": "CN=NovaDeskTest",
+      "publisherDisplayName": "NovaDesk",
+      "applicationId": "NovaDesk",
+      "displayName": "NovaDesk",
+      "backgroundColor": "#0d0f14",
+      "minVersion": "10.0.17763.0",
+      "customManifestPath": "appxmanifest.xml",
+      "capabilities": [
+        "runFullTrust",
+        "allowElevation",
+        "unvirtualizedResources",
+        "internetClient",
+        "privateNetworkClientServer",
+        "microphone"
+      ],
+      "artifactName": "NovaDesk-${version}-store.${ext}"
+    }
+  },
+  "author": "NovaDesk"
 }
