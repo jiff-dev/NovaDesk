@@ -29,6 +29,9 @@ try {
   Remove-Item 'HKCU:\Software\NovaDeskStoreTest' -ErrorAction SilentlyContinue
   $caps = (Get-AppxPackageManifest $pkg).Package.Capabilities.InnerXml
   Write-Host "Capabilities: $caps"
+  $m = Get-AppxPackageManifest $pkg
+  Write-Host "Properties: $($m.Package.Properties.InnerXml)"
+  Write-Host "Package attrs: $($m.Package.Attributes | ForEach-Object { $_.Name + '=' + $_.Value })"
   $alias = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\novadesk.exe'
   Write-Host "Alias exists: $(Test-Path $alias)"
   $p = Start-Process -FilePath $alias -ArgumentList "--store-selftest=$env:RUNNER_TEMP" -PassThru
