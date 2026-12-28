@@ -7,6 +7,15 @@
 (function (root) {
   const CHANGELOG = [
     {
+      version: '1.0.62',
+      date: '2026-12-29',
+      title: 'Getting ready for the Microsoft Store',
+      items: [
+        { icon: 'shield', title: 'Getting ready for the Microsoft Store', text: 'NovaDesk is coming to the Microsoft Store, where Microsoft signs the app, so there\'s no "Windows protected your PC" warning. The Store version works like this one: tweaks and fixes change the real Windows settings, and the Store keeps it up to date.' },
+        { icon: 'lock', title: 'Privacy policy', text: 'The website now has a privacy page that says exactly what NovaDesk keeps (your ID and when you were last online) and what it never sees (your screen, files, chat and calls).' },
+      ],
+    },
+    {
       version: '1.0.52',
       date: '2026-12-27',
       title: 'Smoother on big screens',
