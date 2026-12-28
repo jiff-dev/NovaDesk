@@ -14,10 +14,15 @@ const isStore = !!process.windowsStore;
 // CI self-test for the Store package (build-windows.yml): proves that registry and file writes from
 // the packaged app (and the tools it starts, like the tweaks do) reach the real Windows, not a
 // private per-app copy. Writes two harmless markers and quits.
-if (process.argv.includes('--store-selftest')) {
-  const out = path.join(os.homedir(), 'AppData', 'Local', 'NovaDeskStoreTest.json');
+const selftestArg = process.argv.find((a) => a.startsWith('--store-selftest='));
+if (selftestArg) {
+  // result goes to the folder given (outside AppData, never virtualized); the AppData marker is the check
+  const dir = selftestArg.slice('--store-selftest='.length);
+  const marker = path.join(os.homedir(), 'AppData', 'Local', 'NovaDeskStoreTest.txt');
+  let markerOk = false;
+  try { fs.writeFileSync(marker, 'yes'); markerOk = true; } catch {}
   require('child_process').execFile('reg', ['add', 'HKCU\\Software\\NovaDeskStoreTest', '/v', 'ok', '/t', 'REG_SZ', '/d', 'yes', '/f'], { windowsHide: true }, (err) => {
-    try { fs.writeFileSync(out, JSON.stringify({ windowsStore: isStore, reg: !err, exe: process.execPath })); } catch {}
+    try { fs.writeFileSync(path.join(dir, 'NovaDeskStoreTest.json'), JSON.stringify({ windowsStore: isStore, reg: !err, marker: markerOk, exe: process.execPath })); } catch {}
     app.exit(0);
   });
   return;

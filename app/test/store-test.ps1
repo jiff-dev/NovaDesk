@@ -23,18 +23,28 @@ $pkg = Get-AppxPackage -Name 'NovaDesk.Test'
 if (-not $pkg) { throw 'package did not install' }
 Write-Host "Installed: $($pkg.PackageFullName)"
 try {
-  $out = Join-Path $env:LOCALAPPDATA 'NovaDeskStoreTest.json'
-  Remove-Item $out -ErrorAction SilentlyContinue
+  $out = Join-Path $env:RUNNER_TEMP 'NovaDeskStoreTest.json'
+  $marker = Join-Path $env:LOCALAPPDATA 'NovaDeskStoreTest.txt'
+  Remove-Item $out, $marker -ErrorAction SilentlyContinue
   Remove-Item 'HKCU:\Software\NovaDeskStoreTest' -ErrorAction SilentlyContinue
+  $caps = (Get-AppxPackageManifest $pkg).Package.Capabilities.InnerXml
+  Write-Host "Capabilities: $caps"
   $alias = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\novadesk.exe'
-  if (-not (Test-Path $alias)) { throw "app alias missing: $alias" }
-  Start-Process -FilePath $alias -ArgumentList '--store-selftest'
+  Write-Host "Alias exists: $(Test-Path $alias)"
+  $p = Start-Process -FilePath $alias -ArgumentList "--store-selftest=$env:RUNNER_TEMP" -PassThru
   for ($i = 0; $i -lt 60 -and -not (Test-Path $out); $i++) { Start-Sleep 1 }
-  if (-not (Test-Path $out)) { throw 'self-test wrote nothing (file writes are virtualized, or the app did not start)' }
+  if (-not (Test-Path $out)) {
+    Write-Host "Launcher exited: $($p.HasExited) code: $($p.ExitCode)"
+    Get-Process NovaDesk -ErrorAction SilentlyContinue | Format-Table Id, Path -AutoSize | Out-String | Write-Host
+    Get-ChildItem "$env:LOCALAPPDATA\Packages" -Filter 'NovaDesk.Test*' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 20 FullName | Out-String | Write-Host
+    Get-WinEvent -LogName 'Microsoft-Windows-AppModel-Runtime/Admin' -MaxEvents 8 -ErrorAction SilentlyContinue | Format-List TimeCreated, Message | Out-String | Write-Host
+    throw 'self-test did not report back (the packaged app did not start or crashed)'
+  }
   $r = Get-Content $out | ConvertFrom-Json
   Write-Host "Self-test: $(Get-Content $out)"
   if (-not $r.windowsStore) { throw 'app did not run as the Store package (process.windowsStore false)' }
   if (-not $r.reg) { throw 'reg.exe failed inside the package' }
+  if (-not (Test-Path $marker)) { throw 'file write to AppData went to a private copy (file system virtualization is on)' }
   $val = (Get-ItemProperty 'HKCU:\Software\NovaDeskStoreTest' -ErrorAction SilentlyContinue).ok
   if ($val -ne 'yes') { throw 'registry write from the package did not reach the real registry (virtualized)' }
   Write-Host 'PASS Store package: runs as packaged app, real registry and file writes'
@@ -42,5 +52,5 @@ try {
   Get-Process NovaDesk -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
   Remove-AppxPackage -Package $pkg.PackageFullName
   Remove-Item 'HKCU:\Software\NovaDeskStoreTest' -ErrorAction SilentlyContinue
-  Remove-Item (Join-Path $env:LOCALAPPDATA 'NovaDeskStoreTest.json') -ErrorAction SilentlyContinue
+  Remove-Item (Join-Path $env:LOCALAPPDATA 'NovaDeskStoreTest.txt') -ErrorAction SilentlyContinue
 }
