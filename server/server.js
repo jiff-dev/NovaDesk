@@ -121,17 +121,38 @@ const GH_REPO = process.env.GITHUB_REPO || 'jiff-dev/NovaDesk';
 const GH_TOKEN = process.env.GITHUB_TOKEN || '';
 let releaseCache = { t: 0, data: null };
 
+// The repository is public, so GitHub works without a token too (a token only raises the API rate
+// limit). If GitHub rejects the token (expired or deleted: 401/403), stop sending it instead of
+// failing every download.
+let tokenRejected = false;
 function ghHeaders(accept = 'application/vnd.github+json') {
   const h = { accept, 'user-agent': 'novadesk-server', 'x-github-api-version': '2022-11-28' };
-  if (GH_TOKEN) h.authorization = `Bearer ${GH_TOKEN}`;
+  if (GH_TOKEN && !tokenRejected) h.authorization = `Bearer ${GH_TOKEN}`;
   return h;
 }
+async function ghFetch(url, accept) {
+  let r = await fetch(url, { headers: ghHeaders(accept), signal: AbortSignal.timeout(10000) });
+  if ((r.status === 401 || r.status === 403) && GH_TOKEN && !tokenRejected) {
+    tokenRejected = true;
+    console.warn(`GitHub rejected GITHUB_TOKEN (${r.status}): continuing without it. Replace or remove GITHUB_TOKEN in the server settings.`);
+    r = await fetch(url, { headers: ghHeaders(accept), signal: AbortSignal.timeout(10000) });
+  }
+  return r;
+}
 
+// Newest release, cached for a minute. If GitHub can't be reached, the last one we had keeps
+// downloads and updates working (an old installer beats an error page).
 async function latestRelease() {
   if (releaseCache.data && Date.now() - releaseCache.t < 60000) return releaseCache.data;
-  const r = await fetch(`https://api.github.com/repos/${GH_REPO}/releases/latest`, { headers: ghHeaders() });
-  if (!r.ok) throw new Error(`GitHub said ${r.status}`);
-  releaseCache = { t: Date.now(), data: await r.json() };
+  try {
+    const r = await ghFetch(`https://api.github.com/repos/${GH_REPO}/releases/latest`);
+    if (!r.ok) throw new Error(`GitHub said ${r.status}`);
+    releaseCache = { t: Date.now(), data: await r.json() };
+  } catch (e) {
+    if (!releaseCache.data) throw e;
+    console.warn('update feed: using the last known release,', e.message);
+    releaseCache.t = Date.now() - 30000; // try GitHub again in 30 s
+  }
   return releaseCache.data;
 }
 
@@ -145,22 +166,17 @@ async function serveUpdate(name, res) {
   }
   const asset = rel.assets.find((a) => a.name === name);
   if (!asset) { res.writeHead(404); return res.end('not found\n'); }
-  const r = await fetch(asset.url, { headers: ghHeaders('application/octet-stream'), redirect: 'manual' });
-  if (r.status >= 300 && r.status < 400 && r.headers.get('location')) {
-    if (/\.ya?ml$/i.test(name)) {
-      // Small file: return it directly so it's never cached stale.
-      const body = await (await fetch(r.headers.get('location'))).text();
-      res.writeHead(200, { 'content-type': 'text/yaml', 'cache-control': 'no-store' });
-      return res.end(body);
-    }
-    res.writeHead(302, { location: r.headers.get('location'), 'cache-control': 'no-store' });
-    return res.end();
+  // Public download link: no API call, no token, no rate limit
+  const link = asset.browser_download_url;
+  if (/\.ya?ml$/i.test(name)) {
+    // Small file: return it directly so it's never cached stale.
+    const r = await fetch(link, { headers: { 'user-agent': 'novadesk-server' }, signal: AbortSignal.timeout(10000) });
+    if (!r.ok) throw new Error(`asset fetch ${r.status}`);
+    res.writeHead(200, { 'content-type': 'text/yaml', 'cache-control': 'no-store' });
+    return res.end(await r.text());
   }
-  if (r.ok) {
-    res.writeHead(200, { 'content-type': r.headers.get('content-type') || 'application/octet-stream', 'cache-control': 'no-store' });
-    return res.end(Buffer.from(await r.arrayBuffer()));
-  }
-  throw new Error(`asset fetch ${r.status}`);
+  res.writeHead(302, { location: link, 'cache-control': 'no-store' });
+  return res.end();
 }
 
 // ---- website (server/site): the download page
@@ -353,7 +369,7 @@ async function downloadCount() {
   try {
     let n = 0;
     for (let page = 1; page <= 10; page++) {
-      const r = await fetch(`https://api.github.com/repos/${GH_REPO}/releases?per_page=100&page=${page}`, { headers: ghHeaders() });
+      const r = await ghFetch(`https://api.github.com/repos/${GH_REPO}/releases?per_page=100&page=${page}`);
       if (!r.ok) break;
       const list = await r.json();
       for (const rel of list) for (const a of rel.assets || []) if (/\.exe$/i.test(a.name)) n += a.download_count || 0;

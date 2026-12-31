@@ -7,6 +7,14 @@
 (function (root) {
   const CHANGELOG = [
     {
+      version: '1.0.64',
+      date: '2026-12-31',
+      title: "Downloads that don't break",
+      items: [
+        { icon: 'download', title: "Downloads that don't break", text: 'The download page could show "Bad gateway" when the server lost its GitHub access. It now gets the installer from GitHub\'s public links and keeps working with the last known version if GitHub can\'t be reached.' },
+      ],
+    },
+    {
       version: '1.0.62',
       date: '2026-12-29',
       title: 'Getting ready for the Microsoft Store',
